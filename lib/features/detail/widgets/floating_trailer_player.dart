@@ -88,9 +88,12 @@ class _FloatingTrailerPlayerState extends State<FloatingTrailerPlayer> {
       left: clampedX,
       top: clampedY,
       child: Material(
-        color: Colors.black,
+        color: AppTheme.bgPrimary,
         elevation: 12,
-        borderRadius: BorderRadius.circular(AppTheme.radius),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTheme.radius),
+          side: const BorderSide(color: AppTheme.lineStrong),
+        ),
         clipBehavior: Clip.antiAlias,
         child: SizedBox(
           width: width,

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -10,20 +12,31 @@ import '../../../core/services/hive_service.dart';
 import '../../../core/services/tmdb_service.dart';
 import '../../../core/widgets/cinema_surface.dart';
 import '../../../core/widgets/clearable_text_field.dart';
+import '../../../core/widgets/custom_snackbar.dart';
 import '../../../core/widgets/media_meta.dart';
 import '../../../core/widgets/media_row.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/poster.dart';
 import '../../../core/widgets/shimmer_card.dart';
+import '../../watchlist/providers/watchlist_provider.dart';
 
-class SearchScreen extends StatefulWidget {
+class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
 
   @override
-  State<SearchScreen> createState() => _SearchScreenState();
+  ConsumerState<SearchScreen> createState() => _SearchScreenState();
 }
 
-class _SearchScreenState extends State<SearchScreen> {
+class _SearchScreenState extends ConsumerState<SearchScreen> {
+  static const _quickMoods = [
+    'Action',
+    'Thriller',
+    'Sci-Fi',
+    'Comedy',
+    'Horror',
+    'Drama',
+  ];
+
   final _searchController = TextEditingController();
   final _focusNode = FocusNode();
   List<String> _recent = HiveService.getRecentSearches();
@@ -61,7 +74,6 @@ class _SearchScreenState extends State<SearchScreen> {
 
   void _onSearchChanged() {
     final query = _searchController.text.trim();
-    // Also called when only the cursor moves.
     if (query == _query) return;
     _debounce?.cancel();
     setState(() {
@@ -72,7 +84,6 @@ class _SearchScreenState extends State<SearchScreen> {
     if (query.isEmpty) return;
     _debounce = Timer(const Duration(milliseconds: 500), () async {
       final results = await TmdbService.searchMulti(query);
-      // Ignore an answer for text that has changed since.
       if (!mounted || query != _query) return;
       setState(() {
         _results = results;
@@ -90,6 +101,22 @@ class _SearchScreenState extends State<SearchScreen> {
   void _open(MediaItem item) {
     _remember(item.title);
     context.push('/movie/${item.id}', extra: item);
+  }
+
+  Future<void> _toggleSave(MediaItem item, bool saved) async {
+    HapticFeedback.mediumImpact();
+    final notifier = ref.read(watchlistProvider.notifier);
+    if (saved) {
+      await notifier.remove(item.mediaKey);
+    } else {
+      await notifier.addMedia(item);
+    }
+    if (!mounted) return;
+    showCustomSnackBar(
+      context,
+      message: saved ? 'Removed from watchlist' : 'Saved to watchlist',
+      isSuccess: true,
+    );
   }
 
   @override
@@ -115,8 +142,11 @@ class _SearchScreenState extends State<SearchScreen> {
                 slivers: [
                   if (_query.isNotEmpty)
                     ..._resultSlivers()
-                  else if (_recent.isNotEmpty)
-                    SliverToBoxAdapter(child: _recentSearches()),
+                  else ...[
+                    SliverToBoxAdapter(child: _quickMoodStrip()),
+                    if (_recent.isNotEmpty)
+                      SliverToBoxAdapter(child: _recentSearches()),
+                  ],
                   _heading('Trending this week'),
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(
@@ -194,6 +224,39 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
+  Widget _quickMoodStrip() {
+    return SizedBox(
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+        itemCount: _quickMoods.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final mood = _quickMoods[i];
+          return BouncyTap(
+            onTap: () {
+              _searchController.text = mood;
+              _focusNode.unfocus();
+            },
+            haptic: TapHaptic.selection,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              alignment: Alignment.center,
+              decoration: const ShapeDecoration(
+                color: AppTheme.bgSurface,
+                shape: StadiumBorder(side: BorderSide(color: AppTheme.line)),
+              ),
+              child: Text(mood,
+                  style: AppTheme.text(12.5,
+                      weight: 600, color: AppTheme.textSecondary)),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _heading(String text) => SliverPadding(
         padding: const EdgeInsets.fromLTRB(
             AppTheme.gutter, 16, AppTheme.gutter, 12),
@@ -244,12 +307,25 @@ class _SearchScreenState extends State<SearchScreen> {
           separatorBuilder: (_, __) => const SizedBox(height: 8),
           itemBuilder: (_, index) {
             final item = _results[index];
+            final saved = ref.watch(isInWatchlistProvider(item.mediaKey));
             return CinemaSurface(
               child: MediaRow(
                 item,
+                compact: true,
                 detail:
                     MediaMeta(item, extra: [item.isTv ? 'TV series' : 'Movie']),
                 onTap: () => _open(item),
+                trailing: IconButton(
+                  tooltip: saved ? 'Remove from watchlist' : 'Save to watchlist',
+                  onPressed: () => _toggleSave(item, saved),
+                  icon: Icon(
+                    saved
+                        ? Icons.bookmark_rounded
+                        : Icons.bookmark_border_rounded,
+                    size: 20,
+                    color: saved ? AppTheme.pick : AppTheme.textSecondary,
+                  ),
+                ),
               ),
             );
           },
@@ -260,7 +336,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _recentSearches() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(AppTheme.gutter, 4, 8, 0),
+      padding: const EdgeInsets.fromLTRB(AppTheme.gutter, 8, 8, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

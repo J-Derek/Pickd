@@ -341,10 +341,14 @@ class _CollectionState extends ConsumerState<_Collection> {
                           children: [
                             Stack(
                               children: [
-                                PosterButton(item, onTap: () => _open(item)),
+                                PosterButton(
+                                  item,
+                                  onTap: () => _open(item),
+                                  onLongPress: () => _showOptionsSheet(item),
+                                ),
                                 Positioned(
-                                  top: 6,
-                                  right: 6,
+                                  top: 0,
+                                  right: 0,
                                   child: _cornerMenu(item),
                                 ),
                               ],
@@ -385,21 +389,71 @@ class _CollectionState extends ConsumerState<_Collection> {
     );
   }
 
+  void _showOptionsSheet(MediaItem item) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: Icon(
+                  widget.watched
+                      ? Icons.bookmark_border_rounded
+                      : LucideIcons.eye,
+                  color: AppTheme.textPrimary,
+                ),
+                title: Text(widget.watched
+                    ? 'Move back to watchlist'
+                    : 'Mark as watched'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _move(item);
+                },
+              ),
+              ListTile(
+                leading:
+                    const Icon(LucideIcons.trash2, color: AppTheme.error),
+                title: Text('Remove',
+                    style: AppTheme.text(16,
+                        weight: 600, color: AppTheme.love)),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _remove(item);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _cornerMenu(MediaItem item) {
     return PopupMenuButton<VoidCallback>(
       tooltip: 'Options for ${item.title}',
       onSelected: (run) => run(),
       itemBuilder: (_) => _menuItems(item),
-      child: Container(
-        width: 28,
-        height: 28,
-        decoration: BoxDecoration(
-          color: AppTheme.bgPrimary.withValues(alpha: 0.78),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppTheme.lineStrong),
+      child: SizedBox(
+        width: 48,
+        height: 48,
+        child: Align(
+          alignment: Alignment.topRight,
+          child: Container(
+            width: 30,
+            height: 30,
+            margin: const EdgeInsets.only(top: 6, right: 6),
+            decoration: BoxDecoration(
+              color: AppTheme.bgPrimary.withValues(alpha: 0.80),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppTheme.lineStrong),
+            ),
+            child: const Icon(LucideIcons.ellipsis,
+                size: 16, color: AppTheme.textPrimary),
+          ),
         ),
-        child: const Icon(LucideIcons.ellipsis,
-            size: 16, color: AppTheme.textPrimary),
       ),
     );
   }

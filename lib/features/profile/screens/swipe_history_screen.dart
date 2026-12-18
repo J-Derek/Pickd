@@ -100,6 +100,7 @@ class _SwipeHistoryScreenState extends ConsumerState<SwipeHistoryScreen> {
                 return CinemaSurface(
                   child: MediaRow(
                     item,
+                    compact: true,
                     detail: Row(
                       children: [
                         Container(

@@ -232,20 +232,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             style: AppTheme.text(14, color: AppTheme.textSecondary, height: 1.4),
           ),
           const SizedBox(height: 16),
-          BouncyTap(
+          Semantics(
+            button: true,
+            label: 'Create free account',
             onTap: () => context.push('/auth'),
-            haptic: TapHaptic.medium,
-            child: Container(
-              height: 48,
-              alignment: Alignment.center,
-              decoration: const ShapeDecoration(
-                color: AppTheme.textPrimary,
-                shape: StadiumBorder(),
-              ),
-              child: Text(
-                'Create free account',
-                style: AppTheme.text(15,
-                    weight: 700, color: AppTheme.bgPrimary),
+            excludeSemantics: true,
+            child: BouncyTap(
+              onTap: () => context.push('/auth'),
+              haptic: TapHaptic.medium,
+              child: Container(
+                height: 48,
+                alignment: Alignment.center,
+                decoration: const ShapeDecoration(
+                  color: AppTheme.textPrimary,
+                  shape: StadiumBorder(),
+                ),
+                child: Text(
+                  'Create free account',
+                  style: AppTheme.text(15,
+                      weight: 700, color: AppTheme.bgPrimary),
+                ),
               ),
             ),
           ),

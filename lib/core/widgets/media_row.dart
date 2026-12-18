@@ -10,6 +10,7 @@ class MediaRow extends StatelessWidget {
   final Widget detail;
   final VoidCallback? onTap;
   final Widget? trailing;
+  final bool compact;
 
   const MediaRow(
     this.item, {
@@ -17,6 +18,7 @@ class MediaRow extends StatelessWidget {
     required this.detail,
     this.onTap,
     this.trailing,
+    this.compact = false,
   });
 
   @override
@@ -24,7 +26,8 @@ class MediaRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(AppTheme.gutter, 8, 8, 8),
+        padding: EdgeInsets.fromLTRB(
+            compact ? 10 : AppTheme.gutter, 8, 8, 8),
         child: Row(
           children: [
             ExcludeSemantics(child: SizedBox(width: 72, child: Poster(item))),

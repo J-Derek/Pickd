@@ -16,6 +16,7 @@ import '../../../core/widgets/media_meta.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/poster.dart';
 import '../../../core/widgets/state_message.dart';
+import '../../watchlist/providers/watched_vault_provider.dart';
 import '../../watchlist/providers/watchlist_provider.dart';
 import '../widgets/floating_trailer_player.dart';
 import '../widgets/trailer_fullscreen_dialog.dart';
@@ -43,6 +44,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   Map<String, List<String>> _watchProviders = {};
   List<MediaItem> _relatedItems = [];
   bool _showFloatingTrailer = false;
+  bool _expandedOverview = false;
 
   bool get _isTv => _item?.isTv ?? false;
 
@@ -135,6 +137,26 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     );
   }
 
+  Future<void> _toggleWatched(
+      MediaItem item, bool isWatched, bool isSaved) async {
+    HapticFeedback.mediumImpact();
+    final vault = ref.read(watchedVaultProvider.notifier);
+    if (isWatched) {
+      await vault.remove(item.mediaKey);
+    } else {
+      if (isSaved) {
+        await ref.read(watchlistProvider.notifier).remove(item.mediaKey);
+      }
+      await vault.addMedia(item);
+    }
+    if (!mounted) return;
+    showCustomSnackBar(
+      context,
+      message: isWatched ? 'Removed from Watched' : 'Marked as watched',
+      isSuccess: true,
+    );
+  }
+
   Future<void> _openProvider(String link) async {
     final uri = Uri.parse(link);
     if (await canLaunchUrl(uri)) {
@@ -178,35 +200,40 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                     child:
                         CircularProgressIndicator(semanticsLabel: 'Loading')),
               SafeArea(
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Semantics(
-                      button: true,
-                      label: 'Back',
-                      onTap: _back,
-                      excludeSemantics: true,
-                      child: Tooltip(
-                        message: 'Back',
-                        child: BouncyTap(
-                          onTap: _back,
-                          haptic: TapHaptic.selection,
-                          child: Container(
-                            width: 42,
-                            height: 42,
-                            decoration: BoxDecoration(
-                              color: AppTheme.bgPrimary.withValues(alpha: 0.72),
-                              borderRadius:
-                                  BorderRadius.circular(AppTheme.radius),
-                              border: Border.all(color: AppTheme.lineStrong),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        button: true,
+                        label: 'Back',
+                        onTap: _back,
+                        excludeSemantics: true,
+                        child: Tooltip(
+                          message: 'Back',
+                          child: BouncyTap(
+                            onTap: _back,
+                            haptic: TapHaptic.selection,
+                            child: Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color:
+                                    AppTheme.bgPrimary.withValues(alpha: 0.72),
+                                borderRadius:
+                                    BorderRadius.circular(AppTheme.radius),
+                                border: Border.all(color: AppTheme.lineStrong),
+                              ),
+                              child: const Icon(LucideIcons.chevronLeft,
+                                  size: 22, color: AppTheme.textPrimary),
                             ),
-                            child: const Icon(LucideIcons.chevronLeft,
-                                size: 22, color: AppTheme.textPrimary),
                           ),
                         ),
                       ),
-                    ),
+                      if (item != null) _seenCornerOrb(item),
+                    ],
                   ),
                 ),
               ),
@@ -316,9 +343,27 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                         const SizedBox(height: 20),
                         Text(
                           item.overview,
+                          maxLines: _expandedOverview ? null : 4,
+                          overflow: _expandedOverview
+                              ? TextOverflow.visible
+                              : TextOverflow.ellipsis,
                           style: AppTheme.text(15,
                               color: AppTheme.textSecondary, height: 1.5),
                         ),
+                        if (item.overview.length > 180)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: BouncyTap(
+                              onTap: () => setState(() =>
+                                  _expandedOverview = !_expandedOverview),
+                              haptic: TapHaptic.selection,
+                              child: Text(
+                                _expandedOverview ? 'Show less' : 'Read more',
+                                style: AppTheme.text(13.5,
+                                    weight: 700, color: AppTheme.pick),
+                              ),
+                            ),
+                          ),
                       ],
                       if (item.isTv) ..._seriesInfo(item),
                       if (_watchProviders.isNotEmpty) ..._whereToWatch(item),
@@ -365,45 +410,94 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     );
   }
 
+  Widget _seenCornerOrb(MediaItem item) {
+    final isWatched = ref
+        .watch(watchedVaultProvider)
+        .any((w) => w.mediaKey == item.mediaKey);
+    final isSaved = ref.watch(isInWatchlistProvider(item.mediaKey));
+    final label = isWatched ? 'Marked as watched' : 'Seen it';
+    return Semantics(
+      button: true,
+      toggled: isWatched,
+      label: label,
+      onTap: () => _toggleWatched(item, isWatched, isSaved),
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        child: BouncyTap(
+          onTap: () => _toggleWatched(item, isWatched, isSaved),
+          haptic: TapHaptic.medium,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: isWatched
+                  ? AppTheme.pickTint
+                  : AppTheme.bgPrimary.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(AppTheme.radius),
+              border: Border.all(
+                color: isWatched ? AppTheme.pick : AppTheme.lineStrong,
+                width: isWatched ? 1.5 : 1,
+              ),
+            ),
+            child: Icon(
+              LucideIcons.eye,
+              size: 20,
+              color: isWatched ? AppTheme.pick : AppTheme.textPrimary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _actions(MediaItem item, bool isSaved) {
     return Row(
       children: [
         if (_loadingTrailer || _trailerKey != null) ...[
           Expanded(
             flex: 3,
-            child: BouncyTap(
+            child: Semantics(
+              button: true,
+              enabled: _trailerKey != null,
+              label: 'Play trailer',
               onTap: _trailerKey == null ? null : _openTrailer,
-              haptic: TapHaptic.medium,
-              child: Container(
-                height: 50,
-                decoration: ShapeDecoration(
-                  color: _trailerKey == null
-                      ? AppTheme.bgElevated
-                      : AppTheme.textPrimary,
-                  shape: const StadiumBorder(),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.play_arrow_rounded,
-                      size: 22,
-                      color: _trailerKey == null
-                          ? AppTheme.textMuted
-                          : AppTheme.bgPrimary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Play trailer',
-                      style: AppTheme.text(
-                        15,
-                        weight: 700,
+              excludeSemantics: true,
+              child: BouncyTap(
+                onTap: _trailerKey == null ? null : _openTrailer,
+                haptic: TapHaptic.medium,
+                child: Container(
+                  height: 50,
+                  decoration: ShapeDecoration(
+                    color: _trailerKey == null
+                        ? AppTheme.bgElevated
+                        : AppTheme.textPrimary,
+                    shape: const StadiumBorder(),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.play_arrow_rounded,
+                        size: 22,
                         color: _trailerKey == null
                             ? AppTheme.textMuted
                             : AppTheme.bgPrimary,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Text(
+                        'Play trailer',
+                        style: AppTheme.text(
+                          15,
+                          weight: 700,
+                          color: _trailerKey == null
+                              ? AppTheme.textMuted
+                              : AppTheme.bgPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -566,6 +660,10 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   List<Widget> _whereToWatch(MediaItem item) {
     const labels = {'flatrate': 'Stream', 'rent': 'Rent', 'buy': 'Buy'};
     final link = item.watchProviderLink;
+    final groups = [
+      for (final MapEntry(:key, :value) in labels.entries)
+        if (_watchProviders[key] case final names?) (value, names),
+    ];
     return [
       _heading('Where to watch'),
       CinemaSurface(
@@ -573,25 +671,24 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final MapEntry(:key, :value) in labels.entries)
-              if (_watchProviders[key] case final names?) ...[
-                Text(value.toUpperCase(), style: AppTheme.kicker()),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final name in names)
-                      link == null
-                          ? Chip(label: Text(name))
-                          : ActionChip(
-                              label: Text(name),
-                              onPressed: () => _openProvider(link),
-                            ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-              ],
+            for (var i = 0; i < groups.length; i++) ...[
+              if (i > 0) const SizedBox(height: 14),
+              Text(groups[i].$1.toUpperCase(), style: AppTheme.kicker()),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final name in groups[i].$2)
+                    link == null
+                        ? Chip(label: Text(name))
+                        : ActionChip(
+                            label: Text(name),
+                            onPressed: () => _openProvider(link),
+                          ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
