@@ -13,6 +13,9 @@ class BouncyTap extends StatefulWidget {
   final TapHaptic haptic;
   final double pressedScale;
 
+  /// Read out by screen readers for choices such as chips.
+  final bool? selected;
+
   const BouncyTap({
     super.key,
     required this.child,
@@ -20,6 +23,7 @@ class BouncyTap extends StatefulWidget {
     this.onLongPress,
     this.haptic = TapHaptic.selection,
     this.pressedScale = 0.96,
+    this.selected,
   });
 
   @override
@@ -46,28 +50,36 @@ class _BouncyTapState extends State<BouncyTap> {
   Widget build(BuildContext context) {
     final reduce = MediaQuery.disableAnimationsOf(context);
     final enabled = widget.onTap != null || widget.onLongPress != null;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: enabled && !reduce ? (_) => setState(() => _pressed = true) : null,
-      onTapUp: enabled && !reduce ? (_) => setState(() => _pressed = false) : null,
-      onTapCancel: enabled && !reduce ? () => setState(() => _pressed = false) : null,
-      onTap: widget.onTap == null
-          ? null
-          : () {
-              _triggerHaptic();
-              widget.onTap!();
-            },
-      onLongPress: widget.onLongPress == null
-          ? null
-          : () {
-              HapticFeedback.mediumImpact();
-              widget.onLongPress!();
-            },
-      child: AnimatedScale(
-        scale: _pressed ? widget.pressedScale : 1.0,
-        duration: Duration(milliseconds: _pressed ? 80 : 160),
-        curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
-        child: widget.child,
+    return Semantics(
+      container: true,
+      button: enabled,
+      selected: widget.selected,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown:
+            enabled && !reduce ? (_) => setState(() => _pressed = true) : null,
+        onTapUp:
+            enabled && !reduce ? (_) => setState(() => _pressed = false) : null,
+        onTapCancel:
+            enabled && !reduce ? () => setState(() => _pressed = false) : null,
+        onTap: widget.onTap == null
+            ? null
+            : () {
+                _triggerHaptic();
+                widget.onTap!();
+              },
+        onLongPress: widget.onLongPress == null
+            ? null
+            : () {
+                HapticFeedback.mediumImpact();
+                widget.onLongPress!();
+              },
+        child: AnimatedScale(
+          scale: _pressed ? widget.pressedScale : 1.0,
+          duration: Duration(milliseconds: _pressed ? 80 : 160),
+          curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
+          child: widget.child,
+        ),
       ),
     );
   }
@@ -203,18 +215,19 @@ class SlidingSegmentedPill<T> extends StatelessWidget {
     required this.items,
     required this.selected,
     required this.onSelected,
-    this.height = 38,
+    this.height = 48,
     this.warmThumb = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final idx = items.indexWhere((e) => e.$1 == selected).clamp(0, items.length - 1);
-    final alignX = items.length <= 1 ? 0.0 : -1.0 + (2.0 * idx / (items.length - 1));
+    final idx =
+        items.indexWhere((e) => e.$1 == selected).clamp(0, items.length - 1);
+    final alignX =
+        items.length <= 1 ? 0.0 : -1.0 + (2.0 * idx / (items.length - 1));
 
     return Container(
       height: height,
-      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: AppTheme.bgSurface,
         borderRadius: BorderRadius.circular(height / 2),
@@ -232,12 +245,16 @@ class SlidingSegmentedPill<T> extends StatelessWidget {
                     : const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
                 child: Container(
-                  width: thumbWidth,
+                  width: thumbWidth - 6,
+                  margin: const EdgeInsets.all(3),
                   height: double.infinity,
                   decoration: BoxDecoration(
-                    color: warmThumb ? AppTheme.textPrimary : AppTheme.bgElevated,
+                    color:
+                        warmThumb ? AppTheme.textPrimary : AppTheme.bgElevated,
                     borderRadius: BorderRadius.circular((height - 6) / 2),
-                    border: warmThumb ? null : Border.all(color: AppTheme.lineStrong),
+                    border: warmThumb
+                        ? null
+                        : Border.all(color: AppTheme.lineStrong),
                   ),
                 ),
               ),
@@ -245,29 +262,33 @@ class SlidingSegmentedPill<T> extends StatelessWidget {
                 children: [
                   for (final (value, label) in items)
                     Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          if (value != selected) {
-                            HapticFeedback.selectionClick();
-                            onSelected(value);
-                          }
-                        },
-                        child: Center(
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textScaler: MediaQuery.textScalerOf(context)
-                                .clamp(maxScaleFactor: 1.15),
-                            style: AppTheme.text(
-                              13,
-                              weight: value == selected ? 700 : 600,
-                              color: value == selected
-                                  ? (warmThumb
-                                      ? AppTheme.bgPrimary
-                                      : AppTheme.textPrimary)
-                                  : AppTheme.textSecondary,
+                      child: Semantics(
+                        button: true,
+                        selected: value == selected,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            if (value != selected) {
+                              HapticFeedback.selectionClick();
+                              onSelected(value);
+                            }
+                          },
+                          child: Center(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textScaler: MediaQuery.textScalerOf(context)
+                                  .clamp(maxScaleFactor: 1.15),
+                              style: AppTheme.text(
+                                13,
+                                weight: value == selected ? 700 : 600,
+                                color: value == selected
+                                    ? (warmThumb
+                                        ? AppTheme.bgPrimary
+                                        : AppTheme.textPrimary)
+                                    : AppTheme.textSecondary,
+                              ),
                             ),
                           ),
                         ),

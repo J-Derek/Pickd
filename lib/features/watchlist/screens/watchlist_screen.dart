@@ -74,7 +74,6 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
               padding:
                   const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
               child: SlidingSegmentedPill<bool>(
-                height: 44,
                 warmThumb: true,
                 items: const [
                   (false, 'To watch'),
@@ -222,9 +221,11 @@ class _CollectionState extends ConsumerState<_Collection> {
                           child: BouncyTap(
                             onTap: () => setState(() => _typeFilter = type),
                             haptic: TapHaptic.selection,
+                            selected: _typeFilter == type,
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 160),
                               height: 32,
+                              margin: const EdgeInsets.symmetric(vertical: 8),
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 12),
                               alignment: Alignment.center,

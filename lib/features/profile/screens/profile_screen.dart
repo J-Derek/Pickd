@@ -14,7 +14,6 @@ import '../../../core/services/tmdb_service.dart';
 import '../../../core/widgets/cinema_surface.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/custom_snackbar.dart';
-import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/poster.dart';
 import '../../swipe/providers/swipe_provider.dart';
 import '../../watchlist/providers/watched_vault_provider.dart';
@@ -65,6 +64,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       action: 'Reset',
     );
     if (!sure) return;
+    if (user != null) {
+      // The account remembers swipes too, guests included, and would keep
+      // hiding the titles.
+      try {
+        final db = ref.read(supabaseDbServiceProvider);
+        await db.clearSwipeHistory(user.id);
+        if (isGuest) await db.clearLists(user.id);
+      } catch (e) {
+        debugPrint('Supabase reset error: $e');
+        if (mounted) {
+          showCustomSnackBar(context,
+              message: 'Could not reset. Check your connection and try again.',
+              isError: true);
+        }
+        return;
+      }
+    }
     await HiveService.clearSwipeHistory();
     final profile = HiveService.getProfile();
     profile.totalSwipeCount = 0;
@@ -163,8 +179,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
             const SizedBox(height: 14),
             _statsBar(profile),
-            const SizedBox(height: 20),
-            _favoritesShowcase(profile),
+            const SizedBox(height: 8),
+            _favoritesShowcase(),
             const SizedBox(height: 20),
             CinemaSurface(
               padding: EdgeInsets.zero,
@@ -232,28 +248,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             style: AppTheme.text(14, color: AppTheme.textSecondary, height: 1.4),
           ),
           const SizedBox(height: 16),
-          Semantics(
-            button: true,
-            label: 'Create free account',
-            onTap: () => context.push('/auth'),
-            excludeSemantics: true,
-            child: BouncyTap(
-              onTap: () => context.push('/auth'),
-              haptic: TapHaptic.medium,
-              child: Container(
-                height: 48,
-                alignment: Alignment.center,
-                decoration: const ShapeDecoration(
-                  color: AppTheme.textPrimary,
-                  shape: StadiumBorder(),
-                ),
-                child: Text(
-                  'Create free account',
-                  style: AppTheme.text(15,
-                      weight: 700, color: AppTheme.bgPrimary),
-                ),
-              ),
-            ),
+          FilledButton(
+            onPressed: () => context.push('/auth'),
+            child: const Text('Create free account'),
           ),
         ],
       ),
@@ -296,32 +293,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _favoritesShowcase(UserProfileModel profile) {
-    final count =
-        profile.tasteSeedMovieIds.length + profile.tasteSeedTvIds.length;
+  Widget _favoritesShowcase() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             Expanded(
-              child: Text(
-                count == 0
-                    ? 'YOUR TOP 3'
-                    : 'YOUR TOP $count',
-                style: AppTheme.kicker(),
-              ),
+              child: Text('YOUR TOP 3', style: AppTheme.kicker()),
             ),
-            BouncyTap(
-              onTap: () => context.push('/onboarding/mood'),
-              haptic: TapHaptic.selection,
-              child: Text('Edit',
-                  style: AppTheme.text(13,
-                      weight: 700, color: AppTheme.pick)),
+            TextButton(
+              onPressed: () => context.push('/onboarding/mood'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.pick,
+                padding: EdgeInsets.zero,
+                alignment: Alignment.centerRight,
+              ),
+              child: const Text('Edit'),
             ),
           ],
         ),
-        const SizedBox(height: 10),
         ExcludeSemantics(
           child: FutureBuilder<List<MediaItem>>(
             future: _favorites,

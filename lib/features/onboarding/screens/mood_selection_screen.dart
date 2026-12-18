@@ -39,8 +39,6 @@ class _MoodSelectionScreenState extends ConsumerState<MoodSelectionScreen> {
     final state = ref.watch(onboardingProvider);
     final notifier = ref.read(onboardingProvider.notifier);
     final count = state.selectedMoodIds.length;
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final tileHeight = (94 * textScale.clamp(1.0, 1.35)).toDouble();
 
     return Scaffold(
       appBar: AppBar(
@@ -101,12 +99,7 @@ class _MoodSelectionScreenState extends ConsumerState<MoodSelectionScreen> {
                     padding: const EdgeInsets.fromLTRB(
                         AppTheme.gutter, 0, AppTheme.gutter, 20),
                     sliver: SliverGrid.builder(
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisSpacing: 10,
-                        crossAxisSpacing: 10,
-                        mainAxisExtent: tileHeight,
-                      ),
+                      gridDelegate: MoodCard.grid(context),
                       itemCount: kGenres.length,
                       itemBuilder: (context, index) {
                         final genre = kGenres[index];
@@ -114,7 +107,7 @@ class _MoodSelectionScreenState extends ConsumerState<MoodSelectionScreen> {
                             state.selectedMoodIds.contains('${genre.id}');
                         return StaggeredReveal(
                           index: index,
-                          child: _MoodCard(
+                          child: MoodCard(
                             genre: genre,
                             selected: selected,
                             onTap: () => notifier.toggleMood('${genre.id}'),
@@ -171,12 +164,23 @@ class _MoodSelectionScreenState extends ConsumerState<MoodSelectionScreen> {
   }
 }
 
-class _MoodCard extends StatelessWidget {
+/// A genre to pick, used in onboarding and in the mood sheet on Discover.
+class MoodCard extends StatelessWidget {
+  static SliverGridDelegate grid(BuildContext context) =>
+      SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        mainAxisExtent: 94 *
+            MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.35).toDouble(),
+      );
+
   final GenreItem genre;
   final bool selected;
   final VoidCallback onTap;
 
-  const _MoodCard({
+  const MoodCard({
+    super.key,
     required this.genre,
     required this.selected,
     required this.onTap,

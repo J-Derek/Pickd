@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_card_swiper/flutter_card_swiper.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/config/app_theme.dart';
@@ -16,6 +15,7 @@ import '../../../core/widgets/state_message.dart';
 import '../../onboarding/providers/onboarding_provider.dart';
 import '../providers/swipe_provider.dart';
 import 'auth_gate_sheet.dart';
+import 'mood_sheet.dart';
 
 class SwipeScreen extends ConsumerStatefulWidget {
   const SwipeScreen({super.key});
@@ -70,10 +70,17 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
     ref.read(swipeDeckProvider.notifier).onSwiped(item, _actionFor(direction));
   }
 
-  void _changeMood() {
-    // Start the picker fresh; the saved profile is kept until it is completed.
+  Future<void> _changeMood() async {
+    final changed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => const MoodSheet(),
+    );
+    if (changed != true || !mounted) return;
+    // The full picker on Profile starts from the saved mood.
     ref.invalidate(onboardingProvider);
-    context.push('/onboarding/mood');
+    ref.read(swipeDeckProvider.notifier).loadDeck();
   }
 
   String _moodLabel() {
@@ -101,13 +108,12 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
 
     final header = Padding(
       padding: const EdgeInsets.fromLTRB(
-          AppTheme.gutter, 8, AppTheme.gutter, 4),
+          AppTheme.gutter, 4, AppTheme.gutter, 0),
       child: Row(
         children: [
           SizedBox(
             width: 204,
             child: SlidingSegmentedPill<MediaFilter>(
-              height: 36,
               items: const [
                 (MediaFilter.both, 'All'),
                 (MediaFilter.moviesOnly, 'Movies'),
@@ -129,11 +135,11 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
                   onTap: _changeMood,
                   haptic: TapHaptic.selection,
                   child: Container(
-                    height: 36,
+                    height: 48,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
                       color: AppTheme.bgSurface,
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(24),
                       border: Border.all(color: AppTheme.line),
                     ),
                     child: Row(

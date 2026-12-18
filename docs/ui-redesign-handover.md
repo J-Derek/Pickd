@@ -7,7 +7,7 @@ Updated 18 December 2026, when work handed back from Antigravity to Claude Code.
 - **Folder:** `C:\Projects\pickd`
 - **Branch:** `feature/ui-redesign` (started from `main` at `c49e4ea`). **Everything is committed cleanly** — working tree is clean. Do **not** commit to `main` and do **not** push until 21 approves.
 - **Release APK built and verified:** `build/app/outputs/flutter-apk/app-release.apk` (42.1 MB).
-- **Analyzer & tests:** `flutter analyze` has only 1 pre-existing info (`anonKey` deprecated in `lib/main.dart:30`). `flutter test` passes **27/27** tests.
+- **Analyzer & tests:** `flutter analyze` has only 1 pre-existing info (`anonKey` deprecated in `lib/main.dart:30`). `flutter test` passes **34/34** tests.
 - **Not yet tested on a physical Android phone** (`adb devices` was empty) and **not yet tested with a live Supabase account**.
 
 ## Commit history on `feature/ui-redesign`

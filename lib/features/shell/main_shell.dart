@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -7,7 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/config/app_theme.dart';
 
-/// Grounded, edge-to-edge frosted bottom navigation around the five main screens.
+/// Grounded, edge-to-edge bottom navigation around the five main screens.
 class MainShell extends StatelessWidget {
   final Widget child;
 
@@ -54,25 +52,18 @@ class MainShell extends StatelessWidget {
       },
       child: Scaffold(
         body: child,
-        bottomNavigationBar: ClipRect(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppTheme.bgPrimary.withValues(alpha: 0.88),
-                border: const Border(
-                  top: BorderSide(color: AppTheme.line, width: 0.75),
-                ),
-              ),
-              child: SafeArea(
-                top: false,
-                child: Row(
-                  children: [
-                    for (final (i, tab) in _tabs.indexed)
-                      Expanded(child: _item(context, tab, i == index)),
-                  ],
-                ),
-              ),
+        bottomNavigationBar: DecoratedBox(
+          decoration: const BoxDecoration(
+            color: AppTheme.bgPrimary,
+            border: Border(top: BorderSide(color: AppTheme.line, width: 0.75)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Row(
+              children: [
+                for (final (i, tab) in _tabs.indexed)
+                  Expanded(child: _item(context, tab, i == index)),
+              ],
             ),
           ),
         ),

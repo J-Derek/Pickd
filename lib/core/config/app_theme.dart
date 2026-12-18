@@ -12,7 +12,7 @@ class AppTheme {
 
   static const textPrimary = Color(0xFFF4F1EA);
   static const textSecondary = Color(0xFFA6AAB2);
-  static const textMuted = Color(0xFF6E737C);
+  static const textMuted = Color(0xFF858A93);
 
   // Color 2 — Pickd Aqua (Deep, Tint, Muted, Base, Bright)
   static const onPick = Color(0xFF062024);

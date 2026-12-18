@@ -72,7 +72,7 @@ class _TvSeasonsScreenState extends State<TvSeasonsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            height: 40,
+            height: 48,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
@@ -86,8 +86,10 @@ class _TvSeasonsScreenState extends State<TvSeasonsScreen> {
                     if (!active) _loadSeason(number);
                   },
                   haptic: TapHaptic.selection,
+                  selected: active,
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
+                    margin: const EdgeInsets.symmetric(vertical: 4),
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     alignment: Alignment.center,
                     decoration: ShapeDecoration(

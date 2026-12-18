@@ -175,19 +175,22 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
                     BouncyTap(
                       onTap: _togglePlay,
                       haptic: TapHaptic.medium,
-                      child: Container(
-                        width: 52,
-                        height: 52,
-                        decoration: const BoxDecoration(
-                          color: AppTheme.textPrimary,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          _isPlaying
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          size: 30,
-                          color: AppTheme.bgPrimary,
+                      child: Semantics(
+                        label: _isPlaying ? 'Pause' : 'Play',
+                        child: Container(
+                          width: 52,
+                          height: 52,
+                          decoration: const BoxDecoration(
+                            color: AppTheme.textPrimary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            _isPlaying
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            size: 30,
+                            color: AppTheme.bgPrimary,
+                          ),
                         ),
                       ),
                     ),
@@ -237,8 +240,8 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
           onTap: onTap,
           haptic: TapHaptic.selection,
           child: Container(
-            width: 40,
-            height: 40,
+            width: 48,
+            height: 48,
             decoration: BoxDecoration(
               color: AppTheme.bgSurface,
               borderRadius: BorderRadius.circular(12),

@@ -45,6 +45,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   bool _loadingTrailer = true;
   Map<String, List<String>> _watchProviders = {};
   List<MediaItem> _relatedItems = [];
+  MediaCredits _credits = const MediaCredits();
   bool _showFloatingTrailer = false;
   bool _expandedOverview = false;
 
@@ -60,6 +61,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     _fetchTrailer();
     _fetchWatchProviders();
     _fetchRelated();
+    _fetchCredits();
   }
 
   Future<void> _fetchDetails() async {
@@ -107,6 +109,11 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
           .where((i) => i.posterPath != null && i.id != widget.movieId)
           .toList();
     });
+  }
+
+  Future<void> _fetchCredits() async {
+    final credits = await TmdbService.getCredits(widget.movieId, isTv: _isTv);
+    if (mounted) setState(() => _credits = credits);
   }
 
   Future<void> _openTrailer({String? videoId, double startSeconds = 0}) async {
@@ -213,6 +220,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                     _fetchTrailer();
                     _fetchWatchProviders();
                     _fetchRelated();
+                    _fetchCredits();
                   },
                 )
               else
@@ -237,8 +245,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                             onTap: _back,
                             haptic: TapHaptic.selection,
                             child: Container(
-                              width: 42,
-                              height: 42,
+                              width: 48,
+                              height: 48,
                               decoration: BoxDecoration(
                                 color:
                                     AppTheme.bgPrimary.withValues(alpha: 0.72),
@@ -252,7 +260,6 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                           ),
                         ),
                       ),
-                      if (item != null) _seenCornerOrb(item),
                     ],
                   ),
                 ),
@@ -283,9 +290,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     final seasons = item.numberOfSeasons ?? 0;
     final original = widget.movieExtra;
     // The detail response has no genre ids, the deck's copy does.
-    final withGenres = item.genreIds.isEmpty && original is MediaItem
-        ? original
-        : item;
+    final withGenres =
+        item.genreIds.isEmpty && original is MediaItem ? original : item;
 
     return SingleChildScrollView(
       child: Stack(
@@ -337,9 +343,9 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                                     spacing: 6,
                                     runSpacing: 6,
                                     children: [
-                                      for (final g in MediaMeta.genres(
-                                              withGenres)
-                                          .split(', '))
+                                      for (final g
+                                          in MediaMeta.genres(withGenres)
+                                              .split(', '))
                                         Container(
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 10, vertical: 4),
@@ -378,29 +384,38 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                               color: AppTheme.textSecondary, height: 1.5),
                         ),
                         if (item.overview.length > 180)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: BouncyTap(
-                              onTap: () => setState(() =>
-                                  _expandedOverview = !_expandedOverview),
-                              haptic: TapHaptic.selection,
-                              child: Text(
-                                _expandedOverview ? 'Show less' : 'Read more',
-                                style: AppTheme.text(13.5,
-                                    weight: 700, color: AppTheme.pick),
-                              ),
+                          TextButton(
+                            onPressed: () => setState(
+                                () => _expandedOverview = !_expandedOverview),
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppTheme.pick,
+                              padding: EdgeInsets.zero,
+                              alignment: Alignment.centerLeft,
                             ),
+                            child: Text(
+                                _expandedOverview ? 'Show less' : 'Read more'),
                           ),
                       ],
-                      if (item.isTv) ..._seriesInfo(item),
+                      if (item.isTv)
+                        ..._seriesInfo(item)
+                      else if (_credits.director case final director?) ...[
+                        const SizedBox(height: 20),
+                        _factsCard([('DIRECTOR', director)]),
+                      ],
                       if (_watchProviders.isNotEmpty) ..._whereToWatch(item),
                     ],
                   ),
                 ),
+                if (_credits.cast.isNotEmpty) ..._castStrip(),
                 if (_videos.length > 1) ..._trailersStrip(),
                 if (_relatedItems.isNotEmpty) ..._related(),
               ],
             ),
+          ),
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 12,
+            right: 12,
+            child: _seenButton(item),
           ),
         ],
       ),
@@ -433,10 +448,9 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     );
   }
 
-  Widget _seenCornerOrb(MediaItem item) {
-    final isWatched = ref
-        .watch(watchedVaultProvider)
-        .any((w) => w.mediaKey == item.mediaKey);
+  Widget _seenButton(MediaItem item) {
+    final isWatched =
+        ref.watch(watchedVaultProvider).any((w) => w.mediaKey == item.mediaKey);
     final isSaved = ref.watch(isInWatchlistProvider(item.mediaKey));
     final label = isWatched ? 'Marked as watched' : 'Seen it';
     return Semantics(
@@ -452,11 +466,11 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
           haptic: TapHaptic.medium,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
-            width: 42,
-            height: 42,
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
               color: isWatched
-                  ? AppTheme.pickTint
+                  ? Color.alphaBlend(AppTheme.pickTint, AppTheme.bgPrimary)
                   : AppTheme.bgPrimary.withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(AppTheme.radius),
               border: Border.all(
@@ -464,10 +478,23 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                 width: isWatched ? 1.5 : 1,
               ),
             ),
-            child: Icon(
-              LucideIcons.eye,
-              size: 20,
-              color: isWatched ? AppTheme.pick : AppTheme.textPrimary,
+            child: Row(
+              children: [
+                Icon(
+                  isWatched ? LucideIcons.check : LucideIcons.eye,
+                  size: 20,
+                  color: isWatched ? AppTheme.pick : AppTheme.textPrimary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  isWatched ? 'Watched' : 'Seen it',
+                  style: AppTheme.text(
+                    14,
+                    weight: 700,
+                    color: isWatched ? AppTheme.pick : AppTheme.textPrimary,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -620,8 +647,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     return [
       const SizedBox(height: 20),
       BouncyTap(
-        onTap: () =>
-            context.push('/tv/${item.id}/seasons', extra: item.title),
+        onTap: () => context.push('/tv/${item.id}/seasons', extra: item.title),
         haptic: TapHaptic.selection,
         child: CinemaSurface(
           topSheen: true,
@@ -655,7 +681,14 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
       ),
       if (facts.isNotEmpty) ...[
         const SizedBox(height: 12),
-        CinemaSurface(
+        _factsCard(facts),
+      ],
+    ];
+  }
+
+  Widget _factsCard(List<(String, String)> facts) => SizedBox(
+        width: double.infinity,
+        child: CinemaSurface(
           padding: const EdgeInsets.all(16),
           child: Wrap(
             spacing: 24,
@@ -663,7 +696,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
             children: [
               for (final (label, value) in facts)
                 SizedBox(
-                  width: 132,
+                  width: facts.length == 1 ? double.infinity : 132,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -676,8 +709,76 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
             ],
           ),
         ),
-      ],
+      );
+
+  List<Widget> _castStrip() {
+    return [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+        child: _heading('Cast'),
+      ),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final person in _credits.cast)
+              MergeSemantics(
+                child: SizedBox(
+                  width: 92,
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 56,
+                        height: 56,
+                        foregroundDecoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppTheme.line),
+                        ),
+                        child: ClipOval(child: _portrait(person)),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        person.name,
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.text(12.5, weight: 600),
+                      ),
+                      if (person.character.isNotEmpty)
+                        Text(
+                          person.character,
+                          maxLines: 1,
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              AppTheme.text(12, color: AppTheme.textSecondary),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     ];
+  }
+
+  Widget _portrait(CastMember person) {
+    const fallback = ColoredBox(
+      color: AppTheme.bgElevated,
+      child: Center(
+        child: Icon(LucideIcons.user, size: 22, color: AppTheme.textMuted),
+      ),
+    );
+    if (person.photoUrl == null) return fallback;
+    return CachedNetworkImage(
+      imageUrl: person.photoUrl!,
+      fit: BoxFit.cover,
+      placeholder: (_, __) => fallback,
+      errorWidget: (_, __, ___) => fallback,
+    );
   }
 
   List<Widget> _whereToWatch(MediaItem item) {
@@ -689,30 +790,33 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     ];
     return [
       _heading('Where to watch'),
-      CinemaSurface(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var i = 0; i < groups.length; i++) ...[
-              if (i > 0) const SizedBox(height: 14),
-              Text(groups[i].$1.toUpperCase(), style: AppTheme.kicker()),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final name in groups[i].$2)
-                    link == null
-                        ? Chip(label: Text(name))
-                        : ActionChip(
-                            label: Text(name),
-                            onPressed: () => _openProvider(link),
-                          ),
-                ],
-              ),
+      SizedBox(
+        width: double.infinity,
+        child: CinemaSurface(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < groups.length; i++) ...[
+                if (i > 0) const SizedBox(height: 14),
+                Text(groups[i].$1.toUpperCase(), style: AppTheme.kicker()),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final name in groups[i].$2)
+                      link == null
+                          ? Chip(label: Text(name))
+                          : ActionChip(
+                              label: Text(name),
+                              onPressed: () => _openProvider(link),
+                            ),
+                  ],
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     ];
@@ -757,18 +861,18 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                             CachedNetworkImage(
                               imageUrl: v.thumbnailUrl,
                               fit: BoxFit.cover,
-                              placeholder: (_, __) => const ColoredBox(
-                                  color: AppTheme.bgSurface),
-                              errorWidget: (_, __, ___) => const ColoredBox(
-                                  color: AppTheme.bgElevated),
+                              placeholder: (_, __) =>
+                                  const ColoredBox(color: AppTheme.bgSurface),
+                              errorWidget: (_, __, ___) =>
+                                  const ColoredBox(color: AppTheme.bgElevated),
                             ),
                             Center(
                               child: Container(
                                 width: 38,
                                 height: 38,
                                 decoration: BoxDecoration(
-                                  color:
-                                      AppTheme.bgPrimary.withValues(alpha: 0.78),
+                                  color: AppTheme.bgPrimary
+                                      .withValues(alpha: 0.78),
                                   shape: BoxShape.circle,
                                   border:
                                       Border.all(color: AppTheme.lineStrong),
@@ -784,16 +888,15 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 6, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color:
-                                      AppTheme.bgPrimary.withValues(alpha: 0.84),
+                                  color: AppTheme.bgPrimary
+                                      .withValues(alpha: 0.84),
                                   borderRadius: BorderRadius.circular(6),
                                   border: Border.all(color: AppTheme.line),
                                 ),
                                 child: Text(v.type.toUpperCase(),
-                                    style: AppTheme.kicker(
-                                        index == 0
-                                            ? AppTheme.pick
-                                            : AppTheme.textSecondary)),
+                                    style: AppTheme.kicker(index == 0
+                                        ? AppTheme.pick
+                                        : AppTheme.textSecondary)),
                               ),
                             ),
                           ],
@@ -834,8 +937,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
             final related = _relatedItems[index];
             return PosterButton(
               related,
-              onTap: () =>
-                  context.push('/movie/${related.id}', extra: related),
+              onTap: () => context.push('/movie/${related.id}', extra: related),
             );
           },
         ),

@@ -13,7 +13,7 @@ import '../../../core/widgets/media_deck.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/shimmer_card.dart';
 import '../../../core/widgets/state_message.dart';
-import '../../watchlist/providers/watchlist_provider.dart';
+import '../../swipe/providers/swipe_provider.dart';
 
 class GemsScreen extends ConsumerStatefulWidget {
   const GemsScreen({super.key});
@@ -26,6 +26,7 @@ class _GemsScreenState extends ConsumerState<GemsScreen> {
   List<MediaItem> _gems = [];
   bool _loading = true;
   String? _error;
+  int _page = 1;
 
   @override
   void initState() {
@@ -33,99 +34,85 @@ class _GemsScreenState extends ConsumerState<GemsScreen> {
     _loadGems();
   }
 
+  Future<List<MediaItem>> _fetch(int page) async {
+    final profile = HiveService.getProfile();
+    final user = ref.read(currentUserProvider);
+    var seenKeys = HiveService.getSwipedKeys();
+    if (user != null) {
+      try {
+        seenKeys = {
+          ...seenKeys,
+          ...await ref
+              .read(supabaseDbServiceProvider)
+              .getSwipedMediaKeys(user.id),
+        };
+      } catch (e) {
+        debugPrint(
+            'Supabase gems seen-keys fetch failed, using local Hive: $e');
+      }
+    }
+    return DiscoveryService.buildDeck(
+      tasteSeedMovieIds: profile.tasteSeedMovieIds,
+      tasteSeedTvIds: profile.tasteSeedTvIds,
+      moodIds: profile.selectedMoodIds,
+      gemsMode: true,
+      page: page,
+      seenKeys: seenKeys,
+    );
+  }
+
   Future<void> _loadGems() async {
     setState(() {
       _loading = true;
       _error = null;
+      _page = 1;
     });
     try {
-      final profile = HiveService.getProfile();
-      final user = ref.read(currentUserProvider);
-      
-      Set<String> seenKeys = HiveService.getSwipedKeys();
-      if (user != null) {
-        try {
-          final supabaseKeys = await ref.read(supabaseDbServiceProvider).getSwipedMediaKeys(user.id);
-          seenKeys = {...seenKeys, ...supabaseKeys};
-        } catch (e) {
-          debugPrint('Supabase gems seen-keys fetch failed, using local Hive: $e');
-        }
-      }
-      
-      final gems = await DiscoveryService.buildDeck(
-        tasteSeedMovieIds: profile.tasteSeedMovieIds,
-        tasteSeedTvIds: profile.tasteSeedTvIds,
-        moodIds: profile.selectedMoodIds,
-        gemsMode: true,
-        seenKeys: seenKeys,
-      );
-      if (mounted) {
-        setState(() {
-          _gems = gems;
-          _loading = false;
-        });
-      }
+      final gems = await _fetch(1);
+      if (!mounted) return;
+      setState(() {
+        _gems = gems;
+        _loading = false;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = 'Check your connection and try again.';
-          _loading = false;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _error = 'Check your connection and try again.';
+        _loading = false;
+      });
     }
   }
 
   Future<void> _loadMoreGems() async {
     try {
-      final profile = HiveService.getProfile();
-      final user = ref.read(currentUserProvider);
-      
-      Set<String> seenKeys = HiveService.getSwipedKeys();
-      if (user != null) {
-        try {
-          final supabaseKeys = await ref.read(supabaseDbServiceProvider).getSwipedMediaKeys(user.id);
-          seenKeys = {...seenKeys, ...supabaseKeys};
-        } catch (e) {
-          debugPrint('Supabase gems loadMore seen-keys fetch failed, using local Hive: $e');
-        }
-      }
-      
-      final newGems = await DiscoveryService.buildDeck(
-        tasteSeedMovieIds: profile.tasteSeedMovieIds,
-        tasteSeedTvIds: profile.tasteSeedTvIds,
-        moodIds: profile.selectedMoodIds,
-        gemsMode: true,
-        seenKeys: seenKeys,
-      );
-      if (mounted) {
-        setState(() {
-          final existingKeys = _gems.map((e) => e.mediaKey).toSet();
-          _gems.addAll(newGems.where((g) => !existingKeys.contains(g.mediaKey)));
-        });
-      }
+      final more = await _fetch(++_page);
+      if (!mounted) return;
+      final shown = _gems.map((g) => g.mediaKey).toSet();
+      setState(
+          () => _gems.addAll(more.where((g) => !shown.contains(g.mediaKey))));
     } catch (e) {
       // Ignore background load errors
     }
   }
 
+  SwipeAction _actionFor(CardSwiperDirection direction) =>
+      direction == CardSwiperDirection.right
+          ? SwipeAction.save
+          : SwipeAction.skip;
+
   void _onSwipe(MediaItem item, CardSwiperDirection direction) {
-    if (direction == CardSwiperDirection.right) {
-      ref.read(watchlistProvider.notifier).addMedia(item);
-    }
+    ref.read(swipeDeckProvider.notifier).record(item, _actionFor(direction));
     if (_gems.length - _gems.indexOf(item) <= 5) _loadMoreGems();
   }
 
-  void _onUndo(MediaItem item, CardSwiperDirection direction) {
-    if (direction == CardSwiperDirection.right) {
-      ref.read(watchlistProvider.notifier).remove(item.mediaKey);
-    }
-  }
+  void _onUndo(MediaItem item, CardSwiperDirection direction) =>
+      ref.read(swipeDeckProvider.notifier).forget(item, _actionFor(direction));
 
   @override
   Widget build(BuildContext context) {
     final header = Padding(
-      padding: const EdgeInsets.fromLTRB(
-          AppTheme.gutter, 8, AppTheme.gutter, 4),
+      padding:
+          const EdgeInsets.fromLTRB(AppTheme.gutter, 8, AppTheme.gutter, 4),
       child: Row(
         children: [
           Expanded(
@@ -151,8 +138,8 @@ class _GemsScreenState extends ConsumerState<GemsScreen> {
               onTap: _loading ? null : _loadGems,
               haptic: TapHaptic.light,
               child: Container(
-                width: 40,
-                height: 40,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   color: AppTheme.bgSurface,
                   borderRadius: BorderRadius.circular(12),

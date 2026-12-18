@@ -28,6 +28,7 @@ class CinemaSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final base = color ?? AppTheme.bgSurface;
+    // A gradient replaces the color, so its tints are mixed into it first.
     return DecoratedBox(
       decoration: BoxDecoration(
         color: base,
@@ -37,12 +38,12 @@ class CinemaSurface extends StatelessWidget {
           width: borderWidth,
         ),
         gradient: aquaCornerWash
-            ? const RadialGradient(
-                center: Alignment(-0.85, -0.9),
+            ? RadialGradient(
+                center: const Alignment(-0.85, -0.9),
                 radius: 1.35,
                 colors: [
-                  AppTheme.pickTint,
-                  AppTheme.bgSurface,
+                  Color.alphaBlend(AppTheme.pickTint, base),
+                  base,
                 ],
               )
             : topSheen
@@ -51,7 +52,8 @@ class CinemaSurface extends StatelessWidget {
                     end: Alignment.bottomCenter,
                     stops: const [0, 0.25],
                     colors: [
-                      Colors.white.withValues(alpha: 0.03),
+                      Color.alphaBlend(
+                          Colors.white.withValues(alpha: 0.03), base),
                       base,
                     ],
                   )

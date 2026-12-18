@@ -275,7 +275,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Widget _quickMoodStrip() {
     return SizedBox(
-      height: 36,
+      height: 48,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
@@ -287,8 +287,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           return BouncyTap(
             onTap: () => _selectGenre(genreId),
             haptic: TapHaptic.selection,
+            selected: active,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 160),
+              margin: const EdgeInsets.symmetric(vertical: 6),
               padding: const EdgeInsets.symmetric(horizontal: 14),
               alignment: Alignment.center,
               decoration: ShapeDecoration(
@@ -359,7 +361,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   style: AppTheme.title(30),
                 ),
                 const SizedBox(height: 8),
-                Text('Check the spelling and your connection.',
+                Text(
+                    genreLabel != null
+                        ? 'Check your connection and try again.'
+                        : 'Check the spelling and your connection.',
                     style: Theme.of(context).textTheme.bodyMedium),
               ],
             ),

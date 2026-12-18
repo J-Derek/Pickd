@@ -23,6 +23,35 @@ class MediaVideo {
   String get thumbnailUrl => 'https://img.youtube.com/vi/$key/hqdefault.jpg';
 }
 
+typedef CastMember = ({String name, String character, String? photoUrl});
+
+class MediaCredits {
+  final String? director;
+  final List<CastMember> cast;
+
+  const MediaCredits({this.director, this.cast = const []});
+
+  factory MediaCredits.fromJson(Map<String, dynamic> json) {
+    final directors = [
+      for (final c in json['crew'] as List? ?? const [])
+        if (c['job'] == 'Director') c['name'] as String,
+    ];
+    return MediaCredits(
+      director: directors.isEmpty ? null : directors.join(', '),
+      cast: [
+        for (final c in (json['cast'] as List? ?? const []).take(10))
+          (
+            name: c['name'] as String? ?? '',
+            character: c['character'] as String? ?? '',
+            photoUrl: c['profile_path'] == null
+                ? null
+                : '${Env.tmdbImageBaseW185}${c['profile_path']}',
+          ),
+      ],
+    );
+  }
+}
+
 /// All TMDB API calls. Direct client-to-API, no backend.
 class TmdbService {
   static final _dio = Dio(
@@ -437,6 +466,29 @@ class TmdbService {
   }
 
   // ─── Watch Providers (powered by JustWatch data via TMDB) ─────
+
+  /// The full record of a title that is only partly known.
+  static Future<MediaItem?> getFull(MediaItem item) async {
+    if (item.isTv) {
+      final show = await getTvDetails(item.id);
+      return show == null ? null : MediaItem.tv(show);
+    }
+    final movie = await getMovieDetails(item.id);
+    return movie == null ? null : MediaItem.movie(movie);
+  }
+
+  /// The director (movies only) and the ten main cast members.
+  static Future<MediaCredits> getCredits(int id, {required bool isTv}) async {
+    try {
+      final response = await _dio.get(
+        '/${isTv ? 'tv' : 'movie'}/$id/credits',
+        queryParameters: {'language': 'en-US'},
+      );
+      return MediaCredits.fromJson(response.data as Map<String, dynamic>);
+    } catch (e) {
+      return const MediaCredits();
+    }
+  }
 
   /// Returns streaming provider info for a movie keyed by country code.
   /// Example: `providers['US']` → list of provider names like ['Netflix', 'Hulu'].

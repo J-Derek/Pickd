@@ -1,6 +1,6 @@
 # UI redesign tasks
 
-Read [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-v2-spec.md](ui-redesign-v2-spec.md) first. Work from top to bottom. Run `flutter analyze` and `flutter test` (27/27) after each task.
+Read [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-v2-spec.md](ui-redesign-v2-spec.md) first. Work from top to bottom. Run `flutter analyze` and `flutter test` (all green) after each task.
 
 ---
 
@@ -17,27 +17,34 @@ Read [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-v2-spec
 
 Implement these 5 upgrades in order on `feature/ui-redesign`, staying strictly inside the 3-color Cinema Darkroom design system (`AppTheme` + `CinemaSurface` + `BouncyTap`), then rebuild the release APK:
 
-- [ ] **5.1 Cast + Movie Director on `MovieDetailScreen` (uses existing TMDB key):**
+- [x] **5.1 Cast + Movie Director on `MovieDetailScreen` (uses existing TMDB key):**
   - Add `TmdbService.getCredits(int id, {required bool isTv})` calling `/${isTv ? 'tv' : 'movie'}/$id/credits`.
   - Return the movie `Director` (from `crew` where `job == 'Director'`) and top 10 `cast` members (`name`, `character`, `profile_path`).
   - Show `DIRECTOR` inside the `CinemaSurface` Facts card for movies (matching TV's `CREATED BY` / `NETWORK`), and add a horizontal `CAST` strip with circular actor portraits (`56px`, `1px AppTheme.line` border, clean initials/icon fallback) + name + character below.
 
-- [ ] **5.2 1-Tap Mood Bottom Sheet on `SwipeScreen`:**
+- [x] **5.2 1-Tap Mood Bottom Sheet on `SwipeScreen`:**
   - Tapping the top-right mood pill (`Crime +1`) currently pushes the full 2-screen onboarding flow (`/onboarding/mood` → `/onboarding/taste`).
   - Replace that tap with a `showModalBottomSheet` using the same 2-column `kGenres` cards in a compact sheet, with an `Apply` warm-white pill button that saves `profile.selectedMoodIds` to Hive and reloads `swipeDeckProvider` in 1 tap (do not touch saved favorites). Keep full Taste/Mood editing on `ProfileScreen`.
 
-- [ ] **5.3 Remember skipped titles in `GemsScreen`:**
+- [x] **5.3 Remember skipped titles in `GemsScreen`:**
   - Swiping left on `GemsScreen` currently does nothing, so skipped gems come back on refresh or reopen.
   - Record left-swipes via `HiveService.addToSwipeHistory(item, 'skip')` (and `supabaseDbServiceProvider.recordSwipe` when signed in, wrapped in try/catch like `SwipeDeckNotifier`), and remove from swipe history on `_onUndo`.
 
-- [ ] **5.4 Preserve `voteAverage` & `year` on Watchlist/Watched for signed-in users:**
+- [x] **5.4 Preserve `voteAverage` & `year` on Watchlist/Watched for signed-in users:**
   - Signed-in lists loaded from Supabase currently drop TMDB ratings and years (or show `0` / empty) because those fields aren't hydrated.
   - Preserve/hydrate `voteAverage` and `year` cleanly for signed-in `watchlistProvider` and `watchedVaultProvider` items (check local Hive swipe history cache first, and/or persist if Supabase columns exist — do **not** run destructive DB migrations without asking 21).
 
-- [ ] **5.5 Optimistic UI on `watched_vault_provider.dart`:**
+- [x] **5.5 Optimistic UI on `watched_vault_provider.dart`:**
   - Update `state` immediately in `WatchedVaultNotifier.addMedia`, `remove`, and `clear` for signed-in users (rolling back on error), matching `watchlist_provider.dart` so tapping `Seen it` feels instant instead of waiting on 3 sequential Supabase calls.
 
-- [ ] **5.6 Verify, commit, and rebuild APK:**
+- [x] **5.7 Full review of v2, fixes:**
+  - `Love it` keeps its LOVED label for guests and is migrated with the watchlist.
+  - A late answer no longer replaces the Discover deck, and pages that failed offline are asked for again.
+  - Reset recommendations also clears the account's swipe history (not tested against a live account).
+  - `Open Email` was removed: `mailto:` starts a blank email and cannot open the inbox.
+  - Card gradients, full-width cards, `textMuted` contrast, touch areas and screen reader labels.
+
+- [x] **5.6 Verify, commit, and rebuild APK:**
   - Run `flutter analyze` (expect only the 1 pre-existing `anonKey` note) and `flutter test` (all tests green; add unit/widget tests for any new logic if helpful).
   - Commit on `feature/ui-redesign` (never `main`, never push without 21's approval).
   - Rebuild `build/app/outputs/flutter-apk/app-release.apk` using the `--dart-define` keys from `scripts/run.ps1` without printing them.
@@ -66,11 +73,11 @@ Implement these 5 upgrades in order on `feature/ui-redesign`, staying strictly i
 - [ ] Turn off internet and open Discover, Gems, Search, and Detail.
 
 ### 8. Test with a live Supabase account (needs 21's approval first)
-- [ ] Sign up, sign in, sign out, and reset password (`url_launcher` `mailto:` button).
+- [ ] Sign up, sign in, sign out, and reset password (check the emails arrive).
 - [ ] Migrate guest picks into the account on sign-in.
 - [ ] Edit display name, avatar, and password.
 - [ ] Move titles between lists, verify ratings/years persist, and restart.
 
 ### 9. Finish & Ship
 - [ ] Replace old screenshots in `assets/screenshots/` referenced by `README.md` with fresh v2 phone captures.
-- [ ] Confirm with 21 before pushing `feature/ui-redesign` and opening a PR to `main`.
+- [ ] Confirm with 21 before pushing `feature/ui-redesign` and opening a PR to `dev`.

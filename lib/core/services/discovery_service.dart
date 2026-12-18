@@ -205,7 +205,7 @@ class DiscoveryService {
           genreIds: [18, 878, 9648, 53],
           maxPopularity: Env.hiddenGemMaxPopularity,
           maxYear: Env.hiddenGemMaxYear,
-          page: 2,
+          page: page + 1,
         );
         for (final m in gemsDiscover) {
           if (!seenKeys.contains('movie_${m.id}') && isRecent(m) && m.posterPath != null) {

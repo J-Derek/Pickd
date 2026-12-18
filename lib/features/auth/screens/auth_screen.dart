@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/services/hive_service.dart';
@@ -61,20 +60,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     return 'Authentication error. Please check your details and try again.';
   }
 
-  Future<void> _openEmailApp() async {
-    final launched = await launchUrl(
-      Uri(scheme: 'mailto'),
-      mode: LaunchMode.externalApplication,
-    );
-    if (!launched && mounted) {
-      showCustomSnackBar(
-        context,
-        message: 'No mail apps installed',
-        isError: true,
-      );
-    }
-  }
-
   Future<void> _submit() async {
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
@@ -106,10 +91,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               message: 'Check your inbox to confirm your email.',
               isSuccess: true,
               duration: const Duration(seconds: 8),
-              action: SnackBarAction(
-                label: 'Open Email',
-                onPressed: _openEmailApp,
-              ),
             );
             setState(() => _isSignUp = false);
             return;
@@ -193,10 +174,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           message: 'Password reset email sent to $email',
           isSuccess: true,
           duration: const Duration(seconds: 8),
-          action: SnackBarAction(
-            label: 'Open Email',
-            onPressed: _openEmailApp,
-          ),
         );
       }
     } catch (e) {

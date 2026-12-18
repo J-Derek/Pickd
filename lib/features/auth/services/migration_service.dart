@@ -63,7 +63,7 @@ class MigrationService {
         });
         
         // Build watchlist rows concurrently based on the original action
-        if (originalAction == 'save' || originalAction == 'watched') {
+        if (action == 'save' || action == 'watched') {
           watchlistRows.add({
             'user_id': user.id,
             'media_id': mediaId,
@@ -119,7 +119,7 @@ class MigrationService {
         'action': action,
       });
       
-      if (originalAction == 'save' || originalAction == 'watched') {
+      if (action == 'save' || action == 'watched') {
         watchlistRows.add({
           'user_id': user.id,
           'media_id': mediaId,

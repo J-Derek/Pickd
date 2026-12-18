@@ -5,7 +5,7 @@ import 'package:pickd/core/config/app_theme.dart';
 import 'package:pickd/core/models/media_item.dart';
 import 'package:pickd/core/models/movie_model.dart';
 import 'package:pickd/core/widgets/media_deck.dart';
-import 'package:pickd/features/profile/screens/swipe_history_screen.dart';
+import 'package:pickd/core/models/stored_media.dart';
 
 // No poster paths, so nothing is loaded from the network.
 MediaItem _movie(int id) => MediaItem.movie(MovieModel(
