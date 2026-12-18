@@ -215,7 +215,6 @@ dependencies:
   flutter_card_swiper: ^7.0.1   # Tinder swipe gestures
   cached_network_image: ^3.3.1  # Poster image caching
   shimmer: ^3.0.0               # Loading skeletons
-  google_fonts: ^6.2.1          # Syne + Inter fonts
 
   # Platform
   url_launcher: ^6.2.6          # Open YouTube links

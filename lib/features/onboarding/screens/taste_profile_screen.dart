@@ -1,17 +1,23 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'dart:async';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/config/mood_config.dart';
 import '../../../core/models/media_item.dart';
-import '../../../core/services/tmdb_service.dart';
-import '../../../core/services/supabase_db_service.dart';
-import '../../../core/widgets/custom_snackbar.dart';
-import '../../../core/widgets/clearable_text_field.dart';
+import '../../../core/services/hive_service.dart';
 import '../../../core/services/supabase_auth_service.dart';
+import '../../../core/services/supabase_db_service.dart';
+import '../../../core/services/tmdb_service.dart';
+import '../../../core/widgets/clearable_text_field.dart';
+import '../../../core/widgets/custom_snackbar.dart';
+import '../../../core/widgets/motion.dart';
+import '../../../core/widgets/poster.dart';
+import '../../../core/widgets/shimmer_card.dart';
+import '../../../core/widgets/state_message.dart';
 import '../../swipe/providers/swipe_provider.dart';
 import '../providers/onboarding_provider.dart';
 
@@ -25,15 +31,18 @@ class TasteProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
-  final ScrollController _scrollController = ScrollController();
+  static const _maxPicks = 10;
+
+  final _scrollController = ScrollController();
+  final _searchController = TextEditingController();
   final List<MediaItem> _gridItems = [];
   final Set<int> _watchedIds = {};
+  final bool _hasFavorites = HiveService.getProfile().onboardingComplete;
+  Timer? _debounce;
   int _currentPage = 1;
   bool _isLoading = false;
-  final TextEditingController _searchController = TextEditingController();
-  Timer? _debounce;
   bool _isSearching = false;
-  bool _isGrid = true;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -49,12 +58,11 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
     try {
       final db = ref.read(supabaseDbServiceProvider);
       final list = await db.getWatchlist(user.id);
-      final watched = list.where((e) => e['is_watched'] == true).map((e) => e['media_id'] as int).toSet();
-      if (mounted) {
-        setState(() {
-          _watchedIds.addAll(watched);
-        });
-      }
+      final watched = list
+          .where((e) => e['is_watched'] == true)
+          .map((e) => e['media_id'] as int)
+          .toSet();
+      if (mounted) setState(() => _watchedIds.addAll(watched));
     } catch (_) {}
   }
 
@@ -67,10 +75,10 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
   }
 
   void _onSearchChanged(String query) {
-    if (_debounce?.isActive ?? false) _debounce!.cancel();
+    _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 500), () {
       if (!mounted) return;
-      if (query.isEmpty) {
+      if (query.trim().isEmpty) {
         setState(() {
           _isSearching = false;
           _gridItems.clear();
@@ -89,547 +97,342 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
       _isSearching = true;
       _gridItems.clear();
     });
-    try {
-      final results = await TmdbService.searchMulti(query);
-      if (mounted) {
-        setState(() {
-          _gridItems.addAll(results);
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
-    }
+    final results = await TmdbService.searchMulti(query);
+    // Ignore an answer for text that has changed since.
+    if (!mounted || _searchController.text != query) return;
+    setState(() {
+      _gridItems.addAll(results);
+      _isLoading = false;
+    });
   }
 
   void _onScroll() {
-    if (_isSearching) return;
-    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 200) {
-      if (!_isLoading) {
-        _loadMore();
-      }
-    }
+    if (_isSearching || _isLoading) return;
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 200) _loadMore();
   }
 
   Future<void> _loadMore() async {
     setState(() => _isLoading = true);
-    
-    final state = ref.read(onboardingProvider);
-    final moodIds = state.selectedMoodIds;
+
+    final moodIds = ref.read(onboardingProvider).selectedMoodIds;
     List<MediaItem> newItems = [];
-    
-    if (moodIds.isNotEmpty) {
-      final genreIds = <int>{};
-      for (final id in moodIds) {
-        final parsed = int.tryParse(id);
-        if (parsed != null) {
-          genreIds.add(parsed);
-        } else {
-          final selectedMoods = kMoods.where((m) => m.id == id);
-          genreIds.addAll(selectedMoods.expand((m) => m.genreIds));
-        }
-      }
-      
-      if (genreIds.isNotEmpty) {
-        final movies = await TmdbService.discoverMovies(genreIds: genreIds.toList(), page: _currentPage);
-        final tv = await TmdbService.discoverTv(genreIds: genreIds.toList(), page: _currentPage);
-        newItems.addAll(movies.map((m) => MediaItem.movie(m)));
-        newItems.addAll(tv.map((t) => MediaItem.tv(t)));
-        newItems.shuffle();
+
+    final genreIds = <int>{};
+    for (final id in moodIds) {
+      final parsed = int.tryParse(id);
+      if (parsed != null) {
+        genreIds.add(parsed);
+      } else {
+        final selectedMoods = kMoods.where((m) => m.id == id);
+        genreIds.addAll(selectedMoods.expand((m) => m.genreIds));
       }
     }
-    
+
+    if (genreIds.isNotEmpty) {
+      final movies = await TmdbService.discoverMovies(
+          genreIds: genreIds.toList(), page: _currentPage);
+      final tv = await TmdbService.discoverTv(
+          genreIds: genreIds.toList(), page: _currentPage);
+      newItems
+        ..addAll(movies.map(MediaItem.movie))
+        ..addAll(tv.map(MediaItem.tv))
+        ..shuffle();
+    }
+
     // Fallback if empty
     if (newItems.isEmpty) {
-      final results = await TmdbService.getPopularMoviesForOnboarding(_currentPage);
-      newItems = results.map((m) => MediaItem.movie(m)).toList();
+      final results =
+          await TmdbService.getPopularMoviesForOnboarding(_currentPage);
+      newItems = results.map(MediaItem.movie).toList();
     }
-    
-    if (!mounted) return;
-    
+
+    // A search that started meanwhile owns the grid now.
+    if (!mounted || _isSearching) return;
+
+    final shown = _gridItems.map((m) => m.mediaKey).toSet();
     setState(() {
-      _gridItems.addAll(newItems);
+      _gridItems.addAll(newItems.where((m) => shown.add(m.mediaKey)));
       _currentPage++;
       _isLoading = false;
     });
   }
 
+  void _toggle(MediaItem item, List<MediaItem> picks) {
+    final notifier = ref.read(onboardingProvider.notifier);
+    if (picks.any((m) => m.id == item.id)) {
+      notifier.removeTasteMedia(item.id);
+    } else if (picks.length >= _maxPicks) {
+      showCustomSnackBar(context,
+          message: 'You can pick up to $_maxPicks. Remove one first.');
+    } else {
+      notifier.addTasteMedia(item);
+    }
+  }
+
+  Future<void> _finish() async {
+    setState(() => _isSaving = true);
+    final onboarding = ref.read(onboardingProvider);
+    try {
+      if (onboarding.tasteMedia.isEmpty && _hasFavorites) {
+        // Changing only the mood must not wipe the favorites already saved.
+        final profile = HiveService.getProfile();
+        profile.selectedMoodIds = onboarding.selectedMoodIds;
+        await HiveService.saveProfile(profile);
+      } else {
+        await ref.read(onboardingProvider.notifier).completeOnboarding();
+      }
+    } catch (e) {
+      // Saved on the phone first, so a failed sync must not block the user.
+      debugPrint('Taste sync failed: $e');
+    }
+    if (!mounted) return;
+    ref.read(swipeDeckProvider.notifier).loadDeck();
+    widget.isEditing ? context.pop() : context.go('/swipe');
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(onboardingProvider);
-    final notifier = ref.read(onboardingProvider.notifier);
+    final picks = state.tasteMedia;
+    final remaining = 3 - picks.length;
 
     return Scaffold(
-      backgroundColor: AppTheme.bgPrimary,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Back',
+          icon: const Icon(LucideIcons.chevronLeft, size: 24),
+          onPressed: () => context.canPop()
+              ? context.pop()
+              : context.go('/onboarding/mood'),
+        ),
+        title: Text('STEP 02 / 02', style: AppTheme.kicker()),
+        actions: [
+          if (!state.canProceedFromTaste)
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () {
-                            if (context.canPop()) {
-                              context.pop();
-                            } else {
-                              context.go('/onboarding/mood');
-                            }
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4.0),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.arrow_back_ios_new, size: 16, color: AppTheme.textSecondary),
-                                const SizedBox(width: 4),
-                                Text('Back', style: Theme.of(context).textTheme.bodyMedium),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          IconButton(
-                            icon: Icon(
-                              _isGrid ? Icons.view_list_rounded : Icons.grid_view_rounded,
-                              color: AppTheme.textSecondary,
-                            ),
-                            onPressed: () => setState(() => _isGrid = !_isGrid),
-                          ),
-                          TextButton(
-                            onPressed: () async {
-                              if (state.tasteMedia.isEmpty) {
-                                showCustomSnackBar(
-                                  context,
-                                  message: 'No titles selected. Falling back to mood preferences.',
-                                  isError: true,
-                                  duration: const Duration(seconds: 2),
-                                );
-                              } else if (state.tasteMedia.length < 3) {
-                                showCustomSnackBar(
-                                  context,
-                                  message: 'Only picked ${state.tasteMedia.length}? We\'ll use these plus your mood.',
-                                  isSuccess: true,
-                                  duration: const Duration(seconds: 2),
-                                );
-                              }
-
-                              await notifier.completeOnboarding();
-                              // Always reload deck to reflect new onboarding seeds and mood selections
-                              ref.read(swipeDeckProvider.notifier).resetSwipeGate();
-                              ref.read(swipeDeckProvider.notifier).loadDeck();
-
-                              if (widget.isEditing) {
-                                if (context.mounted) {
-                                  context.pop();
-                                  showCustomSnackBar(
-                                    context,
-                                    message: 'Taste Seeds updated',
-                                    isSuccess: true,
-                                    duration: const Duration(seconds: 1),
-                                  );
-                                }
-                              } else {
-                                if (context.mounted) context.go('/swipe');
-                              }
-                            },
-                            child: const Text('Done', style: TextStyle(color: AppTheme.accentPrimary, fontWeight: FontWeight.bold)),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Pick 3 you love',
-                    style: Theme.of(context).textTheme.displayLarge,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Tap the posters of movies you already enjoy. We\'ll build your custom algorithm from these.',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: 20),
-                  // Search Bar
-                  TextField(
-                    controller: _searchController,
-                    onChanged: _onSearchChanged,
-                    style: const TextStyle(color: AppTheme.textPrimary),
-                    decoration: InputDecoration(
-                      hintText: 'Search movies & TV...',
-                      hintStyle: const TextStyle(color: AppTheme.textMuted),
-                      prefixIcon: const Icon(Icons.search, color: AppTheme.textMuted),
-                      suffixIcon: ClearSuffixIcon(
-                        controller: _searchController,
-                        onCleared: () {
-                          _onSearchChanged('');
-                        },
-                      ),
-                      suffixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                      filled: true,
-                      fillColor: AppTheme.bgSurface,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(color: AppTheme.bgElevated),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(color: AppTheme.bgElevated),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(color: AppTheme.accentPrimary, width: 1.5),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  
-                  // Selected Media Pills
-                  if (state.tasteMedia.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: state.tasteMedia.map((media) {
-                          return Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: AppTheme.bgElevated,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: AppTheme.accentPrimary.withValues(alpha: 0.3)),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    media.title,
-                                    style: const TextStyle(color: AppTheme.textPrimary, fontSize: 13),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                GestureDetector(
-                                  onTap: () => notifier.removeTasteMedia(media.id),
-                                  child: const Icon(Icons.close, size: 16, color: AppTheme.textMuted),
-                                ),
-                              ],
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                ],
+              padding: const EdgeInsets.only(right: 8),
+              child: TextButton(
+                onPressed: _isSaving ? null : _finish,
+                child: Text(_hasFavorites && picks.isEmpty
+                    ? 'Keep my favorites'
+                    : 'Skip'),
               ),
             ),
-            
-            Expanded(
-              child: _isGrid
-                  ? GridView.builder(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        childAspectRatio: 0.68,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 16,
-                      ),
-                      itemCount: _gridItems.length + (_isLoading ? 3 : 0),
+        ],
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(2),
+          child: ColoredBox(
+            color: AppTheme.pick,
+            child: SizedBox(height: 2, width: double.infinity),
+          ),
+        ),
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: CustomScrollView(
+              controller: _scrollController,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                      AppTheme.gutter, 8, AppTheme.gutter, 20),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Pick 3 you already love',
+                            style: AppTheme.title(42)),
+                        const SizedBox(height: 8),
+                        Text('They shape what we show you. Add up to 10.',
+                            style: Theme.of(context).textTheme.bodyMedium),
+                        const SizedBox(height: 20),
+                        ClearableTextField(
+                          controller: _searchController,
+                          hintText: 'Search movies and TV',
+                          onChanged: _onSearchChanged,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (_gridItems.isEmpty && !_isLoading)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: StateMessage(
+                      title: _isSearching ? 'No matches' : 'Nothing loaded',
+                      message: _isSearching
+                          ? 'Check the spelling and your connection.'
+                          : 'Check your connection and try again.',
+                      actionLabel: _isSearching ? null : 'Try again',
+                      onAction: _loadMore,
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(
+                        AppTheme.gutter, 0, AppTheme.gutter, 20),
+                    sliver: SliverGrid.builder(
+                      gridDelegate: posterGrid(context),
+                      itemCount: _gridItems.length +
+                          (_isLoading ? (_gridItems.isEmpty ? 9 : 3) : 0),
                       itemBuilder: (context, index) {
                         if (index >= _gridItems.length) {
-                          return Container(
-                            decoration: BoxDecoration(
-                              color: AppTheme.bgSurface,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          );
+                          return const ShimmerCard();
                         }
-
-                        final movie = _gridItems[index];
-                        final isSelected = state.tasteMedia.any((m) => m.id == movie.id);
-                        final isWatched = _watchedIds.contains(movie.id);
-
-                        return Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: isWatched ? null : () {
-                              if (isSelected) {
-                                notifier.removeTasteMedia(movie.id);
-                              } else {
-                                notifier.addTasteMedia(movie);
-                                if (state.tasteMedia.length == 2) { // 2 because it updates next frame to 3
-                                  showCustomSnackBar(
-                                    context,
-                                    message: 'Nice pick! Add more to fine-tune your recommendations.',
-                                    isSuccess: true,
-                                    duration: const Duration(seconds: 4),
-                                  );
-                                }
-                              }
-                            },
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              curve: Curves.easeOut,
-                              transform: Matrix4.diagonal3Values(
-                                isSelected ? 0.95 : 1.0,
-                                isSelected ? 0.95 : 1.0,
-                                1.0,
-                              ),
-                              transformAlignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: isSelected ? AppTheme.accentPrimary : Colors.transparent,
-                                  width: 3,
-                                ),
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  Opacity(
-                                    opacity: isWatched ? 0.3 : 1.0,
-                                    child: movie.posterPath != null
-                                        ? CachedNetworkImage(
-                                            imageUrl: movie.posterUrl,
-                                            fit: BoxFit.cover,
-                                            placeholder: (context, url) =>
-                                                Container(color: AppTheme.bgSurface),
-                                            errorWidget: (context, url, error) =>
-                                                Container(color: AppTheme.bgSurface),
-                                          )
-                                        : Container(color: AppTheme.bgSurface),
-                                  ),
-                                  if (isSelected)
-                                    Container(
-                                      color: AppTheme.accentPrimary.withValues(alpha: 0.3),
-                                      child: const Center(
-                                        child: Icon(
-                                          Icons.check_circle_rounded,
-                                          color: AppTheme.textInverse,
-                                          size: 40,
-                                        ),
-                                      ),
-                                    ),
-                                  if (isWatched)
-                                    Container(
-                                      color: Colors.black.withValues(alpha: 0.5),
-                                      child: const Center(
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons.visibility_rounded,
-                                              color: AppTheme.accentGreen,
-                                              size: 32,
-                                            ),
-                                            SizedBox(height: 4),
-                                            Text(
-                                              'Watched',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.bold,
-                                                color: AppTheme.accentGreen,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        );
-                      },
-                    )
-                  : ListView.separated(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                      itemCount: _gridItems.length + (_isLoading ? 3 : 0),
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
-                      itemBuilder: (context, index) {
-                        if (index >= _gridItems.length) {
-                          return Container(
-                            height: 90,
-                            decoration: BoxDecoration(
-                              color: AppTheme.bgSurface,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          );
-                        }
-
-                        final movie = _gridItems[index];
-                        final isSelected = state.tasteMedia.any((m) => m.id == movie.id);
-                        final isWatched = _watchedIds.contains(movie.id);
-
-                        return Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: isWatched ? null : () {
-                              if (isSelected) {
-                                notifier.removeTasteMedia(movie.id);
-                              } else {
-                                notifier.addTasteMedia(movie);
-                                if (state.tasteMedia.length == 2) {
-                                  showCustomSnackBar(
-                                    context,
-                                    message: 'Nice pick! Add more to fine-tune your recommendations.',
-                                    isSuccess: true,
-                                    duration: const Duration(seconds: 4),
-                                  );
-                                }
-                              }
-                            },
-                            child: Opacity(
-                              opacity: isWatched ? 0.5 : 1.0,
-                              child: Container(
-                                height: 90,
-                                decoration: BoxDecoration(
-                                  color: isSelected ? AppTheme.accentPrimary.withValues(alpha: 0.1) : AppTheme.bgSurface,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: isSelected ? AppTheme.accentPrimary : AppTheme.bgMuted,
-                                    width: isSelected ? 1.5 : 1,
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(10),
-                                    child: movie.posterPath != null
-                                        ? CachedNetworkImage(
-                                            imageUrl: movie.posterUrl,
-                                            width: 60,
-                                            height: 90,
-                                            fit: BoxFit.cover,
-                                            placeholder: (_, __) => Container(width: 60, color: AppTheme.bgMuted),
-                                            errorWidget: (_, __, ___) => Container(width: 60, color: AppTheme.bgMuted),
-                                          )
-                                        : Container(width: 60, color: AppTheme.bgMuted),
-                                  ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        Text(
-                                          movie.title,
-                                          style: const TextStyle(
-                                            fontFamily: 'Inter',
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.bold,
-                                            color: AppTheme.textPrimary,
-                                            letterSpacing: -0.3,
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          movie.year.toString(),
-                                          style: const TextStyle(
-                                            fontFamily: 'Inter',
-                                            fontSize: 14,
-                                            color: AppTheme.textSecondary,
-                                          ),
-                                        ),
-                                        if (isWatched) ...[
-                                          const SizedBox(height: 4),
-                                          const Text(
-                                            'Watched',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.bold,
-                                              color: AppTheme.accentGreen,
-                                            ),
-                                          ),
-                                        ]
-                                      ],
-                                    ),
-                                  ),
-                                  if (isSelected)
-                                    const Padding(
-                                      padding: EdgeInsets.only(right: 16),
-                                      child: Icon(
-                                        Icons.check_circle_rounded,
-                                        color: AppTheme.accentPrimary,
-                                        size: 24,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
+                        final item = _gridItems[index];
+                        return _PickTile(
+                          item: item,
+                          selected: picks.any((m) => m.id == item.id),
+                          watched: _watchedIds.contains(item.id),
+                          onTap: () => _toggle(item, picks),
                         );
                       },
                     ),
-            ),
-
-            // CTA
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        '${state.tasteMedia.length}/3 selected',
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: state.canProceedFromTaste ? AppTheme.accentGreen : AppTheme.textMuted,
-                        ),
-                      ),
-                      const Spacer(),
-                      if (state.canProceedFromTaste)
-                        const Icon(Icons.check_circle, color: AppTheme.accentGreen, size: 18),
-                    ],
                   ),
-                  const SizedBox(height: 12),
-                  AnimatedOpacity(
-                    opacity: state.canProceedFromTaste ? 1.0 : 0.4,
-                    duration: const Duration(milliseconds: 200),
-                    child: ElevatedButton(
-                      onPressed: state.canProceedFromTaste
-                          ? () async {
-                              await notifier.completeOnboarding();
-                              if (context.mounted) {
-                                ref.read(swipeDeckProvider.notifier).loadDeck();
-                                context.go('/swipe');
-                              }
-                            }
-                          : null,
-                      child: Text(
-                        state.canProceedFromTaste
-                            ? 'Start Swiping'
-                            : 'Pick ${3 - state.tasteMedia.length} more titles',
+              ],
+            ),
+          ),
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              color: AppTheme.bgSurface,
+              border: Border(top: BorderSide(color: AppTheme.line)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    AppTheme.gutter, 12, AppTheme.gutter, 12),
+                child: Row(
+                  children: [
+                    Expanded(child: _tray(picks)),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 152,
+                      child: BusyButton(
+                        label: remaining > 0 ? 'Pick $remaining more' : 'Start',
+                        busy: _isSaving,
+                        onPressed: state.canProceedFromTaste ? _finish : null,
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The picks so far, newest first, with empty slots up to three.
+  Widget _tray(List<MediaItem> picks) {
+    final notifier = ref.read(onboardingProvider.notifier);
+    final ordered = picks.length > 3 ? picks.reversed.toList() : picks;
+    return SizedBox(
+      height: 66,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (final item in ordered)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Semantics(
+                button: true,
+                label: 'Remove ${item.title}',
+                onTap: () => notifier.removeTasteMedia(item.id),
+                excludeSemantics: true,
+                child: GestureDetector(
+                  onTap: () => notifier.removeTasteMedia(item.id),
+                  child: Poster(item, radius: 6),
+                ),
+              ),
+            ),
+          for (var i = picks.length; i < 3; i++)
+            Container(
+              width: 44,
+              margin: const EdgeInsets.only(right: 6),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: AppTheme.textMuted),
+              ),
+              child: const Icon(LucideIcons.plus,
+                  size: 18, color: AppTheme.textMuted),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PickTile extends StatelessWidget {
+  final MediaItem item;
+  final bool selected;
+  final bool watched;
+  final VoidCallback onTap;
+
+  const _PickTile({
+    required this.item,
+    required this.selected,
+    required this.watched,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: !watched,
+      label: watched ? '${item.title}, already watched' : item.title,
+      onTap: watched ? null : onTap,
+      excludeSemantics: true,
+      child: BouncyTap(
+        onTap: watched ? null : onTap,
+        haptic: TapHaptic.selection,
+        child: SpecularSheen(
+          active: selected,
+          radius: AppTheme.radiusSmall,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Opacity(opacity: watched ? .35 : 1, child: Poster(item)),
+              if (watched)
+                Center(
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppTheme.bgPrimary.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppTheme.lineStrong),
+                    ),
+                    child: Text('Watched', style: AppTheme.text(13, weight: 700)),
+                  ),
+                ),
+              if (selected) ...[
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                    border: Border.all(color: AppTheme.pick, width: 2.5),
+                  ),
+                ),
+                const Align(
+                  alignment: Alignment.topRight,
+                  child: Padding(
+                    padding: EdgeInsets.all(6),
+                    child: CircleAvatar(
+                      radius: 13,
+                      backgroundColor: AppTheme.pick,
+                      child: Icon(LucideIcons.check,
+                          size: 16, color: AppTheme.onPick),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );

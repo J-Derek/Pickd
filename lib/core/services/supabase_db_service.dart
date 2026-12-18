@@ -100,6 +100,9 @@ class SupabaseDbService {
         .eq('media_type', mediaType);
   }
 
+  Future<void> clearSwipeHistory(String userId) =>
+      _supabase.from('swipe_history').delete().eq('user_id', userId);
+
   // ---------------------------------------------------------------------------
   // WATCHLIST
   // ---------------------------------------------------------------------------
@@ -143,21 +146,8 @@ class SupabaseDbService {
         .eq('media_type', mediaType);
   }
 
-  Future<void> markAsWatched(String userId, int mediaId, String mediaType, int? rating) async {
-    final payload = <String, dynamic>{
-      'is_watched': true,
-    };
-    if (rating != null) {
-      payload['rating'] = rating;
-    }
-
-    await _supabase
-        .from('watchlists')
-        .update(payload)
-        .eq('user_id', userId)
-        .eq('media_id', mediaId)
-        .eq('media_type', mediaType);
-  }
+  Future<void> clearLists(String userId) =>
+      _supabase.from('watchlists').delete().eq('user_id', userId);
 
   // ---------------------------------------------------------------------------
   // BATCH OPERATIONS FOR MIGRATION
