@@ -10,10 +10,10 @@ import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/custom_snackbar.dart';
 import '../../../core/widgets/media_meta.dart';
 import '../../../core/widgets/media_row.dart';
+import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/poster.dart';
 import '../../../core/widgets/shimmer_card.dart';
 import '../../../core/widgets/state_message.dart';
-import '../../../core/widgets/underline_tabs.dart';
 import '../providers/watched_vault_provider.dart';
 import '../providers/watchlist_provider.dart';
 
@@ -48,54 +48,50 @@ List<MediaItem> _applyFilters(
   }
 }
 
-class WatchlistScreen extends StatelessWidget {
+class WatchlistScreen extends StatefulWidget {
   const WatchlistScreen({super.key});
 
   @override
+  State<WatchlistScreen> createState() => _WatchlistScreenState();
+}
+
+class _WatchlistScreenState extends State<WatchlistScreen> {
+  bool _watched = false;
+
+  @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    AppTheme.gutter, 12, AppTheme.gutter, 12),
-                child: Text('Watchlist', style: AppTheme.title(42)),
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  AppTheme.gutter, 12, AppTheme.gutter, 12),
+              child: Text('Watchlist', style: AppTheme.title(36)),
+            ),
+            Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+              child: SlidingSegmentedPill<bool>(
+                height: 44,
+                warmThumb: true,
+                items: const [
+                  (false, 'To watch'),
+                  (true, 'Watched'),
+                ],
+                selected: _watched,
+                onSelected: (v) => setState(() => _watched = v),
               ),
-              Container(
-                height: 56,
-                margin:
-                    const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
-                padding: const EdgeInsets.all(4),
-                decoration: const ShapeDecoration(
-                    color: AppTheme.bgElevated, shape: StadiumBorder()),
-                child: TabBar(
-                  indicatorSize: TabBarIndicatorSize.tab,
-                  indicator: const ShapeDecoration(
-                      color: AppTheme.textPrimary, shape: StadiumBorder()),
-                  splashBorderRadius: BorderRadius.circular(28),
-                  dividerColor: Colors.transparent,
-                  labelColor: AppTheme.bgPrimary,
-                  unselectedLabelColor: AppTheme.textSecondary,
-                  labelStyle: AppTheme.text(16, weight: 700),
-                  unselectedLabelStyle: AppTheme.text(16, weight: 600),
-                  tabs: const [Tab(text: 'To watch'), Tab(text: 'Watched')],
-                ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: _Collection(
+                key: ValueKey(_watched),
+                watched: _watched,
               ),
-              const SizedBox(height: 4),
-              const Expanded(
-                child: TabBarView(
-                  children: [
-                    _Collection(watched: false),
-                    _Collection(watched: true),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -105,7 +101,7 @@ class WatchlistScreen extends StatelessWidget {
 class _Collection extends ConsumerStatefulWidget {
   final bool watched;
 
-  const _Collection({required this.watched});
+  const _Collection({super.key, required this.watched});
 
   @override
   ConsumerState<_Collection> createState() => _CollectionState();
@@ -207,20 +203,57 @@ class _CollectionState extends ConsumerState<_Collection> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.only(left: 11, right: 8),
+          padding: const EdgeInsets.fromLTRB(
+              AppTheme.gutter, 2, 8, 4),
           child: Row(
             children: [
               Expanded(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  child: UnderlineTabs<_TypeFilter>(
-                    options: {
-                      _TypeFilter.all: 'All ${items.length}',
-                      _TypeFilter.movies: 'Movies',
-                      _TypeFilter.tv: 'TV',
-                    },
-                    selected: _typeFilter,
-                    onChanged: (v) => setState(() => _typeFilter = v),
+                  child: Row(
+                    children: [
+                      for (final (type, label) in [
+                        (_TypeFilter.all, 'All ${items.length}'),
+                        (_TypeFilter.movies, 'Movies'),
+                        (_TypeFilter.tv, 'TV'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: BouncyTap(
+                            onTap: () => setState(() => _typeFilter = type),
+                            haptic: TapHaptic.selection,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              height: 32,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              alignment: Alignment.center,
+                              decoration: ShapeDecoration(
+                                color: _typeFilter == type
+                                    ? AppTheme.pickTint
+                                    : AppTheme.bgSurface,
+                                shape: StadiumBorder(
+                                  side: BorderSide(
+                                    color: _typeFilter == type
+                                        ? AppTheme.pick
+                                        : AppTheme.line,
+                                  ),
+                                ),
+                              ),
+                              child: Text(
+                                label,
+                                style: AppTheme.text(
+                                  12.5,
+                                  weight: 600,
+                                  color: _typeFilter == type
+                                      ? AppTheme.pick
+                                      : AppTheme.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -299,14 +332,36 @@ class _CollectionState extends ConsumerState<_Collection> {
                   ? GridView.builder(
                       padding: const EdgeInsets.fromLTRB(
                           AppTheme.gutter, 8, AppTheme.gutter, 20),
-                      gridDelegate: posterGrid(context, caption: 48),
+                      gridDelegate: posterGrid(context, caption: 42),
                       itemCount: filtered.length,
                       itemBuilder: (_, index) {
                         final item = filtered[index];
                         return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            PosterButton(item, onTap: () => _open(item)),
-                            Expanded(child: _menu(item, withTitle: true)),
+                            Stack(
+                              children: [
+                                PosterButton(item, onTap: () => _open(item)),
+                                Positioned(
+                                  top: 6,
+                                  right: 6,
+                                  child: _cornerMenu(item),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              item.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.text(13, weight: 600),
+                            ),
+                            if (item.voteAverage > 0)
+                              Text(
+                                '★ ${item.voteAverage.toStringAsFixed(1)}',
+                                style: AppTheme.text(11.5,
+                                    weight: 600, color: AppTheme.pick),
+                              ),
                           ],
                         );
                       },
@@ -330,14 +385,26 @@ class _CollectionState extends ConsumerState<_Collection> {
     );
   }
 
-  /// In the grid the whole caption opens the menu, so it is easy to hit.
-  Widget _menu(MediaItem item, {bool withTitle = false}) {
-    const dots =
-        Icon(LucideIcons.ellipsis, size: 20, color: AppTheme.textSecondary);
+  Widget _cornerMenu(MediaItem item) {
     return PopupMenuButton<VoidCallback>(
       tooltip: 'Options for ${item.title}',
       onSelected: (run) => run(),
-      itemBuilder: (_) => [
+      itemBuilder: (_) => _menuItems(item),
+      child: Container(
+        width: 28,
+        height: 28,
+        decoration: BoxDecoration(
+          color: AppTheme.bgPrimary.withValues(alpha: 0.78),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppTheme.lineStrong),
+        ),
+        child: const Icon(LucideIcons.ellipsis,
+            size: 16, color: AppTheme.textPrimary),
+      ),
+    );
+  }
+
+  List<PopupMenuEntry<VoidCallback>> _menuItems(MediaItem item) => [
         PopupMenuItem(
           value: () => _move(item),
           child: Text(
@@ -345,26 +412,18 @@ class _CollectionState extends ConsumerState<_Collection> {
         ),
         PopupMenuItem(
           value: () => _remove(item),
-          child: const Text('Remove'),
+          child: Text('Remove',
+              style: AppTheme.text(15, weight: 600, color: AppTheme.error)),
         ),
-      ],
-      icon: withTitle ? null : dots,
-      child: !withTitle
-          ? null
-          : Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTheme.text(14, weight: 600),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                dots,
-              ],
-            ),
+      ];
+
+  Widget _menu(MediaItem item) {
+    return PopupMenuButton<VoidCallback>(
+      tooltip: 'Options for ${item.title}',
+      onSelected: (run) => run(),
+      itemBuilder: (_) => _menuItems(item),
+      icon: const Icon(LucideIcons.ellipsis,
+          size: 20, color: AppTheme.textSecondary),
     );
   }
 }

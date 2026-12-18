@@ -7,6 +7,7 @@ import '../../../core/models/media_item.dart';
 import '../../../core/models/movie_model.dart';
 import '../../../core/models/tv_model.dart';
 import '../../../core/services/hive_service.dart';
+import '../../../core/widgets/cinema_surface.dart';
 import '../../../core/widgets/custom_snackbar.dart';
 import '../../../core/widgets/media_row.dart';
 import '../../../core/widgets/state_message.dart';
@@ -77,36 +78,52 @@ class _SwipeHistoryScreenState extends ConsumerState<SwipeHistoryScreen> {
               actionLabel: 'Start swiping',
               onAction: () => context.go('/swipe'),
             )
-          : ListView.builder(
-              padding: const EdgeInsets.only(bottom: 20),
+          : ListView.separated(
+              padding: const EdgeInsets.fromLTRB(
+                  AppTheme.gutter, 8, AppTheme.gutter, 24),
               itemCount: _history.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
               itemBuilder: (context, index) {
                 final item = mediaFromHistory(_history[index]);
                 final action = SwipeAction.values
                         .asNameMap()[_history[index]['action']] ??
                     SwipeAction.skip;
-                final (label, color) = switch (action) {
-                  SwipeAction.save => ('Saved', AppTheme.pick),
-                  SwipeAction.heart => ('Loved', AppTheme.pick),
-                  SwipeAction.watched => ('Seen it', AppTheme.textPrimary),
-                  SwipeAction.skip => ('Skipped', AppTheme.textMuted),
+                final (label, textColor, bgColor) = switch (action) {
+                  SwipeAction.save => ('SAVED', AppTheme.pick, AppTheme.pickTint),
+                  SwipeAction.heart =>
+                    ('LOVED', AppTheme.love, AppTheme.errorTint),
+                  SwipeAction.watched =>
+                    ('SEEN', AppTheme.textPrimary, AppTheme.bgElevated),
+                  SwipeAction.skip =>
+                    ('SKIPPED', AppTheme.textMuted, AppTheme.bgElevated),
                 };
-                return MediaRow(
-                  item,
-                  detail: Text.rich(
-                    TextSpan(children: [
-                      TextSpan(
-                          text: label,
-                          style:
-                              AppTheme.text(16, weight: 700, color: color)),
-                      TextSpan(text: '  ${item.isTv ? 'TV series' : 'Movie'}'),
-                    ]),
-                    style: AppTheme.text(16, color: AppTheme.textSecondary),
-                  ),
-                  onTap: () => context.push('/movie/${item.id}', extra: item),
-                  trailing: TextButton(
-                    onPressed: () => _undo(item, action),
-                    child: const Text('Undo'),
+                return CinemaSurface(
+                  child: MediaRow(
+                    item,
+                    detail: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: bgColor,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: AppTheme.line),
+                          ),
+                          child: Text(label,
+                              style: AppTheme.kicker(textColor)),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(item.isTv ? 'TV series' : 'Movie',
+                            style: AppTheme.text(13,
+                                color: AppTheme.textSecondary)),
+                      ],
+                    ),
+                    onTap: () => context.push('/movie/${item.id}', extra: item),
+                    trailing: TextButton(
+                      onPressed: () => _undo(item, action),
+                      child: const Text('Undo'),
+                    ),
                   ),
                 );
               },

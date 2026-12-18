@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -5,7 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/config/app_theme.dart';
 
-/// Bottom navigation around the five main screens.
+/// Grounded, edge-to-edge frosted bottom navigation around the five main screens.
 class MainShell extends StatelessWidget {
   final Widget child;
 
@@ -52,14 +54,25 @@ class MainShell extends StatelessWidget {
       },
       child: Scaffold(
         body: child,
-        bottomNavigationBar: Material(
-          color: AppTheme.bgPrimary,
-          child: SafeArea(
-            child: Row(
-              children: [
-                for (final (i, tab) in _tabs.indexed)
-                  Expanded(child: _item(context, tab, i == index)),
-              ],
+        bottomNavigationBar: ClipRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppTheme.bgPrimary.withValues(alpha: 0.88),
+                border: const Border(
+                  top: BorderSide(color: AppTheme.line, width: 0.75),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Row(
+                  children: [
+                    for (final (i, tab) in _tabs.indexed)
+                      Expanded(child: _item(context, tab, i == index)),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -69,29 +82,51 @@ class MainShell extends StatelessWidget {
 
   Widget _item(
       BuildContext context, (String, IconData, String) tab, bool selected) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       button: true,
       selected: selected,
-      child: InkWell(
-        onTap: () => context.go(tab.$1),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          context.go(tab.$1);
+        },
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.only(bottom: 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(tab.$2,
-                  size: 24,
-                  color: selected ? AppTheme.pick : AppTheme.textMuted),
+              AnimatedContainer(
+                duration: reduce
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                height: 2,
+                width: selected ? 20 : 0,
+                decoration: BoxDecoration(
+                  color: AppTheme.pick,
+                  borderRadius: BorderRadius.circular(1),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Icon(
+                tab.$2,
+                size: 22,
+                color: selected ? AppTheme.textPrimary : AppTheme.textMuted,
+              ),
               const SizedBox(height: 4),
               Text(
                 tab.$3,
                 maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 textScaler: MediaQuery.textScalerOf(context)
                     .clamp(maxScaleFactor: 1.2),
-                style: AppTheme.text(12,
-                    weight: 600,
-                    color:
-                        selected ? AppTheme.textPrimary : AppTheme.textMuted),
+                style: AppTheme.text(
+                  10.5,
+                  weight: selected ? 700 : 500,
+                  color: selected ? AppTheme.textPrimary : AppTheme.textMuted,
+                ),
               ),
             ],
           ),

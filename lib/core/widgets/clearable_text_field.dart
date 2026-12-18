@@ -138,8 +138,16 @@ class FormError extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       liveRegion: true,
-      child: Text(message,
-          style: AppTheme.text(16, weight: 600, color: AppTheme.error)),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppTheme.errorTint,
+          borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+          border: Border.all(color: AppTheme.error),
+        ),
+        child: Text(message,
+            style: AppTheme.text(14, weight: 600, color: AppTheme.love)),
+      ),
     );
   }
 }

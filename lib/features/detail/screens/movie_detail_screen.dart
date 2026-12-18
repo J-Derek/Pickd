@@ -10,8 +10,10 @@ import '../../../core/config/app_theme.dart';
 import '../../../core/models/media_item.dart';
 import '../../../core/services/tmdb_service.dart';
 import '../../../core/widgets/ambient_backdrop.dart';
+import '../../../core/widgets/cinema_surface.dart';
 import '../../../core/widgets/custom_snackbar.dart';
 import '../../../core/widgets/media_meta.dart';
+import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/poster.dart';
 import '../../../core/widgets/state_message.dart';
 import '../../watchlist/providers/watchlist_provider.dart';
@@ -179,16 +181,31 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                 child: Align(
                   alignment: Alignment.topLeft,
                   child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: IconButton.filled(
-                      tooltip: 'Back',
-                      style: IconButton.styleFrom(
-                        backgroundColor:
-                            AppTheme.bgPrimary.withValues(alpha: .75),
-                        foregroundColor: AppTheme.textPrimary,
+                    padding: const EdgeInsets.all(12),
+                    child: Semantics(
+                      button: true,
+                      label: 'Back',
+                      onTap: _back,
+                      excludeSemantics: true,
+                      child: Tooltip(
+                        message: 'Back',
+                        child: BouncyTap(
+                          onTap: _back,
+                          haptic: TapHaptic.selection,
+                          child: Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: AppTheme.bgPrimary.withValues(alpha: 0.72),
+                              borderRadius:
+                                  BorderRadius.circular(AppTheme.radius),
+                              border: Border.all(color: AppTheme.lineStrong),
+                            ),
+                            child: const Icon(LucideIcons.chevronLeft,
+                                size: 22, color: AppTheme.textPrimary),
+                          ),
+                        ),
                       ),
-                      icon: const Icon(LucideIcons.chevronLeft, size: 26),
-                      onPressed: _back,
                     ),
                   ),
                 ),
@@ -226,7 +243,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
         children: [
           _still(item, stillHeight),
           Padding(
-            padding: EdgeInsets.only(top: stillHeight - 56, bottom: 40),
+            padding: EdgeInsets.only(top: stillHeight - 76, bottom: 40),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -236,21 +253,70 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(item.title, style: AppTheme.title(50)),
-                      const SizedBox(height: 10),
-                      MediaMeta(item, extra: [
-                        if (item.isTv) 'TV series',
-                        if (seasons > 0)
-                          '$seasons ${seasons == 1 ? 'season' : 'seasons'}',
-                        MediaMeta.genres(withGenres),
-                      ]),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          SizedBox(
+                            width: 92,
+                            child: Poster(
+                              item,
+                              radius: AppTheme.radiusSmall,
+                              elevated: true,
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(item.title, style: AppTheme.title(34)),
+                                const SizedBox(height: 8),
+                                MediaMeta(item, extra: [
+                                  if (item.isTv) 'TV series',
+                                  if (seasons > 0)
+                                    '$seasons ${seasons == 1 ? 'season' : 'seasons'}',
+                                ]),
+                                if (MediaMeta.genres(withGenres)
+                                    .isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      for (final g in MediaMeta.genres(
+                                              withGenres)
+                                          .split(', '))
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 10, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: AppTheme.bgElevated,
+                                            borderRadius:
+                                                BorderRadius.circular(20),
+                                            border: Border.all(
+                                                color: AppTheme.line),
+                                          ),
+                                          child: Text(g,
+                                              style: AppTheme.text(12,
+                                                  weight: 600,
+                                                  color:
+                                                      AppTheme.textSecondary)),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                       const SizedBox(height: 20),
                       _actions(item, isSaved),
                       if (item.overview.isNotEmpty) ...[
                         const SizedBox(height: 20),
                         Text(
                           item.overview,
-                          style: AppTheme.text(16,
+                          style: AppTheme.text(15,
                               color: AppTheme.textSecondary, height: 1.5),
                         ),
                       ],
@@ -300,37 +366,99 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   }
 
   Widget _actions(MediaItem item, bool isSaved) {
-    const padding = EdgeInsets.symmetric(horizontal: 12, vertical: 12);
     return Row(
       children: [
         if (_loadingTrailer || _trailerKey != null) ...[
           Expanded(
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(padding: padding),
-              onPressed: _trailerKey == null ? null : _openTrailer,
-              icon: const Icon(Icons.play_arrow_rounded, size: 24),
-              label: const Text('Play trailer', textAlign: TextAlign.center),
+            flex: 3,
+            child: BouncyTap(
+              onTap: _trailerKey == null ? null : _openTrailer,
+              haptic: TapHaptic.medium,
+              child: Container(
+                height: 50,
+                decoration: ShapeDecoration(
+                  color: _trailerKey == null
+                      ? AppTheme.bgElevated
+                      : AppTheme.textPrimary,
+                  shape: const StadiumBorder(),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.play_arrow_rounded,
+                      size: 22,
+                      color: _trailerKey == null
+                          ? AppTheme.textMuted
+                          : AppTheme.bgPrimary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Play trailer',
+                      style: AppTheme.text(
+                        15,
+                        weight: 700,
+                        color: _trailerKey == null
+                            ? AppTheme.textMuted
+                            : AppTheme.bgPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
         ],
         Expanded(
+          flex: 2,
           child: Semantics(
             toggled: isSaved,
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                padding: padding,
-                backgroundColor: isSaved ? AppTheme.pick : AppTheme.bgElevated,
-                foregroundColor:
-                    isSaved ? AppTheme.onPick : AppTheme.textPrimary,
+            button: true,
+            label: isSaved ? 'Saved' : 'Save',
+            onTap: () => _toggleSaved(item, isSaved),
+            excludeSemantics: true,
+            child: BouncyTap(
+              onTap: () => _toggleSaved(item, isSaved),
+              haptic: TapHaptic.medium,
+              child: SpecularSheen(
+                active: isSaved,
+                radius: 25,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  height: 50,
+                  decoration: ShapeDecoration(
+                    color: isSaved ? AppTheme.pickTint : AppTheme.bgElevated,
+                    shape: StadiumBorder(
+                      side: BorderSide(
+                        color: isSaved ? AppTheme.pick : AppTheme.lineStrong,
+                        width: isSaved ? 1.5 : 1,
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        isSaved
+                            ? Icons.bookmark_rounded
+                            : Icons.bookmark_border_rounded,
+                        size: 20,
+                        color: isSaved ? AppTheme.pick : AppTheme.textPrimary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        isSaved ? 'Saved' : 'Save',
+                        style: AppTheme.text(
+                          15,
+                          weight: 700,
+                          color: isSaved ? AppTheme.pick : AppTheme.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              onPressed: () => _toggleSaved(item, isSaved),
-              icon: Icon(
-                  isSaved
-                      ? Icons.bookmark_rounded
-                      : Icons.bookmark_border_rounded,
-                  size: 22),
-              label: Text(isSaved ? 'Saved' : 'Save'),
             ),
           ),
         ),
@@ -339,10 +467,10 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   }
 
   Widget _heading(String text) => Padding(
-        padding: const EdgeInsets.only(top: 28, bottom: 12),
+        padding: const EdgeInsets.only(top: 24, bottom: 10),
         child: Semantics(
           header: true,
-          child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+          child: Text(text.toUpperCase(), style: AppTheme.kicker()),
         ),
       );
 
@@ -355,53 +483,83 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
         ? 0
         : (runtimes.reduce((a, b) => a + b) / runtimes.length).round();
     final episodes = item.numberOfEpisodes ?? 0;
-    final facts = {
-      'Status': status,
+    final facts = [
+      if (status.isNotEmpty) ('STATUS', status),
       if (start > 0)
-        'Aired': status.toLowerCase().contains('returning')
-            ? '$start to now'
-            : end > start
-                ? '$start to $end'
-                : '$start',
-      'Created by': (item.createdBy ?? const []).join(', '),
-      'Network': (item.networks ?? const []).join(', '),
-    }..removeWhere((_, value) => value.isEmpty);
+        (
+          'AIRED',
+          status.toLowerCase().contains('returning')
+              ? '$start to now'
+              : end > start
+                  ? '$start to $end'
+                  : '$start'
+        ),
+      if ((item.createdBy ?? const []).isNotEmpty)
+        ('CREATED BY', item.createdBy!.join(', ')),
+      if ((item.networks ?? const []).isNotEmpty)
+        ('NETWORK', item.networks!.join(', ')),
+    ];
 
     return [
       const SizedBox(height: 20),
-      Material(
-        color: AppTheme.bgElevated.withValues(alpha: .8),
-        borderRadius: BorderRadius.circular(AppTheme.radius),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          title: const Text('Seasons and episodes'),
-          subtitle: episodes == 0
-              ? null
-              : Text([
-                  '$episodes ${episodes == 1 ? 'episode' : 'episodes'}',
-                  if (runtime > 0) 'about $runtime min each',
-                ].join(', ')),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () =>
-              context.push('/tv/${item.id}/seasons', extra: item.title),
-        ),
-      ),
-      if (facts.isNotEmpty) const SizedBox(height: 16),
-      for (final MapEntry(:key, :value) in facts.entries)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text.rich(
-            TextSpan(children: [
-              TextSpan(
-                  text: '$key  ',
-                  style: AppTheme.text(16, color: AppTheme.textMuted)),
-              TextSpan(text: value),
-            ]),
-            style: AppTheme.text(16),
+      BouncyTap(
+        onTap: () =>
+            context.push('/tv/${item.id}/seasons', extra: item.title),
+        haptic: TapHaptic.selection,
+        child: CinemaSurface(
+          topSheen: true,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Seasons and episodes',
+                        style: AppTheme.text(16, weight: 700)),
+                    if (episodes > 0) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          '$episodes ${episodes == 1 ? 'episode' : 'episodes'}',
+                          if (runtime > 0) 'about $runtime min each',
+                        ].join(' · '),
+                        style: AppTheme.text(13, color: AppTheme.textSecondary),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const Icon(LucideIcons.chevronRight,
+                  size: 18, color: AppTheme.textSecondary),
+            ],
           ),
         ),
+      ),
+      if (facts.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        CinemaSurface(
+          padding: const EdgeInsets.all(16),
+          child: Wrap(
+            spacing: 24,
+            runSpacing: 14,
+            children: [
+              for (final (label, value) in facts)
+                SizedBox(
+                  width: 132,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: AppTheme.kicker()),
+                      const SizedBox(height: 4),
+                      Text(value, style: AppTheme.text(14, weight: 600)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     ];
   }
 
@@ -410,24 +568,33 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     final link = item.watchProviderLink;
     return [
       _heading('Where to watch'),
-      for (final MapEntry(:key, :value) in labels.entries)
-        if (_watchProviders[key] case final names?) ...[
-          Text(value, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final name in names)
-                link == null
-                    ? Chip(label: Text(name))
-                    : ActionChip(
-                        label: Text(name),
-                        onPressed: () => _openProvider(link),
-                      ),
-            ],
-          ),
-          const SizedBox(height: 8),
-        ],
+      CinemaSurface(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final MapEntry(:key, :value) in labels.entries)
+              if (_watchProviders[key] case final names?) ...[
+                Text(value.toUpperCase(), style: AppTheme.kicker()),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final name in names)
+                      link == null
+                          ? Chip(label: Text(name))
+                          : ActionChip(
+                              label: Text(name),
+                              onPressed: () => _openProvider(link),
+                            ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
+          ],
+        ),
+      ),
     ];
   }
 

@@ -5,8 +5,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/config/app_theme.dart';
 import '../../../core/models/tv_season_model.dart';
 import '../../../core/services/tmdb_service.dart';
+import '../../../core/widgets/cinema_surface.dart';
+import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/state_message.dart';
-import '../../../core/widgets/underline_tabs.dart';
 
 class TvSeasonsScreen extends StatefulWidget {
   final int seriesId;
@@ -70,16 +71,44 @@ class _TvSeasonsScreenState extends State<TvSeasonsScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 11),
-            child: UnderlineTabs<int>(
-              options: {
-                for (var i = 1; i <= _seasonCount; i++) i: 'Season $i',
-              },
-              selected: _selected,
-              onChanged: (number) {
-                if (number != _selected) _loadSeason(number);
+          SizedBox(
+            height: 40,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+              itemCount: _seasonCount,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, i) {
+                final number = i + 1;
+                final active = number == _selected;
+                return BouncyTap(
+                  onTap: () {
+                    if (!active) _loadSeason(number);
+                  },
+                  haptic: TapHaptic.selection,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    alignment: Alignment.center,
+                    decoration: ShapeDecoration(
+                      color: active ? AppTheme.textPrimary : AppTheme.bgSurface,
+                      shape: StadiumBorder(
+                        side: BorderSide(
+                          color: active ? AppTheme.textPrimary : AppTheme.line,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      'Season $number',
+                      style: AppTheme.text(
+                        13,
+                        weight: 700,
+                        color:
+                            active ? AppTheme.bgPrimary : AppTheme.textSecondary,
+                      ),
+                    ),
+                  ),
+                );
               },
             ),
           ),
@@ -142,59 +171,74 @@ class _Episode extends StatelessWidget {
       child: Center(child: Icon(LucideIcons.tv, color: AppTheme.textMuted)),
     );
     return Padding(
-      padding: const EdgeInsets.only(top: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              ExcludeSemantics(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                  child: SizedBox(
-                    width: 128,
-                    height: 72,
-                    child: episode.stillUrl.isEmpty
-                        ? blank
-                        : CachedNetworkImage(
-                            imageUrl: episode.stillUrl,
-                            fit: BoxFit.cover,
-                            placeholder: (_, __) => const ColoredBox(
-                                color: AppTheme.bgSurface),
-                            errorWidget: (_, __, ___) => blank,
-                          ),
+      padding: const EdgeInsets.only(top: 14),
+      child: CinemaSurface(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                ExcludeSemantics(
+                  child: Container(
+                    width: 120,
+                    height: 68,
+                    foregroundDecoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                      border: Border.all(color: AppTheme.line),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                      child: episode.stillUrl.isEmpty
+                          ? blank
+                          : CachedNetworkImage(
+                              imageUrl: episode.stillUrl,
+                              fit: BoxFit.cover,
+                              placeholder: (_, __) => const ColoredBox(
+                                  color: AppTheme.bgElevated),
+                              errorWidget: (_, __, ___) => blank,
+                            ),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${episode.episodeNumber}. ${episode.name}',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      [
-                        if ((episode.runtime ?? 0) > 0)
-                          '${episode.runtime} min',
-                        if (episode.voteAverage > 0)
-                          'rated ${episode.voteAverage.toStringAsFixed(1)}',
-                      ].join(', '),
-                      style: small,
-                    ),
-                  ],
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'EPISODE ${episode.episodeNumber.toString().padLeft(2, '0')}',
+                        style: AppTheme.kicker(AppTheme.pick),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        episode.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.text(15, weight: 700),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        [
+                          if ((episode.runtime ?? 0) > 0)
+                            '${episode.runtime} min',
+                          if (episode.voteAverage > 0)
+                            '★ ${episode.voteAverage.toStringAsFixed(1)}',
+                        ].join(' · '),
+                        style: small,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+              ],
+            ),
+            if (episode.overview.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(episode.overview,
+                  maxLines: 3, overflow: TextOverflow.ellipsis, style: small),
             ],
-          ),
-          if (episode.overview.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(episode.overview, style: small),
           ],
-        ],
+        ),
       ),
     );
   }

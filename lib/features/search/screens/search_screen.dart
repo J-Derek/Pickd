@@ -8,9 +8,11 @@ import '../../../core/config/app_theme.dart';
 import '../../../core/models/media_item.dart';
 import '../../../core/services/hive_service.dart';
 import '../../../core/services/tmdb_service.dart';
+import '../../../core/widgets/cinema_surface.dart';
 import '../../../core/widgets/clearable_text_field.dart';
 import '../../../core/widgets/media_meta.dart';
 import '../../../core/widgets/media_row.dart';
+import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/poster.dart';
 import '../../../core/widgets/shimmer_card.dart';
 
@@ -140,12 +142,47 @@ class _SearchScreenState extends State<SearchScreen> {
                         : SliverGrid.builder(
                             gridDelegate: posterGrid(context),
                             itemCount: _loadingTrending ? 9 : _trending.length,
-                            itemBuilder: (_, index) => _loadingTrending
-                                ? const ShimmerCard()
-                                : PosterButton(
-                                    _trending[index],
-                                    onTap: () => _open(_trending[index]),
-                                  ),
+                            itemBuilder: (_, index) {
+                              if (_loadingTrending) return const ShimmerCard();
+                              final item = _trending[index];
+                              return StaggeredReveal(
+                                index: index,
+                                child: Stack(
+                                  children: [
+                                    PosterButton(
+                                      item,
+                                      onTap: () => _open(item),
+                                    ),
+                                    if (index < 3)
+                                      Positioned(
+                                        top: 6,
+                                        left: 6,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: AppTheme.bgPrimary
+                                                .withValues(alpha: 0.86),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                            border: Border.all(
+                                                color: index == 0
+                                                    ? AppTheme.pick
+                                                    : AppTheme.lineStrong),
+                                          ),
+                                          child: Text(
+                                            '0${index + 1}',
+                                            style: AppTheme.title(15,
+                                                color: index == 0
+                                                    ? AppTheme.pick
+                                                    : AppTheme.textPrimary),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              );
+                            },
                           ),
                   ),
                 ],
@@ -200,17 +237,23 @@ class _SearchScreenState extends State<SearchScreen> {
       ];
     }
     return [
-      SliverList.builder(
-        itemCount: _results.length,
-        itemBuilder: (_, index) {
-          final item = _results[index];
-          return MediaRow(
-            item,
-            detail:
-                MediaMeta(item, extra: [item.isTv ? 'TV series' : 'Movie']),
-            onTap: () => _open(item),
-          );
-        },
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+        sliver: SliverList.separated(
+          itemCount: _results.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          itemBuilder: (_, index) {
+            final item = _results[index];
+            return CinemaSurface(
+              child: MediaRow(
+                item,
+                detail:
+                    MediaMeta(item, extra: [item.isTv ? 'TV series' : 'Movie']),
+                onTap: () => _open(item),
+              ),
+            );
+          },
+        ),
       ),
     ];
   }
@@ -224,8 +267,7 @@ class _SearchScreenState extends State<SearchScreen> {
           Row(
             children: [
               Expanded(
-                child: Text('Recent',
-                    style: Theme.of(context).textTheme.titleLarge),
+                child: Text('RECENT', style: AppTheme.kicker()),
               ),
               TextButton(
                 onPressed: () async {

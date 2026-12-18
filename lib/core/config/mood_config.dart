@@ -26,28 +26,88 @@ class Mood {
 class GenreItem {
   final int id;
   final String label;
+  final IconData icon;
+  final String cue;
 
   const GenreItem({
     required this.id,
     required this.label,
+    required this.icon,
+    required this.cue,
   });
 }
 
 const List<GenreItem> kGenres = [
-  GenreItem(id: 28, label: 'Action'),
-  GenreItem(id: 12, label: 'Adventure'),
-  GenreItem(id: 16, label: 'Animation'),
-  GenreItem(id: 35, label: 'Comedy'),
-  GenreItem(id: 80, label: 'Crime'),
-  GenreItem(id: 99, label: 'Documentary'),
-  GenreItem(id: 18, label: 'Drama'),
-  GenreItem(id: 10751, label: 'Family'),
-  GenreItem(id: 14, label: 'Fantasy'),
-  GenreItem(id: 27, label: 'Horror'),
-  GenreItem(id: 9648, label: 'Mystery'),
-  GenreItem(id: 10749, label: 'Romance'),
-  GenreItem(id: 878, label: 'Sci-Fi'),
-  GenreItem(id: 53, label: 'Thriller'),
+  GenreItem(
+      id: 28,
+      label: 'Action',
+      icon: LucideIcons.zap,
+      cue: 'Fast & kinetic'),
+  GenreItem(
+      id: 12,
+      label: 'Adventure',
+      icon: LucideIcons.compass,
+      cue: 'Big & bold'),
+  GenreItem(
+      id: 16,
+      label: 'Animation',
+      icon: LucideIcons.sparkles,
+      cue: 'Crafted worlds'),
+  GenreItem(
+      id: 35,
+      label: 'Comedy',
+      icon: LucideIcons.smile,
+      cue: 'Sharp & light'),
+  GenreItem(
+      id: 80,
+      label: 'Crime',
+      icon: LucideIcons.shieldAlert,
+      cue: 'Dark & gritty'),
+  GenreItem(
+      id: 99,
+      label: 'Documentary',
+      icon: LucideIcons.film,
+      cue: 'Real stories'),
+  GenreItem(
+      id: 18,
+      label: 'Drama',
+      icon: LucideIcons.theater,
+      cue: 'Deep & human'),
+  GenreItem(
+      id: 10751,
+      label: 'Family',
+      icon: LucideIcons.users,
+      cue: 'Watch together'),
+  GenreItem(
+      id: 14,
+      label: 'Fantasy',
+      icon: LucideIcons.wandSparkles,
+      cue: 'Myth & magic'),
+  GenreItem(
+      id: 27,
+      label: 'Horror',
+      icon: LucideIcons.ghost,
+      cue: 'Tense & eerie'),
+  GenreItem(
+      id: 9648,
+      label: 'Mystery',
+      icon: LucideIcons.search,
+      cue: 'Twists & clues'),
+  GenreItem(
+      id: 10749,
+      label: 'Romance',
+      icon: LucideIcons.heart,
+      cue: 'Warm & close'),
+  GenreItem(
+      id: 878,
+      label: 'Sci-Fi',
+      icon: LucideIcons.orbit,
+      cue: 'Vast & strange'),
+  GenreItem(
+      id: 53,
+      label: 'Thriller',
+      icon: LucideIcons.flame,
+      cue: 'Edge of seat'),
 ];
 
 /// All moods available in MVP, from CONTEXT.md mood table.

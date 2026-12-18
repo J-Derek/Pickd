@@ -22,19 +22,17 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   }
 
   Future<void> _navigate() async {
-    // Long enough for the fade, so the logo does not flash past.
-    final fade = Future<void>.delayed(const Duration(milliseconds: 500));
+    final fade = Future<void>.delayed(const Duration(milliseconds: 520));
     final session = Supabase.instance.client.auth.currentSession;
     if (session == null) {
       try {
         await Supabase.instance.client.auth
             .signInAnonymously()
             .timeout(const Duration(seconds: 4));
-      } catch (e) {
+      } catch (_) {
         // Ignore, fallback to local storage
       }
     } else if (session.user.isAnonymous == false) {
-      // Background flush if user is logged in
       ref.read(migrationServiceProvider).flushPendingSync();
     }
 
@@ -50,31 +48,69 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
     return Scaffold(
-      body: Center(
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 350),
-          builder: (_, value, child) => Opacity(opacity: value, child: child),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ExcludeSemantics(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusSheet),
-                  child: Image.asset(
-                    'assets/images/pickd_logo_enhanced.jpg',
-                    width: 104,
-                    height: 104,
-                    fit: BoxFit.cover,
-                  ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(0, -0.1),
+                radius: 0.9,
+                colors: [
+                  AppTheme.pickTint,
+                  AppTheme.bgPrimary,
+                ],
+              ),
+            ),
+          ),
+          Center(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: reduce ? 1.0 : 0.0, end: 1.0),
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeOutCubic,
+              builder: (_, value, child) => Opacity(
+                opacity: value,
+                child: Transform.scale(
+                  scale: 0.92 + 0.08 * value,
+                  child: child,
                 ),
               ),
-              const SizedBox(height: 20),
-              Text('Pickd', style: AppTheme.title(60)),
-            ],
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ExcludeSemantics(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.radiusSheet),
+                        border: Border.all(color: AppTheme.lineStrong),
+                      ),
+                      child: ClipRRect(
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.radiusSheet),
+                        child: Image.asset(
+                          'assets/images/pickd_logo_enhanced.jpg',
+                          width: 96,
+                          height: 96,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text('Pickd', style: AppTheme.title(56)),
+                  const SizedBox(height: 8),
+                  Text(
+                    'STOP SCROLLING · START WATCHING',
+                    style: AppTheme.kicker(AppTheme.textSecondary),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

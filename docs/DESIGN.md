@@ -1,59 +1,42 @@
-# Pickd design system
+# Pickd design system — Cinema Darkroom
 
-The poster is the interface. Posters are already designed, so the app shows them whole and stays quiet around them.
+The poster is the interface. Posters stay whole and unobscured at rest; everything around them is matte obsidian glass, crisp `1px` hairlines, and restrained Pickd Aqua.
 
-The values below live in `lib/core/config/app_theme.dart`. Use `AppTheme` and the shared widgets. Do not write colors, fonts or corner sizes into a screen.
+The values below live in `lib/core/config/app_theme.dart`. Use `AppTheme` and the shared widgets. Do not write colors, fonts, or corner sizes into a screen.
 
 ## Rules
 
-1. **Never crop or cover a poster.** Posters keep their 2:3 shape. Titles, ratings and controls sit outside them. The exceptions are temporary states: the swipe labels, the first-time hint and the selected mark when picking favorites.
-2. **One accent, one meaning.** Aqua (`pick`) means picked: saved, selected or active. Main buttons are warm white. The only large aqua area is the guest account prompt on Profile.
-3. **The film lights the screen.** Discover, Hidden gems and Detail use a soft blur of the current artwork as their background.
-4. **Every screen has a loading, empty and error state** with one clear next step. The film service returns an empty list when the network fails, so empty states also mention the connection.
+1. **Strictly 3 color families.** Obsidian/Film-Stock (neutrals), Pickd Aqua (brand/active/saved), and Cinema Crimson (destructive/skip/heat). No gold, purple, or stray hues.
+2. **No fuzzy neon glows.** Depth comes from surface contrast, `1px` translucent hairline borders, and dark drop shadows — never colored outer halos.
+3. **Never crop or cover a poster at rest.** Posters keep their `2:3` shape with a `1px` hairline rim. Specular sheen is drag-only (`0%` when idle); swipe hints sit outside the poster.
+4. **Every screen has loading, empty, and error states** with one clear next step.
+5. **Reduced motion respected.** All animations check `MediaQuery.disableAnimationsOf(context)`.
 
-## Color
+## Color (3 Families)
 
 | Token | Value | Use |
 |---|---|---|
-| `bgPrimary` | `#0B0C0E` | Screen background |
-| `bgSurface` | `#15171A` | Sheets, dialogs, trays, loading shapes |
-| `bgElevated` | `#1F2226` | Fields, chips, round buttons, menus |
-| `line` | `#2B2F34` | Dividers |
-| `textPrimary` | `#F5F3EE` | Main text, main buttons |
-| `textSecondary` | `#B3B6BA` | Supporting text |
-| `textMuted` | `#8D9197` | Quiet text and inactive icons |
-| `pick` / `onPick` | `#6BE3EA` / `#07262A` | Picked state, and text on it |
-| `error` | `#FF8A7A` | Errors and actions that delete |
+| `bgPrimary` | `#09090B` | Deep obsidian canvas |
+| `bgSurface` | `#121317` | Cards, sheets, nav bar base |
+| `bgElevated` | `#1B1D22` | Controls, inputs, chips |
+| `line` / `lineStrong` | `white @ 8%` / `15%` | `1px` hairline borders |
+| `textPrimary` | `#F4F1EA` | Warm film-stock white (headlines, primary CTAs) |
+| `textSecondary` | `#A6AAB2` | Supporting text, metadata |
+| `textMuted` | `#6E737C` | Kickers, inactive icons, hints |
+| `pick` / `onPick` | `#5CE1E6` / `#062024` | Saved state, active indicator, rating star, focus |
+| `pickTint` / `pickMuted` / `pickBright` | `aqua @ 11%` / `#2B8A91` / `#9AF3F7` | Selected fills, subtle tracks, sheen peak |
+| `error` / `errorTint` / `love` | `#E05252` / `crimson @ 13%` / `#FF8A80` | Destructive actions, errors, Love stamp |
 
 ## Type
 
-Both fonts are bundled in `assets/fonts` under the SIL Open Font License.
-
-- `AppTheme.title(size)`: Sofia Sans Extra Condensed, extra bold. Sizes 60, 50, 42, 30, and 26 to 27 inside rows and mood chips.
-- `AppTheme.text(size)`: Sofia Sans. Sizes 18, 17 for buttons and rows, 16, 14, and 12 in the tab bar only.
-
-## Space, shape and touch
-
-- Screen margin: 20
-- Corners: 10 small posters, 14 large posters and panels, 22 sheets and dialogs, fully round for controls
-- Smallest touch target: 48 x 48
-- Icon-only buttons need a `tooltip`, which is also what screen readers say
+Bundled in `assets/fonts` under the SIL Open Font License:
+- `AppTheme.title(size)`: Sofia Sans Extra Condensed, `w800`, tight `0.98` line height.
+- `AppTheme.kicker()`: Sofia Sans, `11px`, `w700`, uppercase, `letterSpacing: 1.4`.
+- `AppTheme.text(size)`: Sofia Sans (`15–16px` body, `14px` meta, `10.5–12px` labels).
 
 ## Shared widgets (`lib/core/widgets`)
 
-| Widget | Use |
-|---|---|
-| `Poster`, `PosterButton`, `posterGrid` | Any poster, and poster grids |
-| `MediaDeck` | The swipe deck on Discover and Hidden gems |
-| `MediaMeta` | Rating, year and facts on one line |
-| `MediaRow` | A title in a list |
-| `UnderlineTabs` | Small filters |
-| `AmbientBackdrop` | Blurred artwork background |
-| `StateMessage` | Empty and error states |
-| `ShimmerCard`, `DeckSkeleton` | Loading |
-| `ClearableTextField`, `PasswordField`, `BusyButton`, `FormError` | Forms |
-| `confirm`, `showCustomSnackBar` | Confirmation dialog and short messages |
-
-## Motion
-
-The card follows the finger and tilts up to 9 degrees. Save, Skip, Seen it and Love it appear in proportion to the drag. The background crossfades in 300 ms. Loading shapes stay still when the phone asks for reduced motion.
+- `CinemaSurface`, `BouncyTap`, `StaggeredReveal`, `SpecularSheen`, `SlidingSegmentedPill`
+- `Poster`, `PosterButton`, `posterGrid`, `MediaDeck`, `MediaMeta`, `MediaRow`
+- `AmbientBackdrop`, `StateMessage`, `ShimmerCard`, `DeckSkeleton`
+- `ClearableTextField`, `PasswordField`, `BusyButton`, `FormError`, `confirm`, `showCustomSnackBar`

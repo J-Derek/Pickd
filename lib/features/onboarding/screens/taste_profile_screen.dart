@@ -14,6 +14,7 @@ import '../../../core/services/supabase_db_service.dart';
 import '../../../core/services/tmdb_service.dart';
 import '../../../core/widgets/clearable_text_field.dart';
 import '../../../core/widgets/custom_snackbar.dart';
+import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/poster.dart';
 import '../../../core/widgets/shimmer_card.dart';
 import '../../../core/widgets/state_message.dart';
@@ -200,25 +201,31 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
       appBar: AppBar(
         leading: IconButton(
           tooltip: 'Back',
-          icon: const Icon(LucideIcons.chevronLeft, size: 26),
+          icon: const Icon(LucideIcons.chevronLeft, size: 24),
           onPressed: () => context.canPop()
               ? context.pop()
               : context.go('/onboarding/mood'),
         ),
+        title: Text('STEP 02 / 02', style: AppTheme.kicker()),
         actions: [
           if (!state.canProceedFromTaste)
-            TextButton(
-              onPressed: _isSaving ? null : _finish,
-              child: Text(_hasFavorites && picks.isEmpty
-                  ? 'Keep my favorites'
-                  : 'Skip'),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: TextButton(
+                onPressed: _isSaving ? null : _finish,
+                child: Text(_hasFavorites && picks.isEmpty
+                    ? 'Keep my favorites'
+                    : 'Skip'),
+              ),
             ),
-          Padding(
-            padding: const EdgeInsets.only(left: 8, right: AppTheme.gutter),
-            child: Text('Step 2 of 2',
-                style: Theme.of(context).textTheme.bodySmall),
-          ),
         ],
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(2),
+          child: ColoredBox(
+            color: AppTheme.pick,
+            child: SizedBox(height: 2, width: double.infinity),
+          ),
+        ),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -287,8 +294,11 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
               ],
             ),
           ),
-          Material(
-            color: AppTheme.bgSurface,
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              color: AppTheme.bgSurface,
+              border: Border(top: BorderSide(color: AppTheme.line)),
+            ),
             child: SafeArea(
               top: false,
               child: Padding(
@@ -378,37 +388,51 @@ class _PickTile extends StatelessWidget {
       label: watched ? '${item.title}, already watched' : item.title,
       onTap: watched ? null : onTap,
       excludeSemantics: true,
-      child: GestureDetector(
+      child: BouncyTap(
         onTap: watched ? null : onTap,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Opacity(opacity: watched ? .35 : 1, child: Poster(item)),
-            if (watched)
-              Center(
-                child: Text('Watched', style: AppTheme.text(16, weight: 700)),
-              ),
-            if (selected) ...[
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                  border: Border.all(color: AppTheme.pick, width: 3),
-                ),
-              ),
-              const Align(
-                alignment: Alignment.topRight,
-                child: Padding(
-                  padding: EdgeInsets.all(8),
-                  child: CircleAvatar(
-                    radius: 14,
-                    backgroundColor: AppTheme.pick,
-                    child: Icon(LucideIcons.check,
-                        size: 18, color: AppTheme.onPick),
+        haptic: TapHaptic.selection,
+        child: SpecularSheen(
+          active: selected,
+          radius: AppTheme.radiusSmall,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Opacity(opacity: watched ? .35 : 1, child: Poster(item)),
+              if (watched)
+                Center(
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppTheme.bgPrimary.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppTheme.lineStrong),
+                    ),
+                    child: Text('Watched', style: AppTheme.text(13, weight: 700)),
                   ),
                 ),
-              ),
+              if (selected) ...[
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                    border: Border.all(color: AppTheme.pick, width: 2.5),
+                  ),
+                ),
+                const Align(
+                  alignment: Alignment.topRight,
+                  child: Padding(
+                    padding: EdgeInsets.all(6),
+                    child: CircleAvatar(
+                      radius: 13,
+                      backgroundColor: AppTheme.pick,
+                      child: Icon(LucideIcons.check,
+                          size: 16, color: AppTheme.onPick),
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

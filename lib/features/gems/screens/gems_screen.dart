@@ -10,6 +10,7 @@ import '../../../core/services/hive_service.dart';
 import '../../../core/services/supabase_auth_service.dart';
 import '../../../core/services/supabase_db_service.dart';
 import '../../../core/widgets/media_deck.dart';
+import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/shimmer_card.dart';
 import '../../../core/widgets/state_message.dart';
 import '../../watchlist/providers/watchlist_provider.dart';
@@ -123,14 +124,47 @@ class _GemsScreenState extends ConsumerState<GemsScreen> {
   @override
   Widget build(BuildContext context) {
     final header = Padding(
-      padding: const EdgeInsets.fromLTRB(AppTheme.gutter, 4, 8, 4),
+      padding: const EdgeInsets.fromLTRB(
+          AppTheme.gutter, 8, AppTheme.gutter, 4),
       child: Row(
         children: [
-          Expanded(child: Text('Hidden gems', style: AppTheme.title(42))),
-          IconButton(
-            tooltip: 'Find new gems',
-            onPressed: _loading ? null : _loadGems,
-            icon: const Icon(LucideIcons.refreshCw, size: 22),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    const Icon(LucideIcons.gem, size: 12, color: AppTheme.pick),
+                    const SizedBox(width: 6),
+                    Text('UNDER-THE-RADAR', style: AppTheme.kicker()),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text('Hidden gems', style: AppTheme.title(32)),
+              ],
+            ),
+          ),
+          Tooltip(
+            message: 'Find new gems',
+            child: BouncyTap(
+              onTap: _loading ? null : _loadGems,
+              haptic: TapHaptic.light,
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppTheme.bgSurface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.line),
+                ),
+                child: Icon(
+                  LucideIcons.refreshCw,
+                  size: 18,
+                  color: _loading ? AppTheme.textMuted : AppTheme.textPrimary,
+                ),
+              ),
+            ),
           ),
         ],
       ),

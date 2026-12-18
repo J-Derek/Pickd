@@ -4,14 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/config/app_theme.dart';
 import '../../../core/config/mood_config.dart';
 import '../../../core/models/media_item.dart';
 import '../../../core/services/discovery_service.dart';
 import '../../../core/services/hive_service.dart';
 import '../../../core/widgets/media_deck.dart';
+import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/shimmer_card.dart';
 import '../../../core/widgets/state_message.dart';
-import '../../../core/widgets/underline_tabs.dart';
 import '../../onboarding/providers/onboarding_provider.dart';
 import '../providers/swipe_provider.dart';
 import 'auth_gate_sheet.dart';
@@ -99,32 +100,59 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
     });
 
     final header = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 11),
+      padding: const EdgeInsets.fromLTRB(
+          AppTheme.gutter, 8, AppTheme.gutter, 4),
       child: Row(
         children: [
-          UnderlineTabs<MediaFilter>(
-            options: const {
-              MediaFilter.both: 'All',
-              MediaFilter.moviesOnly: 'Movies',
-              MediaFilter.tvOnly: 'TV shows',
-            },
-            selected: state.filter,
-            onChanged: (filter) {
-              if (filter != state.filter) notifier.setFilter(filter);
-            },
+          SizedBox(
+            width: 204,
+            child: SlidingSegmentedPill<MediaFilter>(
+              height: 36,
+              items: const [
+                (MediaFilter.both, 'All'),
+                (MediaFilter.moviesOnly, 'Movies'),
+                (MediaFilter.tvOnly, 'TV'),
+              ],
+              selected: state.filter,
+              onSelected: (filter) {
+                if (filter != state.filter) notifier.setFilter(filter);
+              },
+            ),
           ),
+          const SizedBox(width: 8),
           Expanded(
             child: Align(
               alignment: Alignment.centerRight,
               child: Tooltip(
                 message: 'Change mood',
-                child: TextButton.icon(
-                  onPressed: _changeMood,
-                  style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8)),
-                  icon: const Icon(LucideIcons.slidersHorizontal, size: 20),
-                  label: Text(_moodLabel(),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                child: BouncyTap(
+                  onTap: _changeMood,
+                  haptic: TapHaptic.selection,
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: AppTheme.bgSurface,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: AppTheme.line),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(LucideIcons.slidersHorizontal,
+                            size: 14, color: AppTheme.pick),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            _moodLabel(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTheme.text(13, weight: 600),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),

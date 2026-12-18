@@ -11,8 +11,10 @@ import '../../../core/services/hive_service.dart';
 import '../../../core/services/supabase_auth_service.dart';
 import '../../../core/services/supabase_db_service.dart';
 import '../../../core/services/tmdb_service.dart';
+import '../../../core/widgets/cinema_surface.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/custom_snackbar.dart';
+import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/poster.dart';
 import '../../swipe/providers/swipe_provider.dart';
 import '../../watchlist/providers/watched_vault_provider.dart';
@@ -119,152 +121,241 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: const EdgeInsets.fromLTRB(
+              AppTheme.gutter, 12, AppTheme.gutter, 28),
           children: [
-            Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
-              child: Text('Profile', style: AppTheme.title(42)),
-            ),
+            Text('Profile', style: AppTheme.title(36)),
             const SizedBox(height: 16),
             if (isGuest)
               _guestCard()
             else
-              ListTile(
-                leading: ProfileAvatar(url: details?.avatarUrl, radius: 28),
-                title: Text(displayName.isNotEmpty
-                    ? displayName
-                    : email.isNotEmpty
-                        ? email.split('@').first
-                        : 'Your account'),
-                subtitle: email.isEmpty ? null : Text(email),
-                trailing: const Icon(LucideIcons.pencil, size: 20),
-                onTap: () => _showSheet(const EditProfileSheet()),
+              CinemaSurface(
+                aquaCornerWash: true,
+                padding: const EdgeInsets.all(14),
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppTheme.pick, width: 1.5),
+                    ),
+                    child: ProfileAvatar(url: details?.avatarUrl, radius: 24),
+                  ),
+                  title: Text(displayName.isNotEmpty
+                      ? displayName
+                      : email.isNotEmpty
+                          ? email.split('@').first
+                          : 'Your account'),
+                  subtitle: email.isEmpty ? null : Text(email),
+                  trailing: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: AppTheme.bgElevated,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppTheme.line),
+                    ),
+                    child: Text('Edit', style: AppTheme.text(13, weight: 600)),
+                  ),
+                  onTap: () => _showSheet(const EditProfileSheet()),
+                ),
               ),
+            const SizedBox(height: 14),
+            _statsBar(profile),
             const SizedBox(height: 20),
-            _stats(profile),
-            const Divider(
-              height: 40,
-              color: AppTheme.line,
-              indent: AppTheme.gutter,
-              endIndent: AppTheme.gutter,
+            _favoritesShowcase(profile),
+            const SizedBox(height: 20),
+            CinemaSurface(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  _row(LucideIcons.history, 'Swipe history',
+                      () => context.push('/swipe-history')),
+                  const Divider(height: 1, color: AppTheme.line),
+                  SwitchListTile(
+                    secondary: const Icon(LucideIcons.calendar, size: 20),
+                    title: const Text('Include films from 1990 and older'),
+                    value: profile.allowOldMovies,
+                    onChanged: (value) => _setAllowOld(profile, value),
+                  ),
+                  const Divider(height: 1, color: AppTheme.line),
+                  _row(LucideIcons.rotateCcw, 'Reset recommendations',
+                      _resetHistory),
+                  if (!isGuest) ...[
+                    const Divider(height: 1, color: AppTheme.line),
+                    _row(LucideIcons.keyRound, 'Change password',
+                        () => _showSheet(const ChangePasswordSheet())),
+                    const Divider(height: 1, color: AppTheme.line),
+                    _row(LucideIcons.logOut, 'Sign out', _signOut,
+                        destructive: true),
+                  ],
+                ],
+              ),
             ),
-            _row(LucideIcons.history, 'Swipe history',
-                () => context.push('/swipe-history')),
-            SwitchListTile(
-              secondary: const Icon(LucideIcons.calendar, size: 22),
-              title: const Text('Include films from 1990 and older'),
-              value: profile.allowOldMovies,
-              onChanged: (value) => _setAllowOld(profile, value),
-            ),
-            _row(LucideIcons.rotateCcw, 'Reset recommendations', _resetHistory),
-            if (!isGuest) ...[
-              _row(LucideIcons.keyRound, 'Change password',
-                  () => _showSheet(const ChangePasswordSheet())),
-              _row(LucideIcons.logOut, 'Sign out', _signOut),
-            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _row(IconData icon, String title, VoidCallback onTap) => ListTile(
-        leading: Icon(icon, size: 22),
-        title: Text(title),
-        trailing: const Icon(Icons.chevron_right_rounded),
+  Widget _row(IconData icon, String title, VoidCallback onTap,
+          {bool destructive = false}) =>
+      ListTile(
+        leading: Icon(icon,
+            size: 20,
+            color: destructive ? AppTheme.error : AppTheme.textSecondary),
+        title: Text(title,
+            style: AppTheme.text(15,
+                weight: 600,
+                color: destructive ? AppTheme.love : AppTheme.textPrimary)),
+        trailing: Icon(Icons.chevron_right_rounded,
+            size: 20,
+            color: destructive ? AppTheme.error : AppTheme.textMuted),
         onTap: onTap,
       );
 
   Widget _guestCard() {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+    return CinemaSurface(
+      aquaCornerWash: true,
+      topSheen: true,
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppTheme.pick,
-        borderRadius: BorderRadius.circular(AppTheme.radius),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Keep your watchlist safe',
-              style: AppTheme.title(30).copyWith(color: AppTheme.onPick)),
+          Text('SYNC YOUR PICKS', style: AppTheme.kicker(AppTheme.pick)),
+          const SizedBox(height: 6),
+          Text('Keep your watchlist safe', style: AppTheme.title(28)),
           const SizedBox(height: 4),
           Text(
             "You're browsing as a guest. An account syncs your picks to any phone.",
-            style: AppTheme.text(16, color: AppTheme.onPick, height: 1.4),
+            style: AppTheme.text(14, color: AppTheme.textSecondary, height: 1.4),
           ),
           const SizedBox(height: 16),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppTheme.onPick,
-              foregroundColor: AppTheme.textPrimary,
+          BouncyTap(
+            onTap: () => context.push('/auth'),
+            haptic: TapHaptic.medium,
+            child: Container(
+              height: 48,
+              alignment: Alignment.center,
+              decoration: const ShapeDecoration(
+                color: AppTheme.textPrimary,
+                shape: StadiumBorder(),
+              ),
+              child: Text(
+                'Create free account',
+                style: AppTheme.text(15,
+                    weight: 700, color: AppTheme.bgPrimary),
+              ),
             ),
-            onPressed: () => context.push('/auth'),
-            child: const Text('Create free account'),
           ),
         ],
       ),
     );
   }
 
-  Widget _stats(UserProfileModel profile) {
-    final count =
-        profile.tasteSeedMovieIds.length + profile.tasteSeedTvIds.length;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
-      child: Row(
-        children: [
-          Expanded(
-            child: MergeSemantics(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${profile.totalSwipeCount}', style: AppTheme.title(50)),
-                  const SizedBox(height: 4),
-                  Text('titles swiped',
-                      style: Theme.of(context).textTheme.bodySmall),
-                ],
-              ),
-            ),
-          ),
-          InkWell(
-            borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-            onTap: () => context.push('/onboarding/mood'),
-            child: Row(
+  Widget _statsBar(UserProfileModel profile) {
+    final watchlistCount = ref.watch(watchlistProvider).length;
+    final watchedCount = ref.watch(watchedVaultProvider).length;
+
+    Widget stat(String value, String label) => Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Column(
               children: [
-                ExcludeSemantics(
-                  child: FutureBuilder<List<MediaItem>>(
-                    future: _favorites,
-                    builder: (_, snapshot) => Row(
-                      children: [
-                        for (final item in snapshot.data ?? const <MediaItem>[])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: SizedBox(
-                                width: 40, child: Poster(item, radius: 6)),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                        count == 1 ? '1 favorite' : '$count favorites',
-                        style: AppTheme.text(16, weight: 700)),
-                    Text('Edit',
-                        style: AppTheme.text(16,
-                            weight: 600, color: AppTheme.pick)),
-                  ],
-                ),
+                Text(value, style: AppTheme.title(30)),
+                const SizedBox(height: 2),
+                Text(label, style: AppTheme.kicker()),
               ],
             ),
           ),
-        ],
+        );
+
+    return CinemaSurface(
+      padding: EdgeInsets.zero,
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            stat('${profile.totalSwipeCount}', 'SWIPED'),
+            const VerticalDivider(width: 1, color: AppTheme.line),
+            stat('$watchlistCount', 'WATCHLIST'),
+            const VerticalDivider(width: 1, color: AppTheme.line),
+            stat('$watchedCount', 'WATCHED'),
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _favoritesShowcase(UserProfileModel profile) {
+    final count =
+        profile.tasteSeedMovieIds.length + profile.tasteSeedTvIds.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                count == 0
+                    ? 'YOUR TOP 3'
+                    : 'YOUR TOP $count',
+                style: AppTheme.kicker(),
+              ),
+            ),
+            BouncyTap(
+              onTap: () => context.push('/onboarding/mood'),
+              haptic: TapHaptic.selection,
+              child: Text('Edit',
+                  style: AppTheme.text(13,
+                      weight: 700, color: AppTheme.pick)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        ExcludeSemantics(
+          child: FutureBuilder<List<MediaItem>>(
+            future: _favorites,
+            builder: (_, snapshot) {
+              final items = snapshot.data ?? const <MediaItem>[];
+              if (items.isEmpty) {
+                return CinemaSurface(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      const Icon(LucideIcons.film,
+                          size: 18, color: AppTheme.textMuted),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Pick your favorite films to tune recommendations.',
+                          style: AppTheme.text(13,
+                              color: AppTheme.textSecondary),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              return Row(
+                children: [
+                  for (var i = 0; i < 3; i++) ...[
+                    if (i > 0) const SizedBox(width: 10),
+                    Expanded(
+                      child: i < items.length
+                          ? Poster(items[i], radius: AppTheme.radiusSmall)
+                          : const AspectRatio(
+                              aspectRatio: 2 / 3,
+                              child: SizedBox.shrink(),
+                            ),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

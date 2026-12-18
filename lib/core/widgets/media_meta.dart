@@ -25,10 +25,18 @@ class MediaMeta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = AppTheme.text(16, color: AppTheme.textSecondary);
+    final style = AppTheme.text(14, color: AppTheme.textSecondary);
+    final dotStyle = AppTheme.text(14, color: AppTheme.textMuted);
+    final parts = <String>[
+      if (item.year > 0) '${item.year}',
+      for (final fact in extra)
+        if (fact.isNotEmpty) fact,
+    ];
+
     return Wrap(
-      spacing: 8,
+      spacing: 6,
       runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
       alignment: alignment,
       children: [
         if (item.voteAverage > 0)
@@ -39,17 +47,18 @@ class MediaMeta extends StatelessWidget {
               const WidgetSpan(
                 alignment: PlaceholderAlignment.middle,
                 child: Icon(Icons.star_rounded,
-                    size: 18, color: AppTheme.textPrimary),
+                    size: 16, color: AppTheme.pick),
               ),
               TextSpan(
                 text: ' ${item.voteAverage.toStringAsFixed(1)}',
-                style: AppTheme.text(16, weight: 700),
+                style: AppTheme.text(14, weight: 700),
               ),
             ])),
           ),
-        if (item.year > 0) Text('${item.year}', style: style),
-        for (final fact in extra)
-          if (fact.isNotEmpty) Text(fact, style: style),
+        for (var i = 0; i < parts.length; i++) ...[
+          if (item.voteAverage > 0 || i > 0) Text('·', style: dotStyle),
+          Text(parts[i], style: style),
+        ],
       ],
     );
   }

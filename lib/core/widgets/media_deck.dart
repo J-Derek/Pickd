@@ -7,7 +7,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../config/app_theme.dart';
 import '../models/media_item.dart';
 import 'ambient_backdrop.dart';
+import 'cinema_surface.dart';
 import 'media_meta.dart';
+import 'motion.dart';
 import 'poster.dart';
 
 typedef DeckCallback = void Function(
@@ -67,7 +69,6 @@ class _MediaDeckState extends State<MediaDeck> {
     return true;
   }
 
-  // The package passes the card on top first and the restored card second.
   bool _onUndo(int? _, int restored, CardSwiperDirection direction) {
     HapticFeedback.lightImpact();
     widget.onUndo(widget.items[restored], direction);
@@ -84,6 +85,8 @@ class _MediaDeckState extends State<MediaDeck> {
       );
     }
     final item = items[_index];
+    final showHint = widget.hint != null && !_swiped;
+
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -93,47 +96,69 @@ class _MediaDeckState extends State<MediaDeck> {
           child: Column(
             children: [
               widget.header,
+              if (showHint)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                      AppTheme.gutter, 4, AppTheme.gutter, 0),
+                  child: CinemaSurface(
+                    radius: AppTheme.radiusSmall,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 7),
+                    child: Text(
+                      widget.hint!,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.text(12,
+                          weight: 600, color: AppTheme.textSecondary),
+                    ),
+                  ),
+                ),
               Expanded(child: _cards(items)),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
               Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
-                child: Column(
-                  children: [
-                    // Long titles shrink by up to a third, then cut off. The
-                    // fixed height keeps the card the same size for all.
-                    SizedBox(
-                      height: MediaQuery.textScalerOf(context).scale(46),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                              maxWidth:
-                                  MediaQuery.sizeOf(context).width * 1.35),
-                          child: Text(
-                            item.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTheme.title(42),
+                child: AnimatedSwitcher(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
+                  child: Column(
+                    key: ValueKey(item.mediaKey),
+                    children: [
+                      SizedBox(
+                        height: MediaQuery.textScalerOf(context).scale(38),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                                maxWidth:
+                                    MediaQuery.sizeOf(context).width * 1.35),
+                            child: Text(
+                              item.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.title(36),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    MediaMeta(
-                      item,
-                      alignment: WrapAlignment.center,
-                      extra: [
-                        if (item.isTv) 'TV series',
-                        MediaMeta.genres(item),
-                      ],
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      MediaMeta(
+                        item,
+                        alignment: WrapAlignment.center,
+                        extra: [
+                          if (item.isTv) 'TV series',
+                          MediaMeta.genres(item),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
               _actions(),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
             ],
           ),
         ),
@@ -144,7 +169,7 @@ class _MediaDeckState extends State<MediaDeck> {
   Widget _cards(List<MediaItem> items) {
     return LayoutBuilder(
       builder: (context, box) {
-        const peek = 12.0;
+        const peek = 10.0;
         final maxWidth = box.maxWidth - AppTheme.gutter * 2;
         final height =
             (box.maxHeight - peek - 8).clamp(0.0, maxWidth * 1.5).toDouble();
@@ -164,7 +189,7 @@ class _MediaDeckState extends State<MediaDeck> {
               maxAngle: 9,
               threshold: 60,
               scale: .94,
-              backCardOffset: Offset(0, height * .03 + peek),
+              backCardOffset: Offset(0, height * .025 + peek),
               allowedSwipeDirection: widget.allDirections
                   ? const AllowedSwipeDirection.all()
                   : const AllowedSwipeDirection.symmetric(horizontal: true),
@@ -177,7 +202,6 @@ class _MediaDeckState extends State<MediaDeck> {
                 dragY: widget.allDirections
                     ? (y / 100).clamp(-1.0, 1.0).toDouble()
                     : 0,
-                hint: index == _index && !_swiped ? widget.hint : null,
               ),
             ),
           ),
@@ -187,21 +211,41 @@ class _MediaDeckState extends State<MediaDeck> {
   }
 
   Widget _actions() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        _DeckAction(LucideIcons.undo2, 'Undo', _controller.undo),
-        _DeckAction(LucideIcons.x, 'Skip',
-            () => _controller.swipe(CardSwiperDirection.left),
-            large: true),
-        _DeckAction(Icons.bookmark_rounded, 'Save',
-            () => _controller.swipe(CardSwiperDirection.right),
-            large: true, picked: true),
-        if (widget.allDirections)
-          _DeckAction(LucideIcons.eye, 'Seen it',
-              () => _controller.swipe(CardSwiperDirection.top)),
-      ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _RailSquareAction(
+              icon: LucideIcons.undo2,
+              label: 'Undo',
+              onPressed: _controller.undo,
+            ),
+            const SizedBox(width: 8),
+            _RailSquareAction(
+              icon: LucideIcons.x,
+              label: 'Skip',
+              iconColor: AppTheme.error,
+              onPressed: () => _controller.swipe(CardSwiperDirection.left),
+            ),
+            const SizedBox(width: 8),
+            _RailSavePill(
+              onPressed: () => _controller.swipe(CardSwiperDirection.right),
+            ),
+            if (widget.allDirections) ...[
+              const SizedBox(width: 8),
+              _RailSquareAction(
+                icon: LucideIcons.eye,
+                label: 'Seen it',
+                onPressed: () => _controller.swipe(CardSwiperDirection.top),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -211,29 +255,25 @@ class _DeckCard extends StatelessWidget {
   final bool isFront;
   final double dragX;
   final double dragY;
-  final String? hint;
 
   const _DeckCard({
     required this.item,
     required this.isFront,
     required this.dragX,
     required this.dragY,
-    this.hint,
   });
 
   @override
   Widget build(BuildContext context) {
     final horizontal = dragX.abs() >= dragY.abs();
     final strength = horizontal ? dragX.abs() : dragY.abs();
-    final (label, icon, isPick) = horizontal
+    final (label, icon, stampColor) = horizontal
         ? (dragX > 0
-            ? ('Save', Icons.bookmark_rounded, true)
-            : ('Skip', LucideIcons.x, false))
+            ? ('SAVED', Icons.bookmark_rounded, AppTheme.pick)
+            : ('SKIP', LucideIcons.x, AppTheme.error))
         : (dragY < 0
-            ? ('Seen it', LucideIcons.eye, false)
-            : ('Love it', Icons.favorite_rounded, true));
-    final color = isPick ? AppTheme.pick : AppTheme.textPrimary;
-    final onColor = isPick ? AppTheme.onPick : AppTheme.bgPrimary;
+            ? ('SEEN IT', LucideIcons.eye, AppTheme.textPrimary)
+            : ('LOVE IT', Icons.favorite_rounded, AppTheme.love));
     void open() => context.push('/movie/${item.id}', extra: item);
 
     return Semantics(
@@ -243,108 +283,102 @@ class _DeckCard extends StatelessWidget {
       excludeSemantics: true,
       child: GestureDetector(
         onTap: open,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppTheme.radius),
-            boxShadow: const [
-              BoxShadow(
-                  color: Color(0x99000000),
-                  blurRadius: 32,
-                  offset: Offset(0, 14)),
-            ],
-          ),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Poster(item, radius: AppTheme.radius),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Poster(item, radius: AppTheme.radiusPosterHero, elevated: isFront),
+            IgnorePointer(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                decoration: BoxDecoration(
+                  color: AppTheme.bgPrimary.withValues(alpha: isFront ? 0 : .48),
+                  borderRadius:
+                      BorderRadius.circular(AppTheme.radiusPosterHero),
+                ),
+              ),
+            ),
+            if (isFront && strength > 0) ...[
+              // Drag-only specular sheen — strictly 0% at rest.
               IgnorePointer(
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  decoration: BoxDecoration(
-                    color:
-                        AppTheme.bgPrimary.withValues(alpha: isFront ? 0 : .5),
-                    borderRadius: BorderRadius.circular(AppTheme.radius),
+                child: ClipRRect(
+                  borderRadius:
+                      BorderRadius.circular(AppTheme.radiusPosterHero),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment(dragX.clamp(-1, 1) - 0.6, -1),
+                        end: Alignment(dragX.clamp(-1, 1) + 0.6, 1),
+                        colors: [
+                          Colors.transparent,
+                          Colors.white.withValues(alpha: strength * 0.11),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
-              if (strength > 0) ...[
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppTheme.radius),
-                    border: Border.all(
-                        color: color.withValues(alpha: strength), width: 4),
-                  ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius:
+                      BorderRadius.circular(AppTheme.radiusPosterHero),
+                  border: Border.all(
+                      color: stampColor.withValues(alpha: strength), width: 2.5),
                 ),
-                Align(
-                  alignment: horizontal
-                      ? (dragX > 0 ? Alignment.topLeft : Alignment.topRight)
-                      : (dragY < 0
-                          ? Alignment.bottomCenter
-                          : Alignment.topCenter),
-                  child: Opacity(
-                    opacity: strength,
-                    child: Container(
-                      margin: const EdgeInsets.all(16),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius:
-                            BorderRadius.circular(AppTheme.radiusSmall),
-                      ),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(icon, size: 28, color: onColor),
-                            const SizedBox(width: 8),
-                            Text(label,
-                                style: AppTheme.title(36)
-                                    .copyWith(color: onColor)),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ] else if (hint != null)
-                Align(
-                  alignment: Alignment.bottomCenter,
+              ),
+              Align(
+                alignment: horizontal
+                    ? (dragX > 0 ? Alignment.topLeft : Alignment.topRight)
+                    : (dragY < 0
+                        ? Alignment.bottomCenter
+                        : Alignment.topCenter),
+                child: Opacity(
+                  opacity: strength,
                   child: Container(
-                    margin: const EdgeInsets.all(12),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
+                    margin: const EdgeInsets.all(16),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                     decoration: BoxDecoration(
-                      color: AppTheme.bgPrimary.withValues(alpha: .92),
-                      borderRadius: BorderRadius.circular(AppTheme.radius),
+                      color: AppTheme.bgPrimary.withValues(alpha: 0.90),
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                      border: Border.all(color: stampColor, width: 1.5),
                     ),
-                    child: Text(hint!,
-                        textAlign: TextAlign.center,
-                        style: AppTheme.text(16, weight: 600, height: 1.35)),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, size: 20, color: stampColor),
+                          const SizedBox(width: 6),
+                          Text(
+                            label,
+                            style: AppTheme.title(24, color: stampColor),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _DeckAction extends StatelessWidget {
+class _RailSquareAction extends StatelessWidget {
   final IconData icon;
   final String label;
+  final Color iconColor;
   final VoidCallback onPressed;
-  final bool large;
-  final bool picked;
 
-  const _DeckAction(
-    this.icon,
-    this.label,
-    this.onPressed, {
-    this.large = false,
-    this.picked = false,
+  const _RailSquareAction({
+    required this.icon,
+    required this.label,
+    this.iconColor = AppTheme.textPrimary,
+    required this.onPressed,
   });
 
   @override
@@ -354,33 +388,78 @@ class _DeckAction extends StatelessWidget {
       label: label,
       onTap: onPressed,
       excludeSemantics: true,
-      child: SizedBox(
-        width: 80,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox.square(
-              dimension: large ? 64 : 54,
-              child: IconButton.filled(
-                onPressed: onPressed,
-                style: IconButton.styleFrom(
-                  backgroundColor: picked ? AppTheme.pick : AppTheme.bgElevated,
-                  foregroundColor:
-                      picked ? AppTheme.onPick : AppTheme.textPrimary,
+      child: Tooltip(
+        message: label,
+        child: BouncyTap(
+          onTap: onPressed,
+          haptic: TapHaptic.light,
+          child: SizedBox(
+            width: 50,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: AppTheme.bgElevated,
+                    borderRadius: BorderRadius.circular(AppTheme.radius),
+                    border: Border.all(color: AppTheme.line),
+                  ),
+                  child: Icon(icon, size: 20, color: iconColor),
                 ),
-                icon: Icon(icon, size: large ? 30 : 23),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.text(10.5,
+                      weight: 600, color: AppTheme.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RailSavePill extends StatelessWidget {
+  final VoidCallback onPressed;
+
+  const _RailSavePill({required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Save',
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: BouncyTap(
+        onTap: onPressed,
+        haptic: TapHaptic.medium,
+        child: Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          decoration: const ShapeDecoration(
+            color: AppTheme.textPrimary,
+            shape: StadiumBorder(),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.bookmark_rounded,
+                  size: 19, color: AppTheme.bgPrimary),
+              const SizedBox(width: 7),
+              Text(
+                'Save',
+                style: AppTheme.text(15,
+                    weight: 700, color: AppTheme.bgPrimary),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              maxLines: 1,
-              style: AppTheme.text(14,
-                  weight: 600,
-                  color:
-                      picked ? AppTheme.textPrimary : AppTheme.textSecondary),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -3,22 +3,29 @@ import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import '../models/media_item.dart';
+import 'motion.dart';
 
-/// A whole, uncropped 2:3 poster. Falls back to the title when there is no art.
+/// A whole, uncropped 2:3 poster with a crisp 1px hairline rim.
 class Poster extends StatelessWidget {
   final MediaItem item;
   final double radius;
+  final bool elevated;
 
-  const Poster(this.item, {super.key, this.radius = AppTheme.radiusSmall});
+  const Poster(
+    this.item, {
+    super.key,
+    this.radius = AppTheme.radiusSmall,
+    this.elevated = false,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final borderRadius = BorderRadius.circular(radius);
     final fallback = ColoredBox(
       color: AppTheme.bgElevated,
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(8),
-          // Shrinks on small posters instead of splitting words.
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: SizedBox(
@@ -41,29 +48,56 @@ class Poster extends StatelessWidget {
       excludeSemantics: true,
       child: AspectRatio(
         aspectRatio: 2 / 3,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(radius),
-          child: item.posterPath == null
-              ? fallback
-              : CachedNetworkImage(
-                  imageUrl: item.posterUrl,
-                  fit: BoxFit.cover,
-                  placeholder: (_, __) =>
-                      const ColoredBox(color: AppTheme.bgSurface),
-                  errorWidget: (_, __, ___) => fallback,
-                ),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: borderRadius,
+            boxShadow: elevated
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      blurRadius: 28,
+                      offset: const Offset(0, 14),
+                    ),
+                  ]
+                : null,
+          ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: borderRadius,
+            border: Border.all(
+              color: elevated ? AppTheme.lineStrong : AppTheme.line,
+              width: 1,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: borderRadius,
+            child: item.posterPath == null
+                ? fallback
+                : CachedNetworkImage(
+                    imageUrl: item.posterUrl,
+                    fit: BoxFit.cover,
+                    placeholder: (_, __) =>
+                        const ColoredBox(color: AppTheme.bgSurface),
+                    errorWidget: (_, __, ___) => fallback,
+                  ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// A poster that opens something when tapped.
+/// A poster that opens something when tapped with tactile feedback.
 class PosterButton extends StatelessWidget {
   final MediaItem item;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
-  const PosterButton(this.item, {super.key, required this.onTap});
+  const PosterButton(
+    this.item, {
+    super.key,
+    required this.onTap,
+    this.onLongPress,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +106,12 @@ class PosterButton extends StatelessWidget {
       label: item.title,
       onTap: onTap,
       excludeSemantics: true,
-      child: GestureDetector(onTap: onTap, child: Poster(item)),
+      child: BouncyTap(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        haptic: TapHaptic.light,
+        child: Poster(item),
+      ),
     );
   }
 }
