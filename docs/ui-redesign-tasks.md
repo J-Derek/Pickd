@@ -1,83 +1,76 @@
 # UI redesign tasks
 
-Read [ui-redesign-handover.md](ui-redesign-handover.md) first. Work from top to bottom.
+Read [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-v2-spec.md](ui-redesign-v2-spec.md) first. Work from top to bottom. Run `flutter analyze` and `flutter test` (27/27) after each task.
 
-## 1. Save the work
+---
 
-- [ ] Run `flutter pub get`, `flutter analyze` and `flutter test`. Expect one analyzer note and 27 passing tests.
-- [ ] Commit everything on `feature/ui-redesign`, including the new files. Never commit to `main`.
+## Completed
 
-Done when `git status` is clean. Do not push the code until the user agrees.
+- [x] **1. Save initial redesign** — Committed on `feature/ui-redesign` (`2ee9ab5`).
+- [x] **2. Build Android APK** — Upgraded Gradle to `9.3.1`, added library namespace fallback, replaced broken `open_mail_app` with `url_launcher` (`mailto:`), regenerated launcher icons, built `app-release.apk` (`595b752`).
+- [x] **3. Cinema Darkroom v2 UI redesign + 2 review passes** — Full 3-color darkroom rebuild (`a2a9186`), Carbon review fixes (`aba2cb2`), Neon review fixes (`b505028`).
+- [x] **4. Core logic & trailer upgrades** — Fixed `SwipeDeckNotifier` pagination + `Love it` save, removed untimed `main.dart` startup hang, added PiP ↔ fullscreen timestamp handoff, landscape rotation, `Open in YouTube` fallback, and `Trailers & Clips` strip (`462ab90`).
 
-## 2. Build the Android install file
+---
 
-- [ ] In `android/gradle/wrapper/gradle-wrapper.properties`, change `gradle-8.14-all.zip` to `gradle-9.3.1-all.zip`.
-- [ ] In `android/build.gradle.kts`, add this just above the `subprojects` block that contains `evaluationDependsOn`:
+## Next Up — High-ROI Product Upgrades (Approved by 21)
 
-```kotlin
-// open_mail_app declares no namespace, which the Android plugin requires. This is
-// only a default: a package that sets its own overrides it.
-subprojects {
-    plugins.withId("com.android.library") {
-        extensions.configure<com.android.build.gradle.LibraryExtension> {
-            namespace = "com.pickd.plugin.${project.name}"
-        }
-    }
-}
-```
+Implement these 5 upgrades in order on `feature/ui-redesign`, staying strictly inside the 3-color Cinema Darkroom design system (`AppTheme` + `CinemaSurface` + `BouncyTap`), then rebuild the release APK:
 
-- [ ] Run `flutter build apk --release` with the project's usual three `--dart-define` values. Do not print them.
+- [ ] **5.1 Cast + Movie Director on `MovieDetailScreen` (uses existing TMDB key):**
+  - Add `TmdbService.getCredits(int id, {required bool isTv})` calling `/${isTv ? 'tv' : 'movie'}/$id/credits`.
+  - Return the movie `Director` (from `crew` where `job == 'Director'`) and top 10 `cast` members (`name`, `character`, `profile_path`).
+  - Show `DIRECTOR` inside the `CinemaSurface` Facts card for movies (matching TV's `CREATED BY` / `NETWORK`), and add a horizontal `CAST` strip with circular actor portraits (`56px`, `1px AppTheme.line` border, clean initials/icon fallback) + name + character below.
 
-Gradle may use up to 8 GB of this computer's 16 GB of memory, so do not run another build next to it.
+- [ ] **5.2 1-Tap Mood Bottom Sheet on `SwipeScreen`:**
+  - Tapping the top-right mood pill (`Crime +1`) currently pushes the full 2-screen onboarding flow (`/onboarding/mood` → `/onboarding/taste`).
+  - Replace that tap with a `showModalBottomSheet` using the same 2-column `kGenres` cards in a compact sheet, with an `Apply` warm-white pill button that saves `profile.selectedMoodIds` to Hive and reloads `swipeDeckProvider` in 1 tap (do not touch saved favorites). Keep full Taste/Mood editing on `ProfileScreen`.
 
-Done when `build/app/outputs/flutter-apk/app-release.apk` exists.
+- [ ] **5.3 Remember skipped titles in `GemsScreen`:**
+  - Swiping left on `GemsScreen` currently does nothing, so skipped gems come back on refresh or reopen.
+  - Record left-swipes via `HiveService.addToSwipeHistory(item, 'skip')` (and `supabaseDbServiceProvider.recordSwipe` when signed in, wrapped in try/catch like `SwipeDeckNotifier`), and remove from swipe history on `_onUndo`.
 
-## 3. Test on a real phone
+- [ ] **5.4 Preserve `voteAverage` & `year` on Watchlist/Watched for signed-in users:**
+  - Signed-in lists loaded from Supabase currently drop TMDB ratings and years (or show `0` / empty) because those fields aren't hydrated.
+  - Preserve/hydrate `voteAverage` and `year` cleanly for signed-in `watchlistProvider` and `watchedVaultProvider` items (check local Hive swipe history cache first, and/or persist if Supabase columns exist — do **not** run destructive DB migrations without asking 21).
 
-The user needs to connect an Android phone with USB debugging on. `adb devices` was empty on 18 December.
+- [ ] **5.5 Optimistic UI on `watched_vault_provider.dart`:**
+  - Update `state` immediately in `WatchedVaultNotifier.addMedia`, `remove`, and `clear` for signed-in users (rolling back on error), matching `watchlist_provider.dart` so tapping `Seen it` feels instant instead of waiting on 3 sequential Supabase calls.
 
-- [ ] Swipe in all four directions, and use the buttons and Undo. Check that it feels smooth.
-- [ ] Play a trailer full screen, then with "Keep playing while I browse".
-- [ ] Check the keyboard in Search, in Watchlist search and on the account forms. No field should be hidden.
-- [ ] Use the Android back button on every screen.
-- [ ] Save a title from its detail page, close the app fully, reopen it, and check it is still there.
-- [ ] Move a title to Watched and back, restarting in between.
-- [ ] Check that a new save appears first in the Watchlist.
-- [ ] Turn off the internet and open Discover, Gems and Search.
+- [ ] **5.6 Verify, commit, and rebuild APK:**
+  - Run `flutter analyze` (expect only the 1 pre-existing `anonKey` note) and `flutter test` (all tests green; add unit/widget tests for any new logic if helpful).
+  - Commit on `feature/ui-redesign` (never `main`, never push without 21's approval).
+  - Rebuild `build/app/outputs/flutter-apk/app-release.apk` using the `--dart-define` keys from `scripts/run.ps1` without printing them.
 
-## 4. Test with an account
+---
 
-Needs the user's agreement, because it uses the live database.
+## Optional Upgrade (Wait for 21's API Key)
 
-- [ ] Sign up, sign in, sign out and reset a password.
-- [ ] Add guest picks to the account after signing in.
-- [ ] Edit the name and avatar, and change the password.
-- [ ] Move a title between lists and restart.
+- [ ] **6. OMDb Ratings Strip on `MovieDetailScreen` (IMDb + Rotten Tomatoes + Metacritic):**
+  - Blocked until 21 grabs a free key at `omdbapi.com/apikey.aspx` and adds `--dart-define=OMDB_API_KEY=...` to `scripts/run.ps1`.
+  - When ready: add `OMDB_API_KEY` to `Env`, fetch `imdb_id` via TMDB `/${isTv ? 'tv' : 'movie'}/$id/external_ids`, fetch OMDb scores (cached), and render a compact 3-column `CinemaSurface` ratings strip on `MovieDetailScreen` strictly in the 3-color palette.
 
-## 5. Finish
+---
 
-- [ ] Compare the screens on the phone with `design-review/after/` and fix differences.
-- [ ] Replace the old pictures in `assets/screenshots/` that `README.md` shows.
-- [ ] Remove the star rating claim from `docs/CLAUDE.md`.
+## Real-Device & Live-Account QA (Wait for 21's Phone & Approval)
 
-## Questions for the user
+### 7. Test on a real Android phone
+21 needs to connect an Android phone with USB debugging on (`adb devices`).
+- [ ] Swipe in all 4 directions, Undo, and `Love it` (verify it saves to Watchlist and undoes cleanly).
+- [ ] Play a trailer fullscreen, rotate to landscape, pop out to PiP (verify timestamp resumes), expand back to fullscreen, and test `Open in YouTube`.
+- [ ] Test 1-tap Mood bottom sheet on Discover and genre chips on Search.
+- [ ] Check keyboard on Search, Watchlist search, and Auth forms (no hidden fields).
+- [ ] Test Android back button on every screen.
+- [ ] Save a title from Detail, force-close and reopen the app, verify it persists.
+- [ ] Move a title between Watchlist and Watched (and toggle `Seen it` / `Save` on Detail), restarting in between.
+- [ ] Turn off internet and open Discover, Gems, Search, and Detail.
 
-1. Are aqua, the bookmark icon and hiding the three dead controls all right?
-2. May the code be pushed and a pull request opened?
-3. May a test account be created on the live database?
+### 8. Test with a live Supabase account (needs 21's approval first)
+- [ ] Sign up, sign in, sign out, and reset password (`url_launcher` `mailto:` button).
+- [ ] Migrate guest picks into the account on sign-in.
+- [ ] Edit display name, avatar, and password.
+- [ ] Move titles between lists, verify ratings/years persist, and restart.
 
-## Found, but not part of the redesign
-
-- `main.dart` waits for the guest sign-in before it shows anything, so a bad connection delays the start.
-- For signed-in users, lists reload without ratings and years, because the database does not store them.
-- Swipes in Hidden gems are not remembered, so the same titles can come back.
-
-## Running it in Chrome again (optional)
-
-The project has no `web` folder, and web is not a target, so use a copy:
-
-1. Copy the project to a folder named `src` outside the repository. In it, run `flutter create --platforms web .`
-2. Put `design-review/tools/` next to `src`, and run `npm install` inside `tools`.
-3. In `tools`, run `bash build.sh`, then `node drive.mjs ../src/build/web ../run/m 412 915 main`
-
-The other scenarios are `paths`, `offline` and `restart`. Set `SCALE=1.3` for large text.
+### 9. Finish & Ship
+- [ ] Replace old screenshots in `assets/screenshots/` referenced by `README.md` with fresh v2 phone captures.
+- [ ] Confirm with 21 before pushing `feature/ui-redesign` and opening a PR to `main`.
