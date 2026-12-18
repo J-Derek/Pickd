@@ -228,7 +228,7 @@ Do not build, suggest, or scaffold any of the following unless explicitly told:
 All features below have been implemented, verified, and shipped to `main`:
 
 - [x] TV Series Integration — Expand Movie model and TMDB service to handle /tv endpoints. Add MediaType enum (movie | tv). Filter toggle UI: Movies | Both | TV Shows (3-segment pill on SwipeScreen).
-- [x] Swipe Up -> Watched Vault — Swipe up gesture marks as "Watched", triggers 5-star rating dialog, saves to watchedVault.
+- [x] Swipe Up -> Watched Vault — Swipe up gesture marks as "Watched" and saves to watchedVault.
 - [x] Profile Screen — Stats section (total watched, total saved), watched vault CTA, Supabase auth connect/sign-out, data wipe on logout.
 - [x] "Allow Classics" Setting — Toggle in SettingsSheet on Profile: when ON, removes the year < 2020 guard from Hidden Gems and allows pre-1990 films.
 - [x] Streaming Providers on Detail — Show provider logo row on MovieDetailScreen using TMDB /movie/{id}/watch/providers.

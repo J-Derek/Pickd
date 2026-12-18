@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:open_mail_app/open_mail_app.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/services/hive_service.dart';
@@ -62,25 +62,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   Future<void> _openEmailApp() async {
-    final result = await OpenMailApp.openMailApp();
-    
-    if (!result.didOpen && !result.canOpen) {
-      if (mounted) {
-        showCustomSnackBar(
-          context,
-          message: 'No mail apps installed',
-          isError: true,
-        );
-      }
-    } else if (!result.didOpen && result.canOpen) {
-      if (mounted) {
-        showDialog(
-          context: context,
-          builder: (_) => MailAppPickerDialog(
-            mailApps: result.options,
-          ),
-        );
-      }
+    final launched = await launchUrl(
+      Uri(scheme: 'mailto'),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!launched && mounted) {
+      showCustomSnackBar(
+        context,
+        message: 'No mail apps installed',
+        isError: true,
+      );
     }
   }
 
