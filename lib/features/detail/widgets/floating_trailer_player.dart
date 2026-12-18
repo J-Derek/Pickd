@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 import '../../../core/config/app_theme.dart';
 
@@ -7,12 +9,14 @@ enum MiniPlayerSize { small, medium, large }
 /// Draggable floating YouTube trailer player widget with 3 size presets and fullscreen expand.
 class FloatingTrailerPlayer extends StatefulWidget {
   final String videoId;
+  final double startSeconds;
   final VoidCallback onClose;
-  final VoidCallback? onExpandToFullscreen;
+  final ValueChanged<double>? onExpandToFullscreen;
 
   const FloatingTrailerPlayer({
     super.key,
     required this.videoId,
+    this.startSeconds = 0,
     required this.onClose,
     this.onExpandToFullscreen,
   });
@@ -33,6 +37,7 @@ class _FloatingTrailerPlayerState extends State<FloatingTrailerPlayer> {
     _controller = YoutubePlayerController.fromVideoId(
       videoId: widget.videoId,
       autoPlay: true,
+      startSeconds: widget.startSeconds,
       params: const YoutubePlayerParams(
         showControls: true,
         showFullscreenButton: false,
@@ -134,6 +139,15 @@ class _FloatingTrailerPlayerState extends State<FloatingTrailerPlayer> {
                         ),
                       ),
                       IconButton(
+                        tooltip: 'Open in YouTube',
+                        onPressed: () => launchUrl(
+                          Uri.parse(
+                              'https://www.youtube.com/watch?v=${widget.videoId}'),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        icon: const Icon(LucideIcons.externalLink, size: 17),
+                      ),
+                      IconButton(
                         tooltip: 'Change size',
                         onPressed: _cycleSize,
                         icon: const Icon(Icons.aspect_ratio_rounded, size: 20),
@@ -141,7 +155,10 @@ class _FloatingTrailerPlayerState extends State<FloatingTrailerPlayer> {
                       if (widget.onExpandToFullscreen != null)
                         IconButton(
                           tooltip: 'Full screen',
-                          onPressed: widget.onExpandToFullscreen,
+                          onPressed: () async {
+                            final pos = await _controller.currentTime;
+                            widget.onExpandToFullscreen?.call(pos);
+                          },
                           icon: const Icon(Icons.fullscreen_rounded, size: 24),
                         ),
                       IconButton(

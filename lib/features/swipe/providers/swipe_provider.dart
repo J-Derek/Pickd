@@ -56,10 +56,14 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
   SwipeDeckNotifier(this.ref) : super(const SwipeDeckState(filter: MediaFilter.both));
 
   int _currentPage = 1;
+  int _deckIndex = 0;
+  bool _loadingMore = false;
 
   Future<void> loadDeck({bool gemsMode = false, MediaFilter? filter}) async {
     final activeFilter = filter ?? state.filter;
     _currentPage = 1;
+    _deckIndex = 0;
+    _loadingMore = false;
     state = state.copyWith(isLoading: true, error: null, filter: activeFilter, deck: const []);
     try {
       final profile = HiveService.getProfile();
@@ -95,6 +99,8 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
   }
 
   Future<void> loadMore({bool gemsMode = false}) async {
+    if (_loadingMore) return;
+    _loadingMore = true;
     try {
       _currentPage++;
       final profile = HiveService.getProfile();
@@ -125,10 +131,14 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
       if (filtered.isNotEmpty) {
         state = state.copyWith(deck: [...state.deck, ...filtered]);
       } else if (_currentPage < 10) {
+        _loadingMore = false;
         await loadMore(gemsMode: gemsMode);
+        return;
       }
     } catch (e) {
       // Silently fail for background pagination
+    } finally {
+      _loadingMore = false;
     }
   }
 
@@ -152,18 +162,18 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
     profile.totalSwipeCount += 1;
     await HiveService.saveProfile(profile);
 
+    _deckIndex++;
     final newSwipeCount = state.swipeCount + 1;
     state = state.copyWith(swipeCount: newSwipeCount);
 
-    if (action == SwipeAction.save) {
+    if (action == SwipeAction.save || action == SwipeAction.heart) {
       await ref.read(watchlistProvider.notifier).addMedia(item);
     } else if (action == SwipeAction.watched) {
       await ref.read(watchedVaultProvider.notifier).addMedia(item, rating: rating?.toDouble());
     }
-    // Heart action just feeds the swipe history (which we already did above)
 
     // Reload if running low
-    if (state.deck.length - newSwipeCount < 5) {
+    if (state.deck.length - _deckIndex < 5) {
       loadMore(gemsMode: profile.gemsMode);
     }
   }
@@ -171,6 +181,7 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
   /// Called when a swipe is undone. Restores counts and removes from history/watchlist.
   Future<void> onUndo(MediaItem item, SwipeAction previousAction) async {
     try {
+      if (_deckIndex > 0) _deckIndex--;
       if (state.swipeCount > 0) {
         state = state.copyWith(swipeCount: state.swipeCount - 1);
       }
@@ -194,7 +205,8 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
         }
       }
 
-      if (previousAction == SwipeAction.save) {
+      if (previousAction == SwipeAction.save ||
+          previousAction == SwipeAction.heart) {
         await ref.read(watchlistProvider.notifier).remove(item.mediaKey);
       } else if (previousAction == SwipeAction.watched) {
         await ref.read(watchedVaultProvider.notifier).remove(item.mediaKey);

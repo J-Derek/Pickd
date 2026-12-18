@@ -40,6 +40,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   MediaItem? _item;
   bool _failed = false;
   String? _trailerKey;
+  List<MediaVideo> _videos = const [];
+  double _trailerStartSeconds = 0;
   bool _loadingTrailer = true;
   Map<String, List<String>> _watchProviders = {};
   List<MediaItem> _relatedItems = [];
@@ -77,12 +79,11 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   }
 
   Future<void> _fetchTrailer() async {
-    final key = _isTv
-        ? await TmdbService.getTvTrailerKey(widget.movieId)
-        : await TmdbService.getTrailerKey(widget.movieId);
+    final videos = await TmdbService.getVideos(widget.movieId, isTv: _isTv);
     if (!mounted) return;
     setState(() {
-      _trailerKey = key;
+      _videos = videos;
+      _trailerKey = videos.firstOrNull?.key;
       _loadingTrailer = false;
     });
   }
@@ -108,16 +109,29 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     });
   }
 
-  Future<void> _openTrailer() async {
-    if (_trailerKey == null) return;
+  Future<void> _openTrailer({String? videoId, double startSeconds = 0}) async {
+    final key = videoId ?? _trailerKey;
+    if (key == null) return;
+    if (_showFloatingTrailer) {
+      setState(() => _showFloatingTrailer = false);
+    }
     HapticFeedback.mediumImpact();
-    final result = await showDialog<String>(
+    final result = await showDialog<(String, double)>(
       context: context,
       useSafeArea: false,
-      builder: (context) => TrailerFullScreenDialog(videoId: _trailerKey!),
+      builder: (context) => TrailerFullScreenDialog(
+        videoId: key,
+        title: _item?.title,
+        startSeconds: startSeconds,
+      ),
     );
-    if (result == 'popout' && mounted) {
-      setState(() => _showFloatingTrailer = true);
+    if (!mounted) return;
+    if (result != null && result.$1 == 'popout') {
+      setState(() {
+        _trailerKey = key;
+        _trailerStartSeconds = result.$2;
+        _showFloatingTrailer = true;
+      });
     }
   }
 
@@ -249,11 +263,13 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
         if (_showFloatingTrailer && _trailerKey != null)
           FloatingTrailerPlayer(
             videoId: _trailerKey!,
-            onClose: () => setState(() => _showFloatingTrailer = false),
-            onExpandToFullscreen: () {
-              setState(() => _showFloatingTrailer = false);
-              _openTrailer();
-            },
+            startSeconds: _trailerStartSeconds,
+            onClose: () => setState(() {
+              _showFloatingTrailer = false;
+              _trailerStartSeconds = 0;
+            }),
+            onExpandToFullscreen: (pos) =>
+                _openTrailer(videoId: _trailerKey, startSeconds: pos),
           ),
       ],
     );
@@ -381,6 +397,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                     ],
                   ),
                 ),
+                if (_videos.length > 1) ..._trailersStrip(),
                 if (_relatedItems.isNotEmpty) ..._related(),
               ],
             ),
@@ -696,6 +713,105 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
               ),
             ],
           ],
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _trailersStrip() {
+    return [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+        child: _heading('Trailers & clips'),
+      ),
+      SizedBox(
+        height: 152,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+          itemCount: _videos.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (context, index) {
+            final v = _videos[index];
+            return SizedBox(
+              width: 196,
+              child: BouncyTap(
+                onTap: () => _openTrailer(videoId: v.key),
+                haptic: TapHaptic.light,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      height: 110,
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.radiusSmall),
+                        border: Border.all(color: AppTheme.line),
+                      ),
+                      child: ClipRRect(
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.radiusSmall),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            CachedNetworkImage(
+                              imageUrl: v.thumbnailUrl,
+                              fit: BoxFit.cover,
+                              placeholder: (_, __) => const ColoredBox(
+                                  color: AppTheme.bgSurface),
+                              errorWidget: (_, __, ___) => const ColoredBox(
+                                  color: AppTheme.bgElevated),
+                            ),
+                            Center(
+                              child: Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color:
+                                      AppTheme.bgPrimary.withValues(alpha: 0.78),
+                                  shape: BoxShape.circle,
+                                  border:
+                                      Border.all(color: AppTheme.lineStrong),
+                                ),
+                                child: const Icon(Icons.play_arrow_rounded,
+                                    size: 22, color: AppTheme.textPrimary),
+                              ),
+                            ),
+                            Positioned(
+                              top: 6,
+                              left: 6,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color:
+                                      AppTheme.bgPrimary.withValues(alpha: 0.84),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: AppTheme.line),
+                                ),
+                                child: Text(v.type.toUpperCase(),
+                                    style: AppTheme.kicker(
+                                        index == 0
+                                            ? AppTheme.pick
+                                            : AppTheme.textSecondary)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      v.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.text(12.5, weight: 600),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
       ),
     ];

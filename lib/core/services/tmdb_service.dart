@@ -6,6 +6,23 @@ import '../models/movie_model.dart';
 import '../models/tv_model.dart';
 import '../models/tv_season_model.dart';
 
+/// A YouTube video (trailer, teaser, clip) returned by TMDB.
+class MediaVideo {
+  final String key;
+  final String name;
+  final String type;
+  final bool official;
+
+  const MediaVideo({
+    required this.key,
+    required this.name,
+    required this.type,
+    this.official = false,
+  });
+
+  String get thumbnailUrl => 'https://img.youtube.com/vi/$key/hqdefault.jpg';
+}
+
 /// All TMDB API calls. Direct client-to-API, no backend.
 class TmdbService {
   static final _dio = Dio(
@@ -179,6 +196,42 @@ class TmdbService {
       return TvModel.fromJson(response.data as Map<String, dynamic>);
     } catch (e) {
       return null;
+    }
+  }
+
+  /// Fetch up to 5 YouTube videos for a movie or TV series, official trailers first.
+  static Future<List<MediaVideo>> getVideos(int id,
+      {required bool isTv}) async {
+    try {
+      final response = await _dio.get(
+        '/${isTv ? 'tv' : 'movie'}/$id/videos',
+        queryParameters: {'language': 'en-US'},
+      );
+      final results = response.data['results'] as List? ?? const [];
+      final videos = results
+          .where((v) =>
+              v['site'] == 'YouTube' &&
+              v['key'] is String &&
+              (v['key'] as String).isNotEmpty)
+          .map((v) => MediaVideo(
+                key: v['key'] as String,
+                name: (v['name'] as String?) ?? 'Video',
+                type: (v['type'] as String?) ?? 'Clip',
+                official: v['official'] == true,
+              ))
+          .toList();
+      int rank(MediaVideo v) {
+        if (v.type == 'Trailer' && v.official) return 0;
+        if (v.type == 'Trailer') return 1;
+        if (v.type == 'Teaser') return 2;
+        if (v.type == 'Clip') return 3;
+        return 4;
+      }
+
+      videos.sort((a, b) => rank(a).compareTo(rank(b)));
+      return videos.take(5).toList();
+    } catch (e) {
+      return const [];
     }
   }
 
