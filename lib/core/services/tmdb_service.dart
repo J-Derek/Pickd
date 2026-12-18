@@ -6,6 +6,52 @@ import '../models/movie_model.dart';
 import '../models/tv_model.dart';
 import '../models/tv_season_model.dart';
 
+/// A YouTube video (trailer, teaser, clip) returned by TMDB.
+class MediaVideo {
+  final String key;
+  final String name;
+  final String type;
+  final bool official;
+
+  const MediaVideo({
+    required this.key,
+    required this.name,
+    required this.type,
+    this.official = false,
+  });
+
+  String get thumbnailUrl => 'https://img.youtube.com/vi/$key/hqdefault.jpg';
+}
+
+typedef CastMember = ({String name, String character, String? photoUrl});
+
+class MediaCredits {
+  final String? director;
+  final List<CastMember> cast;
+
+  const MediaCredits({this.director, this.cast = const []});
+
+  factory MediaCredits.fromJson(Map<String, dynamic> json) {
+    final directors = [
+      for (final c in json['crew'] as List? ?? const [])
+        if (c['job'] == 'Director') c['name'] as String,
+    ];
+    return MediaCredits(
+      director: directors.isEmpty ? null : directors.join(', '),
+      cast: [
+        for (final c in (json['cast'] as List? ?? const []).take(10))
+          (
+            name: c['name'] as String? ?? '',
+            character: c['character'] as String? ?? '',
+            photoUrl: c['profile_path'] == null
+                ? null
+                : '${Env.tmdbImageBaseW185}${c['profile_path']}',
+          ),
+      ],
+    );
+  }
+}
+
 /// All TMDB API calls. Direct client-to-API, no backend.
 class TmdbService {
   static final _dio = Dio(
@@ -179,6 +225,42 @@ class TmdbService {
       return TvModel.fromJson(response.data as Map<String, dynamic>);
     } catch (e) {
       return null;
+    }
+  }
+
+  /// Fetch up to 5 YouTube videos for a movie or TV series, official trailers first.
+  static Future<List<MediaVideo>> getVideos(int id,
+      {required bool isTv}) async {
+    try {
+      final response = await _dio.get(
+        '/${isTv ? 'tv' : 'movie'}/$id/videos',
+        queryParameters: {'language': 'en-US'},
+      );
+      final results = response.data['results'] as List? ?? const [];
+      final videos = results
+          .where((v) =>
+              v['site'] == 'YouTube' &&
+              v['key'] is String &&
+              (v['key'] as String).isNotEmpty)
+          .map((v) => MediaVideo(
+                key: v['key'] as String,
+                name: (v['name'] as String?) ?? 'Video',
+                type: (v['type'] as String?) ?? 'Clip',
+                official: v['official'] == true,
+              ))
+          .toList();
+      int rank(MediaVideo v) {
+        if (v.type == 'Trailer' && v.official) return 0;
+        if (v.type == 'Trailer') return 1;
+        if (v.type == 'Teaser') return 2;
+        if (v.type == 'Clip') return 3;
+        return 4;
+      }
+
+      videos.sort((a, b) => rank(a).compareTo(rank(b)));
+      return videos.take(5).toList();
+    } catch (e) {
+      return const [];
     }
   }
 
@@ -384,6 +466,29 @@ class TmdbService {
   }
 
   // ─── Watch Providers (powered by JustWatch data via TMDB) ─────
+
+  /// The full record of a title that is only partly known.
+  static Future<MediaItem?> getFull(MediaItem item) async {
+    if (item.isTv) {
+      final show = await getTvDetails(item.id);
+      return show == null ? null : MediaItem.tv(show);
+    }
+    final movie = await getMovieDetails(item.id);
+    return movie == null ? null : MediaItem.movie(movie);
+  }
+
+  /// The director (movies only) and the ten main cast members.
+  static Future<MediaCredits> getCredits(int id, {required bool isTv}) async {
+    try {
+      final response = await _dio.get(
+        '/${isTv ? 'tv' : 'movie'}/$id/credits',
+        queryParameters: {'language': 'en-US'},
+      );
+      return MediaCredits.fromJson(response.data as Map<String, dynamic>);
+    } catch (e) {
+      return const MediaCredits();
+    }
+  }
 
   /// Returns streaming provider info for a movie keyed by country code.
   /// Example: `providers['US']` → list of provider names like ['Netflix', 'Hulu'].

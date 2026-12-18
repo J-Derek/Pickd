@@ -29,23 +29,13 @@ Future<void> main() async {
     url: Env.supabaseUrl,
     anonKey: Env.supabaseAnonKey,
   );
-  
-  // Ensure we have at least an anonymous user session
-  if (Supabase.instance.client.auth.currentUser == null) {
-    try {
-      await Supabase.instance.client.auth.signInAnonymously();
-    } catch (e) {
-      // Anonymous auth may not be enabled — app still works without it
-      debugPrint('Anonymous sign-in failed: $e');
-    }
-  }
 
   // Status bar style — dark cinematic
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: Color(0xFF0A0A0F),
+      systemNavigationBarColor: Color(0xFF09090B),
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );

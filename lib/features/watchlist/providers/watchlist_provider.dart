@@ -6,7 +6,9 @@ import '../../../core/models/tv_model.dart';
 import '../../../core/models/media_item.dart';
 import '../../../core/services/supabase_auth_service.dart';
 import '../../../core/services/supabase_db_service.dart';
+import '../../../core/models/stored_media.dart';
 import '../../../core/services/hive_service.dart';
+import '../../../core/services/tmdb_service.dart';
 
 final isWatchlistLoadingProvider = StateProvider<bool>((ref) => true);
 
@@ -27,81 +29,25 @@ class WatchlistNotifier extends StateNotifier<List<MediaItem>> {
       
       // If no user or anonymous user, fallback to local Hive storage
       if (user == null || user.isAnonymous) {
-        final history = HiveService.getSwipeHistoryList();
-        final items = <MediaItem>[];
-        for (final row in history) {
-          if (row['action'] == 'save') {
-            final isTv = row['mediaType'] == 'tv';
-            if (isTv) {
-              items.add(MediaItem.tv(TvModel(
-                id: row['id'],
-                name: row['title'] ?? 'Unknown',
-                overview: row['overview'] ?? '',
-                posterPath: row['posterPath'],
-                backdropPath: row['backdropPath'],
-                firstAirDate: row['year']?.toString() ?? '',
-                voteAverage: (row['voteAverage'] as num?)?.toDouble() ?? 0,
-                popularity: (row['popularity'] as num?)?.toDouble() ?? 0,
-                genreIds: (row['genreIds'] as List?)?.cast<int>() ?? const [],
-              )));
-            } else {
-              items.add(MediaItem.movie(MovieModel(
-                id: row['id'],
-                title: row['title'] ?? 'Unknown',
-                overview: row['overview'] ?? '',
-                posterPath: row['posterPath'],
-                backdropPath: row['backdropPath'],
-                releaseDate: row['year']?.toString() ?? '',
-                voteAverage: (row['voteAverage'] as num?)?.toDouble() ?? 0,
-                popularity: (row['popularity'] as num?)?.toDouble() ?? 0,
-                genreIds: (row['genreIds'] as List?)?.cast<int>() ?? const [],
-              )));
-            }
-          }
-        }
-        state = items;
-        Future.microtask(() {
-          if (mounted) ref.read(isWatchlistLoadingProvider.notifier).state = false;
-        });
+        state = [
+          for (final row in HiveService.getSwipeHistoryList())
+            if (row['action'] == 'save' || row['action'] == 'heart')
+              mediaFromHistory(row),
+        ];
         return;
       }
-      
-      final db = ref.read(supabaseDbServiceProvider);
-      final data = await db.getWatchlist(user.id);
-      
-      final items = <MediaItem>[];
-      for (final row in data) {
-        if (row['is_watched'] == true) continue;
-        
-        final isTv = row['media_type'] == 'tv';
-        if (isTv) {
-          items.add(MediaItem.tv(TvModel(
-            id: row['media_id'],
-            name: row['title'],
-            overview: '',
-            posterPath: row['poster_path'],
-            firstAirDate: '',
-            voteAverage: 0,
-            popularity: 0,
-            genreIds: const [],
-          )));
-        } else {
-          items.add(MediaItem.movie(MovieModel(
-            id: row['media_id'],
-            title: row['title'],
-            overview: '',
-            posterPath: row['poster_path'],
-            releaseDate: '',
-            voteAverage: 0,
-            popularity: 0,
-            genreIds: const [],
-          )));
-        }
-      }
-      state = items;
+
+      final rows =
+          await ref.read(supabaseDbServiceProvider).getWatchlist(user.id);
+      if (!mounted) return;
+      state = mediaFromAccount(
+        rows.where((row) => row['is_watched'] != true),
+        HiveService.getSwipeHistoryList(),
+      );
+      _fillMissing();
     } catch (e) {
       debugPrint('Supabase load error: $e');
-      state = [];
+      if (mounted) state = [];
     } finally {
       Future.microtask(() {
         if (mounted) ref.read(isWatchlistLoadingProvider.notifier).state = false;
@@ -109,16 +55,32 @@ class WatchlistNotifier extends StateNotifier<List<MediaItem>> {
     }
   }
 
+  /// Looks up the rating and year of titles saved on another phone.
+  Future<void> _fillMissing() async {
+    // shortcut: one request per title at each start, store them if lists get long
+    for (final item in state.where((i) => i.year == 0).toList()) {
+      final full = await TmdbService.getFull(item);
+      if (!mounted) return;
+      if (full == null) continue;
+      state = [for (final i in state) i.mediaKey == item.mediaKey ? full : i];
+    }
+  }
+
   Future<void> addMedia(MediaItem item) async {
     // Optimistic state update
     if (!state.any((i) => i.mediaKey == item.mediaKey)) {
-      state = [...state, item];
+      state = [item, ...state]; // newest first, as it loads
     }
     
     try {
       final user = ref.read(currentUserProvider);
       if (user != null && !user.isAnonymous) {
         await ref.read(supabaseDbServiceProvider).addToWatchlist(user.id, item);
+      } else if (!HiveService.getSwipeHistoryList().any((row) =>
+          (row['action'] == 'save' || row['action'] == 'heart') &&
+          '${row['mediaType']}_${row['id']}' == item.mediaKey)) {
+        // Saved outside Discover. Rewriting a swipe would drop its sync flag.
+        await HiveService.addToSwipeHistory(item, 'save');
       }
     } catch (e) {
       debugPrint('Supabase add error: $e');

@@ -16,6 +16,7 @@ class Env {
   );
 
   static const tmdbBaseUrl = 'https://api.themoviedb.org/3';
+  static const tmdbImageBaseW185 = 'https://image.tmdb.org/t/p/w185';
   static const tmdbImageBaseW500 = 'https://image.tmdb.org/t/p/w500';
   static const tmdbImageBaseOriginal = 'https://image.tmdb.org/t/p/original';
   static const youtubeBaseUrl = 'https://www.youtube.com/watch?v=';
