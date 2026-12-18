@@ -271,7 +271,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               children: [
                 Text(value, style: AppTheme.title(30)),
                 const SizedBox(height: 2),
-                Text(label, style: AppTheme.kicker()),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label, style: AppTheme.kicker()),
+                ),
               ],
             ),
           ),

@@ -332,7 +332,8 @@ class _CollectionState extends ConsumerState<_Collection> {
                   ? GridView.builder(
                       padding: const EdgeInsets.fromLTRB(
                           AppTheme.gutter, 8, AppTheme.gutter, 20),
-                      gridDelegate: posterGrid(context, caption: 42),
+                      gridDelegate: posterGrid(context,
+                          caption: MediaQuery.textScalerOf(context).scale(46)),
                       itemCount: filtered.length,
                       itemBuilder: (_, index) {
                         final item = filtered[index];
@@ -363,6 +364,8 @@ class _CollectionState extends ConsumerState<_Collection> {
                             if (item.voteAverage > 0)
                               Text(
                                 '★ ${item.voteAverage.toStringAsFixed(1)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: AppTheme.text(11.5,
                                     weight: 600, color: AppTheme.pick),
                               ),

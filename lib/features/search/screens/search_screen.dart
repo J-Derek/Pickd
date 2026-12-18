@@ -18,6 +18,7 @@ import '../../../core/widgets/media_row.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/poster.dart';
 import '../../../core/widgets/shimmer_card.dart';
+import '../../watchlist/providers/watched_vault_provider.dart';
 import '../../watchlist/providers/watchlist_provider.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
@@ -29,12 +30,12 @@ class SearchScreen extends ConsumerStatefulWidget {
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   static const _quickMoods = [
-    'Action',
-    'Thriller',
-    'Sci-Fi',
-    'Comedy',
-    'Horror',
-    'Drama',
+    (28, 'Action'),
+    (53, 'Thriller'),
+    (878, 'Sci-Fi'),
+    (35, 'Comedy'),
+    (27, 'Horror'),
+    (18, 'Drama'),
   ];
 
   final _searchController = TextEditingController();
@@ -43,6 +44,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   List<MediaItem> _trending = [];
   List<MediaItem> _results = [];
   String _query = '';
+  int? _selectedGenreId;
   bool _loadingTrending = true;
   bool _loadingSearch = false;
   Timer? _debounce;
@@ -78,8 +80,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     _debounce?.cancel();
     setState(() {
       _query = query;
+      if (query.isNotEmpty) _selectedGenreId = null;
       _loadingSearch = query.isNotEmpty;
-      if (query.isEmpty) _results = [];
+      if (query.isEmpty && _selectedGenreId == null) _results = [];
     });
     if (query.isEmpty) return;
     _debounce = Timer(const Duration(milliseconds: 500), () async {
@@ -92,6 +95,41 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     });
   }
 
+  Future<void> _selectGenre(int genreId) async {
+    _debounce?.cancel();
+    _focusNode.unfocus();
+    if (_selectedGenreId == genreId) {
+      setState(() {
+        _selectedGenreId = null;
+        _loadingSearch = false;
+        _results = [];
+      });
+      return;
+    }
+    _searchController.clear();
+    setState(() {
+      _query = '';
+      _selectedGenreId = genreId;
+      _loadingSearch = true;
+      _results = [];
+    });
+    final (movies, tv) = await (
+      TmdbService.discoverMovies(genreIds: [genreId]),
+      TmdbService.discoverTv(genreIds: [genreId]),
+    ).wait;
+    if (!mounted || _selectedGenreId != genreId) return;
+    final combined = <MediaItem>[
+      for (var i = 0; i < movies.length || i < tv.length; i++) ...[
+        if (i < movies.length) MediaItem.movie(movies[i]),
+        if (i < tv.length) MediaItem.tv(tv[i]),
+      ],
+    ];
+    setState(() {
+      _results = combined;
+      _loadingSearch = false;
+    });
+  }
+
   Future<void> _remember(String query) async {
     if (query.trim().isEmpty) return;
     await HiveService.addRecentSearch(query.trim());
@@ -99,7 +137,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   void _open(MediaItem item) {
-    _remember(item.title);
+    if (_query.isNotEmpty) _remember(item.title);
     context.push('/movie/${item.id}', extra: item);
   }
 
@@ -109,6 +147,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     if (saved) {
       await notifier.remove(item.mediaKey);
     } else {
+      final isWatched = ref
+          .read(watchedVaultProvider)
+          .any((w) => w.mediaKey == item.mediaKey);
+      if (isWatched) {
+        await ref.read(watchedVaultProvider.notifier).remove(item.mediaKey);
+      }
       await notifier.addMedia(item);
     }
     if (!mounted) return;
@@ -121,6 +165,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final showingResults = _query.isNotEmpty || _selectedGenreId != null;
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -140,13 +185,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
                 slivers: [
-                  if (_query.isNotEmpty)
+                  if (_query.isEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _quickMoodStrip(),
+                      ),
+                    ),
+                  if (showingResults)
                     ..._resultSlivers()
-                  else ...[
-                    SliverToBoxAdapter(child: _quickMoodStrip()),
-                    if (_recent.isNotEmpty)
-                      SliverToBoxAdapter(child: _recentSearches()),
-                  ],
+                  else if (_recent.isNotEmpty)
+                    SliverToBoxAdapter(child: _recentSearches()),
                   _heading('Trending this week'),
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(
@@ -233,23 +282,31 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         itemCount: _quickMoods.length,
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (_, i) {
-          final mood = _quickMoods[i];
+          final (genreId, label) = _quickMoods[i];
+          final active = _selectedGenreId == genreId;
           return BouncyTap(
-            onTap: () {
-              _searchController.text = mood;
-              _focusNode.unfocus();
-            },
+            onTap: () => _selectGenre(genreId),
             haptic: TapHaptic.selection,
-            child: Container(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
               padding: const EdgeInsets.symmetric(horizontal: 14),
               alignment: Alignment.center,
-              decoration: const ShapeDecoration(
-                color: AppTheme.bgSurface,
-                shape: StadiumBorder(side: BorderSide(color: AppTheme.line)),
+              decoration: ShapeDecoration(
+                color: active ? AppTheme.pickTint : AppTheme.bgSurface,
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: active ? AppTheme.pick : AppTheme.line,
+                  ),
+                ),
               ),
-              child: Text(mood,
-                  style: AppTheme.text(12.5,
-                      weight: 600, color: AppTheme.textSecondary)),
+              child: Text(
+                label,
+                style: AppTheme.text(
+                  12.5,
+                  weight: 600,
+                  color: active ? AppTheme.pick : AppTheme.textSecondary,
+                ),
+              ),
             ),
           );
         },
@@ -282,6 +339,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       ];
     }
     if (_results.isEmpty) {
+      final genreLabel = _selectedGenreId == null
+          ? null
+          : _quickMoods
+              .where((g) => g.$1 == _selectedGenreId)
+              .map((g) => g.$2)
+              .firstOrNull;
       return [
         SliverPadding(
           padding: const EdgeInsets.all(AppTheme.gutter),
@@ -289,7 +352,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('No matches for "$_query"', style: AppTheme.title(30)),
+                Text(
+                  genreLabel != null
+                      ? 'Nothing loaded for $genreLabel'
+                      : 'No matches for "$_query"',
+                  style: AppTheme.title(30),
+                ),
                 const SizedBox(height: 8),
                 Text('Check the spelling and your connection.',
                     style: Theme.of(context).textTheme.bodyMedium),

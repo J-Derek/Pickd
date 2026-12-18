@@ -258,6 +258,8 @@ class SlidingSegmentedPill<T> extends StatelessWidget {
                             label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
+                            textScaler: MediaQuery.textScalerOf(context)
+                                .clamp(maxScaleFactor: 1.15),
                             style: AppTheme.text(
                               13,
                               weight: value == selected ? 700 : 600,

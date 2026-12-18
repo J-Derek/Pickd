@@ -127,6 +127,12 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     if (isSaved) {
       await notifier.remove(item.mediaKey);
     } else {
+      final isWatched = ref
+          .read(watchedVaultProvider)
+          .any((w) => w.mediaKey == item.mediaKey);
+      if (isWatched) {
+        await ref.read(watchedVaultProvider.notifier).remove(item.mediaKey);
+      }
       await notifier.addMedia(item);
     }
     if (!mounted) return;
@@ -270,7 +276,12 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
         children: [
           _still(item, stillHeight),
           Padding(
-            padding: EdgeInsets.only(top: stillHeight - 76, bottom: 40),
+            padding: EdgeInsets.only(
+              top: item.backdropPath == null
+                  ? MediaQuery.paddingOf(context).top + 68
+                  : stillHeight - 76,
+              bottom: 40,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -379,16 +390,11 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     );
   }
 
-  /// Wide still that fades into the page. Without one, the whole poster.
+  /// Wide still that fades into the page. When missing, leaves room for the
+  /// corner controls so the hero lockup poster is not duplicated.
   Widget _still(MediaItem item, double height) {
     if (item.backdropPath == null) {
-      return SafeArea(
-        child: SizedBox(
-          height: height - 110,
-          width: double.infinity,
-          child: Center(child: Poster(item)),
-        ),
-      );
+      return SizedBox(height: MediaQuery.paddingOf(context).top + 72);
     }
     return ExcludeSemantics(
       child: ShaderMask(
