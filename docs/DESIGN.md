@@ -1,106 +1,59 @@
-# Pickd Design System
+# Pickd design system
 
-This document outlines the core design tokens and components for the Pickd Media Discovery Platform, extracted directly from the Stitch Pro Max design files.
+The poster is the interface. Posters are already designed, so the app shows them whole and stays quiet around them.
 
-## 1. Typography
+The values below live in `lib/core/config/app_theme.dart`. Use `AppTheme` and the shared widgets. Do not write colors, fonts or corner sizes into a screen.
 
-The application uses two primary typefaces to create a modern, cinematic, and premium feel.
+## Rules
 
-- **Headline/Display Font**: `Syne`
-  - *Usage*: High-impact headers, movie titles, large numbers.
-  - *Weights*: 600 (SemiBold), 700 (Bold), 800 (ExtraBold).
-- **Body/Label Font**: `Inter`
-  - *Usage*: Paragraphs, small labels, UI controls, metadata.
-  - *Weights*: 400 (Regular), 600 (SemiBold).
+1. **Never crop or cover a poster.** Posters keep their 2:3 shape. Titles, ratings and controls sit outside them. The exceptions are temporary states: the swipe labels, the first-time hint and the selected mark when picking favorites.
+2. **One accent, one meaning.** Aqua (`pick`) means picked: saved, selected or active. Main buttons are warm white. The only large aqua area is the guest account prompt on Profile.
+3. **The film lights the screen.** Discover, Hidden gems and Detail use a soft blur of the current artwork as their background.
+4. **Every screen has a loading, empty and error state** with one clear next step. The film service returns an empty list when the network fails, so empty states also mention the connection.
 
-### Typography Scale
-- **Display Large**: Syne, 64px, 800 (ExtraBold), Line Height 1.1, Tracking -2%
-- **Headline Large**: Syne, 40px, 700 (Bold), Line Height 1.2
-- **Headline Medium**: Syne, 24px, 600 (SemiBold), Line Height 1.3
-- **Body Large**: Inter, 18px, 400 (Regular), Line Height 1.6
-- **Body Medium**: Inter, 16px, 400 (Regular), Line Height 1.5
-- **Label Medium**: Inter, 14px, 600 (SemiBold), Line Height 1.2, Tracking 5%
+## Color
 
----
+| Token | Value | Use |
+|---|---|---|
+| `bgPrimary` | `#0B0C0E` | Screen background |
+| `bgSurface` | `#15171A` | Sheets, dialogs, trays, loading shapes |
+| `bgElevated` | `#1F2226` | Fields, chips, round buttons, menus |
+| `line` | `#2B2F34` | Dividers |
+| `textPrimary` | `#F5F3EE` | Main text, main buttons |
+| `textSecondary` | `#B3B6BA` | Supporting text |
+| `textMuted` | `#8D9197` | Quiet text and inactive icons |
+| `pick` / `onPick` | `#6BE3EA` / `#07262A` | Picked state, and text on it |
+| `error` | `#FF8A7A` | Errors and actions that delete |
 
-## 2. Color Palette (Dark Theme Default)
+## Type
 
-The color palette leans heavily into dark mode to make movie posters and media pop, using vibrant cyan as a neon accent.
+Both fonts are bundled in `assets/fonts` under the SIL Open Font License.
 
-### Surfaces & Backgrounds
-- **Background / Surface / Surface Dim**: `#0e1417` (Deep dark slate/blue-black)
-- **Surface Container Lowest**: `#090f12`
-- **Surface Container Low**: `#161d1f`
-- **Surface Container**: `#1a2123`
-- **Surface Container High**: `#242b2e`
-- **Surface Container Highest / Surface Variant**: `#2f3639`
-- **Surface Bright**: `#333a3d`
+- `AppTheme.title(size)`: Sofia Sans Extra Condensed, extra bold. Sizes 60, 50, 42, 30, and 26 to 27 inside rows and mood chips.
+- `AppTheme.text(size)`: Sofia Sans. Sizes 18, 17 for buttons and rows, 16, 14, and 12 in the tab bar only.
 
-### Accents (Cyan/Blue)
-- **Primary Container**: `#00d1ff` (Electric Cyan - used for primary calls to action, active toggles)
-- **On Primary Container**: `#00566a` (Text/icons sitting on Primary Container)
-- **Primary**: `#a4e6ff`
-- **On Primary**: `#003543`
-- **Inverse Primary**: `#00677f`
-- **Surface Tint / Primary Fixed Dim**: `#4cd6ff`
+## Space, shape and touch
 
-### Text & Icons
-- **On Surface / On Background**: `#dde3e7` (Primary text color)
-- **On Surface Variant**: `#bbc9cf` (Secondary text, metadata, subtle icons)
-- **Outline**: `#859399` (Dividers, unselected states)
-- **Outline Variant**: `#3c494e` (Subtle borders)
+- Screen margin: 20
+- Corners: 10 small posters, 14 large posters and panels, 22 sheets and dialogs, fully round for controls
+- Smallest touch target: 48 x 48
+- Icon-only buttons need a `tooltip`, which is also what screen readers say
 
-### Semantic Colors
-- **Error**: `#ffb4ab`
-- **Error Container**: `#93000a`
-- **On Error Container**: `#ffdad6`
+## Shared widgets (`lib/core/widgets`)
 
----
+| Widget | Use |
+|---|---|
+| `Poster`, `PosterButton`, `posterGrid` | Any poster, and poster grids |
+| `MediaDeck` | The swipe deck on Discover and Hidden gems |
+| `MediaMeta` | Rating, year and facts on one line |
+| `MediaRow` | A title in a list |
+| `UnderlineTabs` | Small filters |
+| `AmbientBackdrop` | Blurred artwork background |
+| `StateMessage` | Empty and error states |
+| `ShimmerCard`, `DeckSkeleton` | Loading |
+| `ClearableTextField`, `PasswordField`, `BusyButton`, `FormError` | Forms |
+| `confirm`, `showCustomSnackBar` | Confirmation dialog and short messages |
 
-## 3. Spacing & Layout
+## Motion
 
-- **Unit**: 8px (Base grid)
-- **Stack Small (stack-sm)**: 8px
-- **Stack Medium (stack-md)**: 16px
-- **Gutter**: 24px (Spacing between columns/components)
-- **Stack Large (stack-lg)**: 32px
-- **Container Margin Mobile**: 20px (Screen padding on mobile)
-- **Container Margin Desktop**: 80px (Screen padding on desktop)
-
----
-
-## 4. Shapes & Roundness
-
-- **Default / Small Elements**: 4px (`rounded`)
-- **Medium Elements (Buttons, inputs)**: 8px (`rounded-lg`)
-- **Large Elements (Cards, bottom sheets)**: 12px (`rounded-xl`)
-- **Pills / Avatars**: 9999px (`rounded-full`)
-
----
-
-## 5. UI Components & Effects
-
-### Glass Panels
-The design relies heavily on "glassmorphism" for overlays, headers, and bento-box cards floating over backgrounds.
-- **Background**: `rgba(22, 29, 31, 0.4)`
-- **Backdrop Filter**: `blur(32px)`
-- **Border**: `1px solid rgba(255, 255, 255, 0.05)`
-
-### Buttons
-- **Primary Button**: `bg-primary-container text-black font-label-md` with `rounded-lg` (8px). 
-- **Hover/Glow Effect**: Hovering primary interactive elements triggers a neon glow (`box-shadow: 0 0 15px rgba(0, 209, 255, 0.4)`) and border color transition to `#00d1ff`.
-
-### Iconography
-- Uses **Material Symbols Outlined**.
-- Default icons are `text-on-surface`.
-- Hover/Active icons are `text-primary`.
-
----
-
-## 6. Implementation Notes for Flutter
-
-Since Pickd is built in Flutter, the above tokens will map to the `AppTheme` class (`lib/core/theme/app_theme.dart`). 
-
-1. **Colors**: We need to update `bgSurface`, `bgElevated`, `accentPrimary`, `textPrimary`, and `textSecondary` to match the exact hex codes above.
-2. **Typography**: The app needs `Syne` and `Inter` imported via `google_fonts` package. 
-3. **Glassmorphism**: We can use `BackdropFilter` combined with `Container` and a semi-transparent `color` with `Border` for glass panels.
+The card follows the finger and tilts up to 9 degrees. Save, Skip, Seen it and Love it appear in proportion to the drag. The background crossfades in 300 ms. Loading shapes stay still when the phone asks for reduced motion.

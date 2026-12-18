@@ -1,12 +1,12 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/config/app_theme.dart';
-import '../../../core/models/tv_model.dart';
 import '../../../core/models/tv_season_model.dart';
 import '../../../core/services/tmdb_service.dart';
+import '../../../core/widgets/state_message.dart';
+import '../../../core/widgets/underline_tabs.dart';
 
 class TvSeasonsScreen extends StatefulWidget {
   final int seriesId;
@@ -23,333 +23,176 @@ class TvSeasonsScreen extends StatefulWidget {
 }
 
 class _TvSeasonsScreenState extends State<TvSeasonsScreen> {
-  TvModel? _seriesDetails;
-  bool _loadingSeries = true;
-
-  int _selectedSeason = 1;
-  TvSeasonModel? _seasonDetails;
-  bool _loadingSeason = true;
+  String? _name;
+  int _seasonCount = 1;
+  int _selected = 1;
+  TvSeasonModel? _season;
+  bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    _loadSeriesInfo();
+    _name = widget.seriesName;
+    _loadSeries();
+    _loadSeason(1);
   }
 
-  Future<void> _loadSeriesInfo() async {
+  Future<void> _loadSeries() async {
     final details = await TmdbService.getTvDetails(widget.seriesId);
-    if (mounted) {
-      setState(() {
-        _seriesDetails = details;
-        _loadingSeries = false;
-      });
-      _loadSeason(_selectedSeason);
-    }
+    if (!mounted || details == null) return;
+    setState(() {
+      _name = details.name;
+      final count = details.numberOfSeasons ?? 1;
+      _seasonCount = count < 1 ? 1 : count;
+    });
   }
 
-  Future<void> _loadSeason(int seasonNum) async {
+  Future<void> _loadSeason(int number) async {
     setState(() {
-      _selectedSeason = seasonNum;
-      _loadingSeason = true;
+      _selected = number;
+      _loading = true;
     });
-
-    final seasonData = await TmdbService.getTvSeasonDetails(
-      widget.seriesId,
-      seasonNum,
-    );
-
-    if (mounted) {
-      setState(() {
-        _seasonDetails = seasonData;
-        _loadingSeason = false;
-      });
-    }
+    final season =
+        await TmdbService.getTvSeasonDetails(widget.seriesId, number);
+    // Ignore an answer for a season that is no longer selected.
+    if (!mounted || number != _selected) return;
+    setState(() {
+      _season = season;
+      _loading = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = _seriesDetails?.name ?? widget.seriesName ?? 'TV Guide';
-    final totalSeasons = _seriesDetails?.numberOfSeasons ?? 1;
-
+    final season = _season;
     return Scaffold(
-      backgroundColor: AppTheme.bgPrimary,
-      appBar: AppBar(
-        backgroundColor: AppTheme.bgSurface,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: AppTheme.textPrimary, size: 18),
-          onPressed: () => context.pop(),
-        ),
-        title: Text(
-          title,
-          style: const TextStyle(
-            fontFamily: 'SFProDisplay',
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.textPrimary,
-          ),
-        ),
-      ),
-      body: _loadingSeries
-          ? const Center(
-              child: CircularProgressIndicator(color: AppTheme.accentPrimary),
-            )
-          : Column(
-              children: [
-                // Season Selector Tab Bar
-                Container(
-                  height: 52,
-                  color: AppTheme.bgSurface,
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    itemCount: totalSeasons,
-                    itemBuilder: (context, index) {
-                      final seasonNum = index + 1;
-                      final isSelected = seasonNum == _selectedSeason;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(
-                            'Season $seasonNum',
-                            style: TextStyle(
-                              fontFamily: 'SFProText',
-                              fontSize: 14,
-                              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                              color: isSelected ? AppTheme.textInverse : AppTheme.textSecondary,
-                            ),
-                          ),
-                          selected: isSelected,
-                          selectedColor: AppTheme.accentPrimary,
-                          backgroundColor: AppTheme.bgMuted,
-                          side: BorderSide.none,
-                          onSelected: (_) => _loadSeason(seasonNum),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-
-                // Season Details & Episode List
-                Expanded(
-                  child: _loadingSeason
-                      ? const Center(
-                          child: CircularProgressIndicator(color: AppTheme.accentPrimary),
-                        )
-                      : _seasonDetails == null || _seasonDetails!.episodes.isEmpty
-                          ? const Center(
-                              child: Text(
-                                'No episode details available for this season.',
-                                style: TextStyle(color: AppTheme.textMuted),
-                              ),
-                            )
-                          : ListView.separated(
-                              physics: const BouncingScrollPhysics(),
-                              padding: const EdgeInsets.all(16),
-                              itemCount: _seasonDetails!.episodes.length + 1,
-                              separatorBuilder: (_, __) => const SizedBox(height: 12),
-                              itemBuilder: (context, index) {
-                                if (index == 0) {
-                                  // Header with Season Overview
-                                  return _buildSeasonHeader(_seasonDetails!);
-                                }
-                                final ep = _seasonDetails!.episodes[index - 1];
-                                return _buildEpisodeTile(ep);
-                              },
-                            ),
-                ),
-              ],
-            ),
-    );
-  }
-
-  Widget _buildSeasonHeader(TvSeasonModel season) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.bgSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.glassBorder),
-      ),
-      child: Row(
+      appBar: AppBar(title: Text(_name ?? 'Seasons')),
+      body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (season.posterPath != null && season.posterPath!.isNotEmpty)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: CachedNetworkImage(
-                imageUrl: season.posterUrl,
-                width: 70,
-                height: 105,
-                fit: BoxFit.cover,
-              ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 11),
+            child: UnderlineTabs<int>(
+              options: {
+                for (var i = 1; i <= _seasonCount; i++) i: 'Season $i',
+              },
+              selected: _selected,
+              onChanged: (number) {
+                if (number != _selected) _loadSeason(number);
+              },
             ),
-          if (season.posterPath != null && season.posterPath!.isNotEmpty)
-            const SizedBox(width: 16),
+          ),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  season.name.isNotEmpty ? season.name : 'Season ${season.seasonNumber}',
-                  style: const TextStyle(
-                    fontFamily: 'SFProText',
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${season.episodes.length} Episodes${season.airDate != null ? ' • ${season.airDate!.split('-').first}' : ''}',
-                  style: const TextStyle(
-                    fontFamily: 'SFProText',
-                    fontSize: 13,
-                    color: AppTheme.accentPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (season.overview.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    season.overview,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: 'SFProText',
-                      fontSize: 12,
-                      color: AppTheme.textSecondary,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-              ],
-            ),
+            child: _loading
+                ? const Center(
+                    child:
+                        CircularProgressIndicator(semanticsLabel: 'Loading'))
+                : season == null
+                    ? StateMessage(
+                        title: 'Episodes did not load',
+                        message: 'Check your connection and try again.',
+                        actionLabel: 'Try again',
+                        onAction: () => _loadSeason(_selected),
+                      )
+                    : season.episodes.isEmpty
+                        ? const StateMessage(
+                            title: 'No episodes listed yet',
+                            message: 'Try another season.',
+                          )
+                        : ListView(
+                            padding: const EdgeInsets.fromLTRB(
+                                AppTheme.gutter, 12, AppTheme.gutter, 40),
+                            children: [
+                              Text(
+                                [
+                                  '${season.episodes.length} ${season.episodes.length == 1 ? 'episode' : 'episodes'}',
+                                  if ((season.airDate ?? '').isNotEmpty)
+                                    season.airDate!.split('-').first,
+                                ].join(', '),
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              if (season.overview.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(season.overview,
+                                    style:
+                                        Theme.of(context).textTheme.bodyMedium),
+                              ],
+                              for (final episode in season.episodes)
+                                _Episode(episode),
+                            ],
+                          ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildEpisodeTile(TvEpisodeModel ep) {
-    final epNum = ep.episodeNumber.toString().padLeft(2, '0');
-    final runtimeStr = ep.runtime != null && ep.runtime! > 0 ? '${ep.runtime} min' : '';
+class _Episode extends StatelessWidget {
+  final TvEpisodeModel episode;
 
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppTheme.bgSurface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.bgMuted),
-      ),
+  const _Episode(this.episode);
+
+  @override
+  Widget build(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    const blank = ColoredBox(
+      color: AppTheme.bgElevated,
+      child: Center(child: Icon(LucideIcons.tv, color: AppTheme.textMuted)),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Episode Thumbnail
-              Stack(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: ep.stillPath != null && ep.stillPath!.isNotEmpty
-                        ? CachedNetworkImage(
-                            imageUrl: ep.stillUrl,
-                            width: 100,
-                            height: 60,
+              ExcludeSemantics(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                  child: SizedBox(
+                    width: 128,
+                    height: 72,
+                    child: episode.stillUrl.isEmpty
+                        ? blank
+                        : CachedNetworkImage(
+                            imageUrl: episode.stillUrl,
                             fit: BoxFit.cover,
-                          )
-                        : Container(
-                            width: 100,
-                            height: 60,
-                            color: AppTheme.bgMuted,
-                            child: const Icon(LucideIcons.tv, color: AppTheme.textMuted, size: 24),
+                            placeholder: (_, __) => const ColoredBox(
+                                color: AppTheme.bgSurface),
+                            errorWidget: (_, __, ___) => blank,
                           ),
                   ),
-                  Positioned(
-                    top: 4,
-                    left: 4,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.75),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        'E$epNum',
-                        style: const TextStyle(
-                          fontFamily: 'SFProText',
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.accentPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      ep.name,
-                      style: const TextStyle(
-                        fontFamily: 'SFProText',
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.textPrimary,
-                      ),
+                      '${episode.episodeNumber}. ${episode.name}',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        if (runtimeStr.isNotEmpty)
-                          Text(
-                            runtimeStr,
-                            style: const TextStyle(
-                              fontFamily: 'SFProText',
-                              fontSize: 12,
-                              color: AppTheme.textMuted,
-                            ),
-                          ),
-                        if (runtimeStr.isNotEmpty && ep.voteAverage > 0)
-                          const Text(' • ', style: TextStyle(color: AppTheme.textMuted)),
-                        if (ep.voteAverage > 0) ...[
-                          const Icon(Icons.star_rounded, color: AppTheme.gemsColor, size: 14),
-                          const SizedBox(width: 2),
-                          Text(
-                            ep.voteAverage.toStringAsFixed(1),
-                            style: const TextStyle(
-                              fontFamily: 'SFProDisplay',
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ],
+                    Text(
+                      [
+                        if ((episode.runtime ?? 0) > 0)
+                          '${episode.runtime} min',
+                        if (episode.voteAverage > 0)
+                          'rated ${episode.voteAverage.toStringAsFixed(1)}',
+                      ].join(', '),
+                      style: small,
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          if (ep.overview.isNotEmpty) ...[
+          if (episode.overview.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(
-              ep.overview,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontFamily: 'SFProText',
-                fontSize: 12,
-                color: AppTheme.textSecondary,
-                height: 1.4,
-              ),
-            ),
+            Text(episode.overview, style: small),
           ],
         ],
       ),

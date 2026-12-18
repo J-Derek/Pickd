@@ -71,64 +71,28 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
       body: SafeArea(
         child: Column(
           children: [
-            // Top Bar with Pop Out & Close buttons
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              color: AppTheme.bgSurface,
+            Padding(
+              padding: const EdgeInsets.all(8),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  // Pop Out button (returns 'popout')
-                  InkWell(
-                    onTap: () {
+                  TextButton.icon(
+                    onPressed: () {
                       HapticFeedback.lightImpact();
                       Navigator.of(context).pop('popout');
                     },
-                    borderRadius: BorderRadius.circular(20),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: AppTheme.accentPrimary.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppTheme.accentPrimary, width: 1.5),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.picture_in_picture_alt_rounded, size: 18, color: AppTheme.accentPrimary),
-                          SizedBox(width: 6),
-                          Text(
-                            'Pop-Out Mode',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: AppTheme.accentPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    icon: const Icon(Icons.picture_in_picture_alt_rounded,
+                        size: 20),
+                    label: const Text('Keep playing while I browse'),
                   ),
-                  const Text(
-                    'Trailer Player',
-                    style: TextStyle(
-                      fontFamily: 'Syne',
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.textPrimary,
-                    ),
-                  ),
-                  // Close button
                   IconButton(
-                    icon: const Icon(Icons.close_rounded, color: Colors.white, size: 24),
+                    tooltip: 'Close trailer',
+                    icon: const Icon(Icons.close_rounded, size: 26),
                     onPressed: () => Navigator.of(context).pop('close'),
                   ),
                 ],
               ),
             ),
-
-            // Video Player Center
             Expanded(
               child: Center(
                 child: YoutubePlayer(
@@ -137,49 +101,42 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
                 ),
               ),
             ),
-
-            // Bottom Player Quick Controls Bar
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              color: AppTheme.bgSurface,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  // Rewind 10s
                   IconButton(
-                    icon: const Icon(Icons.replay_10_rounded, color: AppTheme.textPrimary, size: 28),
+                    tooltip: 'Back 10 seconds',
+                    icon: const Icon(Icons.replay_10_rounded, size: 30),
                     onPressed: () => _seekRelative(-10),
                   ),
-
-                  // Play / Pause Toggle
-                  Container(
-                    decoration: const BoxDecoration(
-                      color: AppTheme.accentPrimary,
-                      shape: BoxShape.circle,
+                  IconButton.filled(
+                    tooltip: _isPlaying ? 'Pause' : 'Play',
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppTheme.textPrimary,
+                      foregroundColor: AppTheme.bgPrimary,
+                      minimumSize: const Size(64, 64),
                     ),
-                    child: IconButton(
-                      icon: Icon(
-                        _isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                        color: AppTheme.textInverse,
-                        size: 30,
-                      ),
-                      onPressed: _togglePlay,
-                    ),
+                    icon: Icon(
+                        _isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        size: 34),
+                    onPressed: _togglePlay,
                   ),
-
-                  // Forward 10s
                   IconButton(
-                    icon: const Icon(Icons.forward_10_rounded, color: AppTheme.textPrimary, size: 28),
+                    tooltip: 'Forward 10 seconds',
+                    icon: const Icon(Icons.forward_10_rounded, size: 30),
                     onPressed: () => _seekRelative(10),
                   ),
-
-                  // Mute / Unmute Toggle
                   IconButton(
+                    tooltip: _isMuted ? 'Turn sound on' : 'Mute',
                     icon: Icon(
-                      _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-                      color: _isMuted ? AppTheme.destructiveRed : AppTheme.textPrimary,
-                      size: 24,
-                    ),
+                        _isMuted
+                            ? Icons.volume_off_rounded
+                            : Icons.volume_up_rounded,
+                        size: 26),
                     onPressed: _toggleMute,
                   ),
                 ],

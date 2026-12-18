@@ -1,0 +1,84 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:hive/hive.dart';
+import 'package:pickd/core/config/app_theme.dart';
+import 'package:pickd/core/models/user_profile_model.dart';
+import 'package:pickd/core/services/hive_service.dart';
+import 'package:pickd/core/services/supabase_auth_service.dart';
+import 'package:pickd/features/auth/screens/auth_screen.dart';
+import 'package:pickd/features/auth/screens/reset_password_screen.dart';
+import 'package:pickd/features/onboarding/screens/mood_selection_screen.dart';
+import 'package:pickd/features/onboarding/screens/taste_profile_screen.dart';
+import 'package:pickd/features/profile/screens/profile_screen.dart';
+import 'package:pickd/features/profile/screens/profile_sheets.dart';
+import 'package:pickd/features/profile/screens/swipe_history_screen.dart';
+import 'package:pickd/features/search/screens/search_screen.dart';
+import 'package:pickd/features/swipe/screens/auth_gate_sheet.dart';
+import 'package:pickd/features/watchlist/screens/watchlist_screen.dart';
+
+/// Opens each screen as a guest without a connection, on a small phone with
+/// large text, and checks that nothing overflows or throws.
+void main() {
+  late Directory dir;
+
+  setUpAll(() async {
+    dir = await Directory.systemTemp.createTemp('pickd_screens');
+    Hive.init(dir.path);
+    Hive.registerAdapter(UserProfileModelAdapter());
+    await HiveService.openBoxes();
+    await Hive.box<UserProfileModel>('userProfile')
+        .put('profile', UserProfileModel());
+  });
+  tearDownAll(() async {
+    await Hive.close();
+    await dir.delete(recursive: true);
+  });
+
+  final screens = <String, (Widget, String)>{
+    'mood': (const MoodSelectionScreen(), 'What are you in the mood for?'),
+    'taste': (const TasteProfileScreen(), 'Pick 3 you already love'),
+    'watchlist': (const WatchlistScreen(), 'Nothing saved yet'),
+    'search': (const SearchScreen(), 'Trending this week'),
+    'profile': (const ProfileScreen(), 'Keep your watchlist safe'),
+    'history': (const SwipeHistoryScreen(), 'No swipes yet'),
+    'auth': (const AuthScreen(), 'Create your account'),
+    'reset': (const ResetPasswordScreen(), 'Choose a new password'),
+    'edit profile': (const Scaffold(body: EditProfileSheet()), 'Edit profile'),
+    'change password': (
+      const Scaffold(body: ChangePasswordSheet()),
+      'New password again'
+    ),
+    'guest prompt': (
+      const Scaffold(body: AuthGateSheet()),
+      'Keep swiping as a guest'
+    ),
+  };
+
+  for (final MapEntry(key: name, value: (screen, text)) in screens.entries) {
+    testWidgets('$name screen', (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [currentUserProvider.overrideWithValue(null)],
+        child: MaterialApp.router(
+          theme: AppTheme.theme,
+          routerConfig: GoRouter(
+              routes: [GoRoute(path: '/', builder: (_, __) => screen)]),
+        ),
+      ));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text(text), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+}

@@ -39,7 +39,7 @@ mood-driven recommendation engine powered by TMDB.
 | **Remote/Auth** | supabase_flutter ^2.16.0 (wired in, auth not yet enforced in MVP) |
 | **Primary Data API** | TMDB (https://api.themoviedb.org/3) — Bearer token auth |
 | **Video** | TMDB /videos endpoint -> YouTube key -> url_launcher (no YouTube API calls) |
-| **UI Packages** | flutter_card_swiper ^7.0.1, cached_network_image, shimmer, google_fonts, lucide_icons |
+| **UI Packages** | flutter_card_swiper ^7.0.1, cached_network_image, shimmer, lucide_icons_flutter |
 | **Code Gen** | build_runner, freezed, json_serializable, hive_generator |
 | **Target Platforms** | Android (primary), iOS (secondary), Windows (dev only) |
 
@@ -68,10 +68,7 @@ lib/
 │   │   ├── discovery_service.dart   # Recommendation engine — builds swipe deck
 │   │   └── hive_service.dart        # Hive box init + CRUD helpers
 │   └── widgets/
-│       ├── genre_chip.dart          # Reusable genre chip
-│       ├── vibe_tag.dart            # Vibe tag chip (from TMDB keywords)
-│       ├── rating_badge.dart        # TMDB rating display
-│       └── shimmer_loader.dart      # Skeleton loader
+│       └── ...                      # Shared widgets, listed in DESIGN.md
 │
 └── features/
     ├── onboarding/                  # Mood selection + taste profile screens
@@ -123,7 +120,7 @@ features/<feature>/
 | YouTube integration | TMDB /videos -> url_launcher (no YouTube Data API) | Free, avoids quota costs |
 | Swipe implementation | flutter_card_swiper package | Battle-tested physics, saves weeks |
 | API secrets | Compile-time --dart-define=TMDB_TOKEN=xxx | Never hardcoded in source |
-| Icons | lucide_icons package | Replaced Material icons in MVP polish pass |
+| Icons | lucide_icons_flutter package | Replaced Material icons in MVP polish pass |
 | Backend | None in MVP | Supabase is wired in but auth is not enforced yet |
 
 ---
@@ -200,26 +197,12 @@ discovery_service.dart -> buildDeck(...):
 
 ## Design System (From DESIGN.md)
 
-**Theme:** Dark mode by default. Cinematic and premium.
+The poster is the interface: show posters whole, keep everything else quiet.
 
-**Fonts:**
-- Display/Headlines: Syne (600, 700, 800)
-- Body/UI: Inter (400, 600)
-- Loaded via google_fonts package
-
-**Key Colors:**
-- Background: #0e1417
-- Primary Accent: #00d1ff (Electric Cyan)
-- Primary Text: #dde3e7
-- Secondary Text: #bbc9cf
-
-**Glassmorphism** (used on overlays/cards):
-- Background: rgba(22, 29, 31, 0.4)
-- Blur: BackdropFilter(filter: ImageFilter.blur(sigmaX: 32, sigmaY: 32))
-- Border: 1px solid rgba(255, 255, 255, 0.05)
-
-**Spacing grid:** 8px base. Container margin mobile: 20px.
-**Border radii:** Cards/sheets: 12px | Buttons/inputs: 8px | Pills: 9999px
+- Fonts: Sofia Sans Extra Condensed for titles, Sofia Sans for text, both bundled in assets/fonts
+- Background #0B0C0E, text #F5F3EE, one accent (aqua #6BE3EA) that only means "picked"
+- Main buttons are warm white
+- Reuse the shared widgets in lib/core/widgets before writing a new one
 
 All theme tokens live in lib/core/config/app_theme.dart. Never hardcode colors or fonts inline.
 
@@ -250,7 +233,7 @@ All features below have been implemented, verified, and shipped to `main`:
 - [x] "Allow Classics" Setting — Toggle in SettingsSheet on Profile: when ON, removes the year < 2020 guard from Hidden Gems and allows pre-1990 films.
 - [x] Streaming Providers on Detail — Show provider logo row on MovieDetailScreen using TMDB /movie/{id}/watch/providers.
 - [x] Password Visibility Toggle — Eye icon in ResetPasswordScreen and AuthScreen.
-- [x] Feature Discovery / Coach Marks — `showcaseview` tooltips on first load.
+- [x] First-time swipe hint on the first card (replaced the `showcaseview` tooltips).
 - [x] App Branding & Logo — High-res logo asset, app launcher icons, capitalized app label (`Pickd`).
 
 ---
