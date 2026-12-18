@@ -39,5 +39,5 @@ Updated 18 December 2026, when work handed back from Antigravity to Claude Code.
 
 ## What was checked vs not checked
 
-- **Checked:** `flutter analyze` (1 pre-existing `anonKey` note), `flutter test` (27/27 pass), `flutter build apk --release` (`42.1 MB` APK built cleanly).
+- **Checked:** `flutter analyze` (1 pre-existing `anonKey` note), `flutter test` (34/34 pass), `flutter build apk --release` (`42.1 MB` APK built cleanly).
 - **Not checked:** Physical Android phone QA (swipe feel, trailer playback, landscape rotation, keyboard, back button, offline, restart persistence), live Supabase account flows, and updated screenshots in `assets/screenshots/`.

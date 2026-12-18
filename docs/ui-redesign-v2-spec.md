@@ -32,7 +32,7 @@ static const bgSurface     = Color(0xFF121317); // Cards, sheets, nav bar base
 static const bgElevated    = Color(0xFF1B1D22); // Controls, inputs, chips
 static const line          = Color(0x14FFFFFF); // 1px hairline border (white @ 8%)
 static const lineStrong    = Color(0x26FFFFFF); // Focused/active hairline (white @ 15%)
-static const textMuted     = Color(0xFF6E737C); // Kickers, inactive icons, hints
+static const textMuted     = Color(0xFF858A93); // Kickers, inactive icons, hints
 static const textSecondary = Color(0xFFA6AAB2); // Supporting copy, metadata
 static const textPrimary   = Color(0xFFF4F1EA); // Warm film-stock white (headlines, primary CTA)
 ```
@@ -214,7 +214,7 @@ Real, snappy, shadcn / Linear-grade micro-interactions — **event-driven** (nev
   - `ResetPasswordScreen`: **`Choose a new password`**
   - `AuthGateSheet`: **`Keep swiping as a guest`**
 - Matte inputs (`radius: 14`, `1px line`, `1.5px pick` focus), warm-white primary CTA (`BouncyTap`), error banner (`errorTint` fill, `1px error` border, `love` text).
-- **Hard Guardrail:** Keep `_openEmailApp()` using `url_launcher` (`mailto:`) in `auth_screen.dart`.
+- `Open Email` was removed after the review: `mailto:` starts a blank email and cannot open the inbox.
 
 ---
 
