@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config/app_theme.dart';
+import 'core/services/supabase_auth_service.dart';
+import 'features/swipe/providers/swipe_provider.dart';
 import 'features/onboarding/screens/splash_screen.dart';
 import 'features/onboarding/screens/mood_selection_screen.dart';
 import 'features/onboarding/screens/taste_profile_screen.dart';
@@ -39,29 +41,45 @@ final _router = GoRouter(
         return TasteProfileScreen(isEditing: isEditing);
       },
     ),
-    ShellRoute(
-      builder: (context, state, child) => MainShell(child: child),
-      routes: [
-        GoRoute(
-          path: '/swipe',
-          builder: (context, state) => const SwipeScreen(),
-        ),
-        GoRoute(
-          path: '/search',
-          builder: (context, state) => const SearchScreen(),
-        ),
-        GoRoute(
-          path: '/watchlist',
-          builder: (context, state) => const WatchlistScreen(),
-        ),
-        GoRoute(
-          path: '/gems',
-          builder: (context, state) => const GemsScreen(),
-        ),
-        GoRoute(
-          path: '/profile',
-          builder: (context, state) => const ProfileScreen(),
-        ),
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, navigationShell) =>
+          MainShell(navigationShell: navigationShell),
+      branches: [
+        StatefulShellBranch(routes: [
+          GoRoute(
+            path: '/swipe',
+            builder: (context, state) =>
+                const _AccountScoped(child: SwipeScreen()),
+          ),
+        ]),
+        StatefulShellBranch(routes: [
+          GoRoute(
+            path: '/search',
+            builder: (context, state) =>
+                const _AccountScoped(child: SearchScreen()),
+          ),
+        ]),
+        StatefulShellBranch(routes: [
+          GoRoute(
+            path: '/watchlist',
+            builder: (context, state) =>
+                const _AccountScoped(child: WatchlistScreen()),
+          ),
+        ]),
+        StatefulShellBranch(routes: [
+          GoRoute(
+            path: '/gems',
+            builder: (context, state) =>
+                const _AccountScoped(child: GemsScreen()),
+          ),
+        ]),
+        StatefulShellBranch(routes: [
+          GoRoute(
+            path: '/profile',
+            builder: (context, state) =>
+                const _AccountScoped(child: ProfileScreen()),
+          ),
+        ]),
       ],
     ),
     GoRoute(
@@ -95,6 +113,22 @@ final _router = GoRouter(
   ],
 );
 
+/// Bumped when the account changes, so every tab starts fresh for the new user.
+final accountEpochProvider = StateProvider<int>((ref) => 0);
+
+/// Tabs keep their state while you move between them; a new account rebuilds it.
+class _AccountScoped extends ConsumerWidget {
+  final Widget child;
+
+  const _AccountScoped({required this.child});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => KeyedSubtree(
+        key: ValueKey(ref.watch(accountEpochProvider)),
+        child: child,
+      );
+}
+
 class PickdApp extends ConsumerStatefulWidget {
   const PickdApp({super.key});
 
@@ -102,8 +136,27 @@ class PickdApp extends ConsumerStatefulWidget {
   ConsumerState<PickdApp> createState() => _PickdAppState();
 }
 
+/// Whether the swipe deck belonged to someone else and must reset.
+/// The first auth event is the start-up session and never resets. Before any
+/// real account was seen, only a real sign-in resets: a late guest session
+/// keeps the deck it was started with.
+bool accountChanged({
+  required bool firstEvent,
+  required bool seenUser,
+  required String? before,
+  required String? after,
+  required bool afterAnonymous,
+}) {
+  if (firstEvent || before == after) return false;
+  if (!seenUser && afterAnonymous) return false;
+  return true;
+}
+
 class _PickdAppState extends ConsumerState<PickdApp> {
   StreamSubscription<AuthState>? _authSub;
+  bool _heard = false;
+  bool _seenUser = false;
+  String? _owner;
 
   @override
   void initState() {
@@ -127,6 +180,26 @@ class _PickdAppState extends ConsumerState<PickdApp> {
 
   @override
   Widget build(BuildContext context) {
+    // Same id after a guest signs up, so only a different account resets.
+    ref.listen<User?>(currentUserProvider, (_, user) {
+      final id = user?.id;
+      final changed = accountChanged(
+        // Starting offline sends no change here, so a sign-in can come first.
+        firstEvent: !_heard &&
+            ref.read(authStateProvider).valueOrNull?.event !=
+                AuthChangeEvent.signedIn,
+        seenUser: _seenUser,
+        before: _owner,
+        after: id,
+        afterAnonymous: user?.isAnonymous ?? false,
+      );
+      _heard = true;
+      _seenUser = _seenUser || id != null;
+      _owner = id;
+      if (!changed) return;
+      ref.read(swipeDeckProvider.notifier).resetForAccount();
+      ref.read(accountEpochProvider.notifier).state++;
+    });
     return MaterialApp.router(
       title: 'Pickd',
       debugShowCheckedModeBanner: false,

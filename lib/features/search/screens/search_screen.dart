@@ -47,6 +47,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   int? _selectedGenreId;
   bool _loadingTrending = true;
   bool _loadingSearch = false;
+  // A request that failed, as opposed to a search that found nothing.
+  bool _failed = false;
   Timer? _debounce;
 
   @override
@@ -80,19 +82,46 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     _debounce?.cancel();
     setState(() {
       _query = query;
+      _failed = false;
       if (query.isNotEmpty) _selectedGenreId = null;
       _loadingSearch = query.isNotEmpty;
       if (query.isEmpty && _selectedGenreId == null) _results = [];
     });
     if (query.isEmpty) return;
-    _debounce = Timer(const Duration(milliseconds: 500), () async {
-      final results = await TmdbService.searchMulti(query);
+    _debounce =
+        Timer(const Duration(milliseconds: 500), () => _fetchTyped(query));
+  }
+
+  Future<void> _fetchTyped(String query) async {
+    try {
+      final results = await TmdbService.searchMulti(query, failOnError: true);
       if (!mounted || query != _query) return;
       setState(() {
         _results = results;
         _loadingSearch = false;
       });
+    } catch (_) {
+      if (!mounted || query != _query) return;
+      setState(() {
+        _results = [];
+        _failed = true;
+        _loadingSearch = false;
+      });
+    }
+  }
+
+  /// Repeats the search that failed: the same genre, or the same text.
+  void _retry() {
+    setState(() {
+      _failed = false;
+      _loadingSearch = true;
     });
+    final genreId = _selectedGenreId;
+    if (genreId != null) {
+      _fetchGenre(genreId);
+    } else {
+      _fetchTyped(_query);
+    }
   }
 
   Future<void> _selectGenre(int genreId) async {
@@ -111,23 +140,37 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       _query = '';
       _selectedGenreId = genreId;
       _loadingSearch = true;
+      _failed = false;
       _results = [];
     });
-    final (movies, tv) = await (
-      TmdbService.discoverMovies(genreIds: [genreId]),
-      TmdbService.discoverTv(genreIds: [genreId]),
-    ).wait;
-    if (!mounted || _selectedGenreId != genreId) return;
-    final combined = <MediaItem>[
-      for (var i = 0; i < movies.length || i < tv.length; i++) ...[
-        if (i < movies.length) MediaItem.movie(movies[i]),
-        if (i < tv.length) MediaItem.tv(tv[i]),
-      ],
-    ];
-    setState(() {
-      _results = combined;
-      _loadingSearch = false;
-    });
+    await _fetchGenre(genreId);
+  }
+
+  Future<void> _fetchGenre(int genreId) async {
+    try {
+      final (movies, tv) = await (
+        TmdbService.discoverMovies(genreIds: [genreId], failOnError: true),
+        TmdbService.discoverTv(genreIds: [genreId], failOnError: true),
+      ).wait;
+      if (!mounted || _selectedGenreId != genreId) return;
+      final combined = <MediaItem>[
+        for (var i = 0; i < movies.length || i < tv.length; i++) ...[
+          if (i < movies.length) MediaItem.movie(movies[i]),
+          if (i < tv.length) MediaItem.tv(tv[i]),
+        ],
+      ];
+      setState(() {
+        _results = combined;
+        _loadingSearch = false;
+      });
+    } catch (_) {
+      if (!mounted || _selectedGenreId != genreId) return;
+      setState(() {
+        _results = [];
+        _failed = true;
+        _loadingSearch = false;
+      });
+    }
   }
 
   Future<void> _remember(String query) async {
@@ -336,6 +379,31 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             padding: EdgeInsets.symmetric(
                 horizontal: AppTheme.gutter, vertical: 8),
             child: SizedBox(height: 108, child: ShimmerCard()),
+          ),
+        ),
+      ];
+    }
+    if (_failed) {
+      return [
+        SliverPadding(
+          padding: const EdgeInsets.all(AppTheme.gutter),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Could not search. Check your connection.',
+                    style: AppTheme.title(30)),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _retry,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppTheme.pick,
+                    padding: EdgeInsets.zero,
+                  ),
+                  child: const Text('Try again'),
+                ),
+              ],
+            ),
           ),
         ),
       ];

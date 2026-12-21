@@ -6,30 +6,35 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/config/app_theme.dart';
 
 /// Grounded, edge-to-edge bottom navigation around the five main screens.
+/// Each tab keeps its own state, so switching tabs does not rebuild a screen.
 class MainShell extends StatelessWidget {
-  final Widget child;
+  final StatefulNavigationShell navigationShell;
 
-  const MainShell({super.key, required this.child});
+  const MainShell({super.key, required this.navigationShell});
 
   static const _tabs = [
-    ('/swipe', LucideIcons.clapperboard, 'Discover'),
-    ('/search', LucideIcons.search, 'Search'),
-    ('/watchlist', LucideIcons.bookmark, 'Watchlist'),
-    ('/gems', LucideIcons.gem, 'Gems'),
-    ('/profile', LucideIcons.user, 'Profile'),
+    (LucideIcons.clapperboard, 'Discover'),
+    (LucideIcons.search, 'Search'),
+    (LucideIcons.bookmark, 'Watchlist'),
+    (LucideIcons.gem, 'Gems'),
+    (LucideIcons.user, 'Profile'),
   ];
+
+  /// Leaving a tab closes its keyboard, since the tab stays alive behind it.
+  void _goTab(int index) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    navigationShell.goBranch(index);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final location = GoRouterState.of(context).uri.path;
-    final index =
-        _tabs.indexWhere((t) => t.$1 == location).clamp(0, _tabs.length - 1);
+    final index = navigationShell.currentIndex;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         if (index != 0) {
-          context.go('/swipe');
+          _goTab(0);
           return;
         }
         final leave = await showDialog<bool>(
@@ -51,7 +56,7 @@ class MainShell extends StatelessWidget {
         if (leave == true) SystemNavigator.pop();
       },
       child: Scaffold(
-        body: child,
+        body: navigationShell,
         bottomNavigationBar: DecoratedBox(
           decoration: const BoxDecoration(
             color: AppTheme.bgPrimary,
@@ -62,7 +67,7 @@ class MainShell extends StatelessWidget {
             child: Row(
               children: [
                 for (final (i, tab) in _tabs.indexed)
-                  Expanded(child: _item(context, tab, i == index)),
+                  Expanded(child: _item(context, tab, i, i == index)),
               ],
             ),
           ),
@@ -71,8 +76,8 @@ class MainShell extends StatelessWidget {
     );
   }
 
-  Widget _item(
-      BuildContext context, (String, IconData, String) tab, bool selected) {
+  Widget _item(BuildContext context, (IconData, String) tab, int i,
+      bool selected) {
     final reduce = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       button: true,
@@ -81,7 +86,7 @@ class MainShell extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: () {
           HapticFeedback.selectionClick();
-          context.go(tab.$1);
+          _goTab(i);
         },
         child: Padding(
           padding: const EdgeInsets.only(bottom: 8),
@@ -102,13 +107,13 @@ class MainShell extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Icon(
-                tab.$2,
+                tab.$1,
                 size: 22,
                 color: selected ? AppTheme.textPrimary : AppTheme.textMuted,
               ),
               const SizedBox(height: 4),
               Text(
-                tab.$3,
+                tab.$2,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textScaler: MediaQuery.textScalerOf(context)

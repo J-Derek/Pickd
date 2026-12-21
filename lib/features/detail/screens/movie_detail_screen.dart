@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,10 +17,145 @@ import '../../../core/widgets/media_meta.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/poster.dart';
 import '../../../core/widgets/state_message.dart';
+import '../../swipe/providers/swipe_provider.dart';
 import '../../watchlist/providers/watched_vault_provider.dart';
 import '../../watchlist/providers/watchlist_provider.dart';
 import '../widgets/floating_trailer_player.dart';
 import '../widgets/trailer_fullscreen_dialog.dart';
+
+/// Groups for "Where to watch": Stream, then Rent and Buy. Rent and Buy often
+/// list the same shops, so when they match they become one "Rent or buy" group.
+List<(String, List<String>)> watchGroups(Map<String, List<String>> providers) {
+  final rent = providers['rent'];
+  final buy = providers['buy'];
+  final sameShops =
+      rent != null && buy != null && setEquals(rent.toSet(), buy.toSet());
+  return [
+    if (providers['flatrate'] case final names?) ('Stream', names),
+    if (rent != null && sameShops) ('Rent or buy', rent),
+    if (rent != null && !sameShops) ('Rent', rent),
+    if (buy != null && !sameShops) ('Buy', buy),
+  ];
+}
+
+/// A provider name. Drawn 40 high inside a 48 high tap area, so rows sit 8 apart
+/// like the chips do.
+class _ProviderChip extends StatelessWidget {
+  final String name;
+  final bool stream;
+  final VoidCallback? onTap;
+
+  const _ProviderChip({required this.name, required this.stream, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final body = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: stream ? AppTheme.pickTint : AppTheme.bgElevated,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: stream ? AppTheme.pickMuted : AppTheme.line),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Flexible so a long shop name at large text ellipsises instead of overflowing.
+            Flexible(
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.text(13,
+                    weight: 600,
+                    color: stream ? AppTheme.pick : AppTheme.textPrimary),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (onTap == null) return body;
+    return Semantics(
+      button: true,
+      label: name,
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: body,
+      ),
+    );
+  }
+}
+
+/// Seen it, or Watched once marked. Watches the vault itself, so the page does
+/// not rebuild when it changes.
+class _SeenItButton extends ConsumerWidget {
+  final MediaItem item;
+  final void Function(bool isWatched, bool isSaved) onToggle;
+
+  const _SeenItButton({required this.item, required this.onToggle});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isWatched =
+        ref.watch(watchedVaultProvider).any((w) => w.mediaKey == item.mediaKey);
+    final isSaved = ref.watch(isInWatchlistProvider(item.mediaKey));
+    final label = isWatched ? 'Marked as watched' : 'Seen it';
+    void tap() => onToggle(isWatched, isSaved);
+    return Semantics(
+      button: true,
+      toggled: isWatched,
+      label: label,
+      onTap: tap,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        child: BouncyTap(
+          onTap: tap,
+          haptic: TapHaptic.medium,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: isWatched
+                  ? Color.alphaBlend(AppTheme.pickTint, AppTheme.bgPrimary)
+                  : AppTheme.bgPrimary.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(AppTheme.radius),
+              border: Border.all(
+                color: isWatched ? AppTheme.pick : AppTheme.lineStrong,
+                width: isWatched ? 1.5 : 1,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isWatched ? LucideIcons.check : LucideIcons.eye,
+                  size: 20,
+                  color: isWatched ? AppTheme.pick : AppTheme.textPrimary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  isWatched ? 'Watched' : 'Seen it',
+                  style: AppTheme.text(
+                    14,
+                    weight: 700,
+                    color: isWatched ? AppTheme.pick : AppTheme.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Detail screen for any MediaItem — works for both movies and TV series.
 class MovieDetailScreen extends ConsumerStatefulWidget {
@@ -51,17 +187,34 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
 
   bool get _isTv => _item?.isTv ?? false;
 
+  // Drives the top bar only, so the page does not rebuild on every scroll tick.
+  final _scroll = ScrollController();
+  final _scrolled = ValueNotifier<bool>(false);
+
   @override
   void initState() {
     super.initState();
     if (widget.movieExtra is MediaItem) {
       _item = widget.movieExtra as MediaItem;
     }
+    _scroll.addListener(_onScroll);
     _fetchDetails();
     _fetchTrailer();
     _fetchWatchProviders();
     _fetchRelated();
     _fetchCredits();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _scrolled.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    final scrolled = _scroll.offset > 40;
+    if (scrolled != _scrolled.value) _scrolled.value = scrolled;
   }
 
   Future<void> _fetchDetails() async {
@@ -155,6 +308,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
         await ref.read(watchedVaultProvider.notifier).remove(item.mediaKey);
       }
       await notifier.addMedia(item);
+      ref.read(swipeDeckProvider.notifier).removeMedia(item.mediaKey);
     }
     if (!mounted) return;
     showCustomSnackBar(
@@ -175,6 +329,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
         await ref.read(watchlistProvider.notifier).remove(item.mediaKey);
       }
       await vault.addMedia(item);
+      ref.read(swipeDeckProvider.notifier).removeMedia(item.mediaKey);
     }
     if (!mounted) return;
     showCustomSnackBar(
@@ -195,6 +350,83 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   }
 
   void _back() => context.canPop() ? context.pop() : context.go('/swipe');
+
+  /// Back on the left, Seen it on the right. Transparent over the picture with
+  /// a scrim behind the status bar; solid with the title once the page scrolls.
+  Widget _topBar(MediaItem? item) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: _scrolled,
+      builder: (context, scrolled, _) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: scrolled ? AppTheme.bgPrimary : null,
+          gradient: scrolled
+              ? null
+              : LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    AppTheme.bgPrimary.withValues(alpha: 0.85),
+                    AppTheme.bgPrimary.withValues(alpha: 0),
+                  ],
+                ),
+          border: scrolled
+              ? const Border(bottom: BorderSide(color: AppTheme.line))
+              : null,
+        ),
+        child: Padding(
+          padding:
+              EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 4, 12, 8),
+          child: Row(
+            children: [
+              Semantics(
+                button: true,
+                label: 'Back',
+                onTap: _back,
+                excludeSemantics: true,
+                child: Tooltip(
+                  message: 'Back',
+                  child: BouncyTap(
+                    onTap: _back,
+                    haptic: TapHaptic.selection,
+                    child: Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: AppTheme.bgPrimary.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(AppTheme.radius),
+                        border: Border.all(color: AppTheme.lineStrong),
+                      ),
+                      child: const Icon(LucideIcons.chevronLeft,
+                          size: 22, color: AppTheme.textPrimary),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: scrolled && item != null
+                    ? Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.text(16, weight: 700),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              if (item != null) ...[
+                const SizedBox(width: 12),
+                _SeenItButton(
+                  item: item,
+                  onToggle: (isWatched, isSaved) =>
+                      _toggleWatched(item, isWatched, isSaved),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -227,42 +459,11 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                 const Center(
                     child:
                         CircularProgressIndicator(semanticsLabel: 'Loading')),
-              SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Semantics(
-                        button: true,
-                        label: 'Back',
-                        onTap: _back,
-                        excludeSemantics: true,
-                        child: Tooltip(
-                          message: 'Back',
-                          child: BouncyTap(
-                            onTap: _back,
-                            haptic: TapHaptic.selection,
-                            child: Container(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color:
-                                    AppTheme.bgPrimary.withValues(alpha: 0.72),
-                                borderRadius:
-                                    BorderRadius.circular(AppTheme.radius),
-                                border: Border.all(color: AppTheme.lineStrong),
-                              ),
-                              child: const Icon(LucideIcons.chevronLeft,
-                                  size: 22, color: AppTheme.textPrimary),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: _topBar(item),
               ),
             ],
           ),
@@ -294,6 +495,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
         item.genreIds.isEmpty && original is MediaItem ? original : item;
 
     return SingleChildScrollView(
+      controller: _scroll,
       child: Stack(
         children: [
           _still(item, stillHeight),
@@ -412,11 +614,6 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
               ],
             ),
           ),
-          Positioned(
-            top: MediaQuery.paddingOf(context).top + 12,
-            right: 12,
-            child: _seenButton(item),
-          ),
         ],
       ),
     );
@@ -443,60 +640,6 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
           width: double.infinity,
           fit: BoxFit.cover,
           errorWidget: (_, __, ___) => const SizedBox.shrink(),
-        ),
-      ),
-    );
-  }
-
-  Widget _seenButton(MediaItem item) {
-    final isWatched =
-        ref.watch(watchedVaultProvider).any((w) => w.mediaKey == item.mediaKey);
-    final isSaved = ref.watch(isInWatchlistProvider(item.mediaKey));
-    final label = isWatched ? 'Marked as watched' : 'Seen it';
-    return Semantics(
-      button: true,
-      toggled: isWatched,
-      label: label,
-      onTap: () => _toggleWatched(item, isWatched, isSaved),
-      excludeSemantics: true,
-      child: Tooltip(
-        message: label,
-        child: BouncyTap(
-          onTap: () => _toggleWatched(item, isWatched, isSaved),
-          haptic: TapHaptic.medium,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            height: 48,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(
-              color: isWatched
-                  ? Color.alphaBlend(AppTheme.pickTint, AppTheme.bgPrimary)
-                  : AppTheme.bgPrimary.withValues(alpha: 0.72),
-              borderRadius: BorderRadius.circular(AppTheme.radius),
-              border: Border.all(
-                color: isWatched ? AppTheme.pick : AppTheme.lineStrong,
-                width: isWatched ? 1.5 : 1,
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  isWatched ? LucideIcons.check : LucideIcons.eye,
-                  size: 20,
-                  color: isWatched ? AppTheme.pick : AppTheme.textPrimary,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  isWatched ? 'Watched' : 'Seen it',
-                  style: AppTheme.text(
-                    14,
-                    weight: 700,
-                    color: isWatched ? AppTheme.pick : AppTheme.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );
@@ -782,12 +925,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   }
 
   List<Widget> _whereToWatch(MediaItem item) {
-    const labels = {'flatrate': 'Stream', 'rent': 'Rent', 'buy': 'Buy'};
     final link = item.watchProviderLink;
-    final groups = [
-      for (final MapEntry(:key, :value) in labels.entries)
-        if (_watchProviders[key] case final names?) (value, names),
-    ];
+    final groups = watchGroups(_watchProviders);
     return [
       _heading('Where to watch'),
       SizedBox(
@@ -803,15 +942,15 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
-                  runSpacing: 8,
                   children: [
                     for (final name in groups[i].$2)
-                      link == null
-                          ? Chip(label: Text(name))
-                          : ActionChip(
-                              label: Text(name),
-                              onPressed: () => _openProvider(link),
-                            ),
+                      _ProviderChip(
+                        name: name,
+                        stream: groups[i].$1 == 'Stream',
+                        onTap: link == null
+                            ? null
+                            : () => _openProvider(link),
+                      ),
                   ],
                 ),
               ],

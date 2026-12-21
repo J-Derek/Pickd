@@ -28,7 +28,18 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  late final Future<List<MediaItem>> _favorites = _loadFavorites();
+  Future<List<MediaItem>>? _favorites;
+  String? _favoritesKey;
+
+  /// Looks the picks up again only when they change.
+  Future<List<MediaItem>> _favoritesFor(UserProfileModel profile) {
+    final key = '${profile.tasteSeedMovieIds.take(3)}${profile.tasteSeedTvIds.take(3)}';
+    if (_favorites == null || key != _favoritesKey) {
+      _favoritesKey = key;
+      _favorites = _loadFavorites();
+    }
+    return _favorites!;
+  }
 
   /// Only the ids are stored, so the posters are looked up.
   Future<List<MediaItem>> _loadFavorites() async {
@@ -90,6 +101,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     ref.read(swipeDeckProvider.notifier)
       ..resetSwipeGate()
       ..loadDeck();
+    ref.read(gemsRefreshProvider.notifier).state++;
     if (isGuest) {
       ref.invalidate(watchlistProvider);
       ref.invalidate(watchedVaultProvider);
@@ -104,6 +116,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     await HiveService.saveProfile(profile);
     if (!mounted) return;
     ref.read(swipeDeckProvider.notifier).loadDeck();
+    ref.read(gemsRefreshProvider.notifier).state++;
     final user = ref.read(currentUserProvider);
     if (user == null || user.isAnonymous) return;
     try {
@@ -258,6 +271,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Widget _statsBar(UserProfileModel profile) {
+    // Swipes change the count in Hive; the deck state changes with each swipe.
+    ref.watch(swipeDeckProvider);
     final watchlistCount = ref.watch(watchlistProvider).length;
     final watchedCount = ref.watch(watchedVaultProvider).length;
 
@@ -315,7 +330,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
         ExcludeSemantics(
           child: FutureBuilder<List<MediaItem>>(
-            future: _favorites,
+            future: _favoritesFor(HiveService.getProfile()),
             builder: (_, snapshot) {
               final items = snapshot.data ?? const <MediaItem>[];
               if (items.isEmpty) {

@@ -32,7 +32,11 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(swipeDeckProvider.notifier).loadDeck();
+      // Tabs stay alive, so a deck that is already here (or loading) is kept.
+      final deck = ref.read(swipeDeckProvider);
+      if (deck.deck.isEmpty && !deck.isLoading) {
+        ref.read(swipeDeckProvider.notifier).loadDeck();
+      }
     });
   }
 
@@ -81,6 +85,7 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
     // The full picker on Profile starts from the saved mood.
     ref.invalidate(onboardingProvider);
     ref.read(swipeDeckProvider.notifier).loadDeck();
+    ref.read(gemsRefreshProvider.notifier).state++;
   }
 
   String _moodLabel() {
@@ -172,6 +177,7 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
         body: MediaDeck(
           header: header,
           items: state.deck,
+          startIndex: notifier.deckIndex,
           allDirections: true,
           hint: _showHint
               ? 'Swipe right to save, left to skip, up if you have seen it. Tap for details.'

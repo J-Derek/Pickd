@@ -70,7 +70,9 @@ class TmdbService {
     ]);
 
   /// Search movies and TV series by title — used in taste profile onboarding.
-  static Future<List<MediaItem>> searchMulti(String query) async {
+  /// With [failOnError], a failed request throws; otherwise it reads as no results.
+  static Future<List<MediaItem>> searchMulti(String query,
+      {bool failOnError = false}) async {
     if (query.trim().isEmpty) return [];
     try {
       final response = await _dio.get(
@@ -94,6 +96,7 @@ class TmdbService {
       }
       return out.take(8).toList();
     } catch (e) {
+      if (failOnError) rethrow;
       return [];
     }
   }
@@ -139,6 +142,7 @@ class TmdbService {
     int? maxYear,
     int? minYear,
     int page = 1,
+    bool failOnError = false,
   }) async {
     try {
       final params = <String, dynamic>{
@@ -169,6 +173,7 @@ class TmdbService {
           .map((m) => MovieModel.fromJson(m as Map<String, dynamic>))
           .toList();
     } catch (e) {
+      if (failOnError) rethrow;
       return [];
     }
   }
@@ -391,6 +396,7 @@ class TmdbService {
     int? maxYear,
     int? minYear,
     int page = 1,
+    bool failOnError = false,
   }) async {
     try {
       final params = <String, dynamic>{
@@ -417,6 +423,7 @@ class TmdbService {
           .map((s) => TvModel.fromJson(s as Map<String, dynamic>))
           .toList();
     } catch (e) {
+      if (failOnError) rethrow;
       return [];
     }
   }
