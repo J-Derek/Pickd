@@ -100,6 +100,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (!mounted) return;
     ref.read(swipeDeckProvider.notifier)
       ..resetSwipeGate()
+      ..forgetAccountTaste()
       ..loadDeck();
     ref.read(gemsRefreshProvider.notifier).state++;
     if (isGuest) {

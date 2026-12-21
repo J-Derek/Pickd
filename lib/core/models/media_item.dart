@@ -74,6 +74,12 @@ sealed class MediaItem {
         TvItem(:final show) => show.voteAverage,
       };
 
+  /// How many people rated it on TMDB, null when unknown.
+  int? get voteCount => switch (this) {
+        MovieItem(:final movie) => movie.voteCount,
+        TvItem(:final show) => show.voteCount,
+      };
+
   double get popularity => switch (this) {
         MovieItem(:final movie) => movie.popularity,
         TvItem(:final show) => show.popularity,

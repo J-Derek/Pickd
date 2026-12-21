@@ -1,10 +1,12 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../config/env.dart';
 import '../models/media_item.dart';
 import '../models/movie_model.dart';
 import '../models/tv_model.dart';
 import '../models/tv_season_model.dart';
+import 'taste_profile.dart';
 
 /// A YouTube video (trailer, teaser, clip) returned by TMDB.
 class MediaVideo {
@@ -54,7 +56,7 @@ class MediaCredits {
 
 /// All TMDB API calls. Direct client-to-API, no backend.
 class TmdbService {
-  static final _dio = Dio(
+  static Dio _dio = Dio(
     BaseOptions(
       baseUrl: Env.tmdbBaseUrl,
       connectTimeout: const Duration(seconds: 10),
@@ -135,6 +137,29 @@ class TmdbService {
     }
   }
 
+  /// Replaces the HTTP client. Tests use it to answer without the network.
+  @visibleForTesting
+  static void useClient(Dio client) => _dio = client;
+
+  /// Keywords and credits of a title in one call, for the taste engine.
+  static Future<SeedDetails?> getSeedDetails(int id, {required bool isTv}) async {
+    try {
+      final response = await _dio.get(
+        '/${isTv ? 'tv' : 'movie'}/$id',
+        queryParameters: {
+          'language': 'en-US',
+          'append_to_response': 'keywords,credits',
+        },
+      );
+      return SeedDetails.fromJson(
+        response.data as Map<String, dynamic>,
+        isTv: isTv,
+      );
+    } catch (e) {
+      return null;
+    }
+  }
+
   /// Discover movies by genre IDs with optional filters.
   static Future<List<MovieModel>> discoverMovies({
     required List<int> genreIds,
@@ -143,6 +168,9 @@ class TmdbService {
     int? minYear,
     int page = 1,
     bool failOnError = false,
+    List<int> keywordIds = const [],
+    String? allGenres,
+    List<int> peopleIds = const [],
   }) async {
     try {
       final params = <String, dynamic>{
@@ -155,6 +183,17 @@ class TmdbService {
 
       if (genreIds.isNotEmpty) {
         params['with_genres'] = genreIds.join('|');
+      }
+      if (allGenres != null) {
+        // A comma asks for all of them together; the best known come first.
+        params['with_genres'] = allGenres;
+        if (maxPopularity == null) params['sort_by'] = 'vote_count.desc';
+      }
+      if (keywordIds.isNotEmpty) {
+        params['with_keywords'] = keywordIds.join('|');
+      }
+      if (peopleIds.isNotEmpty) {
+        params['with_people'] = peopleIds.join('|');
       }
       if (maxYear != null) {
         params['primary_release_date.lte'] = '$maxYear-12-31';
@@ -397,6 +436,8 @@ class TmdbService {
     int? minYear,
     int page = 1,
     bool failOnError = false,
+    List<int> keywordIds = const [],
+    String? allGenres,
   }) async {
     try {
       final params = <String, dynamic>{
@@ -409,6 +450,14 @@ class TmdbService {
 
       if (genreIds.isNotEmpty) {
         params['with_genres'] = genreIds.join('|');
+      }
+      if (allGenres != null) {
+        // A comma asks for all of them together; the best known come first.
+        params['with_genres'] = allGenres;
+        if (maxPopularity == null) params['sort_by'] = 'vote_count.desc';
+      }
+      if (keywordIds.isNotEmpty) {
+        params['with_keywords'] = keywordIds.join('|');
       }
       if (maxYear != null) params['first_air_date.lte'] = '$maxYear-12-31';
       if (minYear != null) params['first_air_date.gte'] = '$minYear-01-01';

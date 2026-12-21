@@ -40,6 +40,8 @@ class MovieModel extends HiveObject {
 
   final String? watchProviderLink; // Not stored in Hive
 
+  final int? voteCount; // Not stored in Hive
+
   MovieModel({
     required this.id,
     required this.title,
@@ -53,6 +55,7 @@ class MovieModel extends HiveObject {
     this.trailerKey,
     this.watchProviderLogoPath,
     this.watchProviderLink,
+    this.voteCount,
   });
 
   factory MovieModel.fromJson(Map<String, dynamic> json) {
@@ -77,6 +80,7 @@ class MovieModel extends HiveObject {
           .toList(),
       watchProviderLogoPath: logoPath,
       watchProviderLink: link,
+      voteCount: (json['vote_count'] as num?)?.toInt(),
     );
   }
 

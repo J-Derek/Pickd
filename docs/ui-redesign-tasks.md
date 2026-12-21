@@ -1,5 +1,7 @@
 # UI redesign tasks
 
+> The current work is in [taste-engine-tasks.md](taste-engine-tasks.md). This page is kept for the design rules and history.
+
 Read [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-v2-spec.md](ui-redesign-v2-spec.md) first. Work from top to bottom. Run `flutter analyze` and `flutter test` (all green) after each task.
 
 ---

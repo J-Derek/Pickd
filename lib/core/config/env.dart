@@ -25,4 +25,5 @@ class Env {
   // Hidden gem thresholds (from CONTEXT.md)
   static const hiddenGemMaxPopularity = 30.0;
   static const hiddenGemMaxYear = 2020;
+  static const hiddenGemMaxVotes = 2000; // more raters than this is no secret
 }

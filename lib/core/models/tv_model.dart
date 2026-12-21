@@ -51,6 +51,8 @@ class TvModel extends HiveObject {
   final List<int>? episodeRunTime;
   final List<String>? networks;
 
+  final int? voteCount; // Not stored in Hive
+
   TvModel({
     required this.id,
     required this.name,
@@ -71,6 +73,7 @@ class TvModel extends HiveObject {
     this.createdBy,
     this.episodeRunTime,
     this.networks,
+    this.voteCount,
   });
 
   factory TvModel.fromJson(Map<String, dynamic> json) {
@@ -120,6 +123,7 @@ class TvModel extends HiveObject {
       overview: (json['overview'] ?? '') as String,
       firstAirDate: json['first_air_date'] as String?,
       voteAverage: ((json['vote_average'] ?? 0) as num).toDouble(),
+      voteCount: (json['vote_count'] as num?)?.toInt(),
       popularity: ((json['popularity'] ?? 0) as num).toDouble(),
       genreIds: ((json['genre_ids'] ?? []) as List)
           .map((e) => e as int)
