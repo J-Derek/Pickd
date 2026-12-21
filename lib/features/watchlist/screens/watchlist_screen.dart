@@ -16,6 +16,7 @@ import '../../../core/widgets/shimmer_card.dart';
 import '../../../core/widgets/state_message.dart';
 import '../providers/watched_vault_provider.dart';
 import '../providers/watchlist_provider.dart';
+import '../widgets/roulette_sheet.dart';
 
 enum _SortOrder { newest, oldest, az }
 
@@ -250,6 +251,50 @@ class _CollectionState extends ConsumerState<_Collection> {
                                       ? AppTheme.pick
                                       : AppTheme.textSecondary,
                                 ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (!widget.watched && items.length >= 2)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: BouncyTap(
+                            onTap: () => showModalBottomSheet<void>(
+                              context: context,
+                              isScrollControlled: true,
+                              useSafeArea: true,
+                              builder: (_) => RouletteSheet(
+                                items: filtered.length >= 2 ? filtered : items,
+                              ),
+                            ),
+                            haptic: TapHaptic.selection,
+                            child: Container(
+                              height: 32,
+                              margin: const EdgeInsets.symmetric(vertical: 8),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              alignment: Alignment.center,
+                              decoration: const ShapeDecoration(
+                                color: AppTheme.pickTint,
+                                shape: StadiumBorder(
+                                  side: BorderSide(color: AppTheme.pick),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(LucideIcons.shuffle,
+                                      size: 13, color: AppTheme.pick),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'Pick for me',
+                                    style: AppTheme.text(
+                                      12.5,
+                                      weight: 600,
+                                      color: AppTheme.pick,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),

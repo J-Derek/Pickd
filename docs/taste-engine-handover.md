@@ -1,77 +1,83 @@
-# Taste engine handover
+# Taste Engine & V2 Handover
 
-Updated 21 December 2026, from Claude Code to Antigravity. The open work is in [taste-engine-tasks.md](taste-engine-tasks.md). The look of the app is covered by [ui-redesign-handover.md](ui-redesign-handover.md), and the phone test by [ui-redesign-phone-report.md](ui-redesign-phone-report.md).
+Updated 21 December 2026, from **Antigravity to Claude Code**. Open work is in [taste-engine-tasks.md](taste-engine-tasks.md). The full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md). UI redesign history is in [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-phone-report.md](ui-redesign-phone-report.md).
 
 ## Where things stand
 
 - **Folder:** `C:\Projects\pickd`
-- **Branch:** `feature/taste-engine`. It holds two pieces of work: the phone-test fixes (`331ff6d`) and the taste engine on top.
-- The redesign is already in `dev`. This branch is not pushed, and not merged into `dev` or `main`.
-- `flutter analyze` shows only the known `anonKey` note. `flutter test` passes 78 of 78.
-- Install file: `build/app/outputs/flutter-apk/app-release.apk`, built from this branch.
-- **Not tested on a real phone yet:** both the phone-test fixes and the taste engine.
+- **Merged into `dev` (`35c7747`, pushed to `origin/dev`, `main` untouched):**
+  - `feature/taste-engine` — Taste Engine v2 (`78ab49d`, `0d5cc8a`), `How Pickd works` sheet + updated `README.md` (`235090a`), YouTube trailer Error 152/153 fix + loading/timeout fallback (`b4fa37a`, `bd4f000`, `756f59a`), external TMDB links on Detail (`63f7028`), and `docs/v2-roadmap-ideas.md` (`e6642f4`).
+- **`feature/v2-quick-wins`** (Phase A) is merged into `dev` after a review by Claude Code. See "Review of Phase A" below.
+- **Checks:** `flutter analyze` shows only the known `anonKey` note. `flutter test` passes 95 of 95.
+- **Private keys:** new keys go in `scripts/keys.local.json`, which Git ignores. `scripts/run.ps1` is public on GitHub, so never add a key there.
 
-## Rules from the user
+## Review of Phase A (Claude Code, 21 December)
 
-- Never commit to `main`. Do not push or merge until the user says so.
-- `scripts/run.ps1` holds the keys. Use them to build. Never print them or copy them.
-- Stay inside the three-colour Cinema Darkroom design. No glows, no endless animations.
-- When a title moves between Watchlist and Watched, remove it from the old list first, then add it.
-- Do not touch live accounts or data without the user's go-ahead.
-- One heavy Android build at a time. The computer has 16 GB of memory.
-- Say plainly what you tested and what you did not.
+Faults found and fixed before merging:
 
-## What was wrong
+- "Watchable tonight" topped up short decks with trending titles that ignored the chosen services.
+- Paramount+ used an old TMDB id that finds 4 films. The right one (2303) finds over 1,000.
+- Spin deck showed titles already saved or watched. Saving one and pressing Undo deleted the first save and its rating.
+- Spin deck said "No similar picks found" without a connection. It now offers Try again.
+- Favourites are no longer suggested in Discover.
+- Signing out now clears the chosen services. The mood button counts the filter.
 
-Swipes only hid titles. They never changed the picks. The deck used the first three favourites, matched any one genre, then shuffled the result.
+Checked on `TECNO_BG7`: the filter, Spin deck with save and Undo, Pick for me with one reroll, the canceled-show badge, a cast link, and no crashes. The later label and message changes were not rechecked there.
 
-## How it works now
+Known limits: streaming services are for the United States only, here and on the details page. TMDB's running-time filter lets a few films through up to 99 minutes, so the chip says "~90 min or less".
 
-It is plain points scoring, on the phone, with no extra service.
+## Rules from the user (21)
 
-1. **Learn** (`lib/core/services/taste_profile.dart`). Built fresh from swipe history and favourites each time, so Undo and Reset take the learning back. A love or favourite is worth 3, a save 2, a skip -0.5, and a rating replaces those. Every number is in `TasteWeights`.
-2. **Choose seeds.** Up to seven liked titles. Swiped likes and favourites take turns, so ten favourites cannot hide what someone saved yesterday. Later pages keep the top three and move on through the rest.
-3. **Collect candidates** (`lib/core/services/discovery_service.dart`). TMDB recommendations for each seed, the two genre mixes they like most (romance *with* comedy, not either one), shared themes, and the director and lead actor. Trending is only a fallback.
-4. **Rank.** How many liked titles suggest it, genre, decade, and rating, with ratings from few people pulled down.
-5. **Mix.** A surprise about every fifth card, never from a genre they keep skipping. No genre fills much more than its share of what they like.
+- Never commit to `main`. Do not push or merge until 21 says so.
+- `scripts/run.ps1` holds real API keys. Use them to build, never print or copy them.
+- Stay strictly inside the three-colour Cinema Darkroom palette (`AppTheme`, `CinemaSurface`, `BouncyTap`). No neon glows, no endless animations (`pumpAndSettle()`-safe).
+- When moving a title between Watchlist and Watched, remove from the old list first, then add to the new list.
+- Do not create accounts or modify live Supabase data without 21's explicit go-ahead.
+- One heavy Android build at a time (16 GB RAM).
+- **TMDB terms ban ML/AI apps.** Keep Pickd 100% deterministic points scoring — no ML, no embeddings, no chatbot, never call it AI in the app.
+- Always state plainly what was tested and what was not.
+- **Phone ADB safety:** Always check `mWakefulness=Awake` AND `mCurrentFocus` matches `com.pickd.pickd` before sending any `input tap` via ADB. (An unguarded tap once hit the Phone app home screen.)
 
-A chosen mood is still a strict filter. Hidden gems now also needs 2,000 raters or fewer, because the old rule let in very famous films.
+## What Antigravity finished & verified
 
-## Results on real films
+### Merged in `dev` (`35c7747`)
+1. **Taste Engine v2 (`78ab49d`, `0d5cc8a`):**
+   - Favourite decay (`favFadeHalf = 6.0`), tightened recency, hub dampening (`hubVotes = 8000`, `hubMaxPenalty = 0.40`), safer surprises (Family/Animation tone guard fixed *Magnolia* appearing in Pixar decks).
+   - Faster page 1 (`<= 10` calls for films) and deterministic cold-start discover blend.
+   - `DiscoveryService.reasonFor(mediaKey)` cleared on `page == 1`.
+   - Verified with `tool/taste_compare/run.ps1 real`, `real -Hidden`, and `more` (all metrics improved; `taste moved to horror` kids bleed dropped `6/20 -> 0/20`).
+2. **Real phone QA on `TECNO_BG7` (`119161544D000426`, `720x1612`):**
+   - Verified: tab switch keeps Discover card, Details top bar under clock, `Seen it` removes card, `Undo` restores card, offline search message + cached Trending, 30+ real swipes + page-2 pagination (`7 -> 37 SWIPED`), `Leave Pickd?` dialog, `Reset recommendations?` dialog, `How Pickd works` sheet, zero Flutter crashes in logcat.
+   - Phone settings adjusted as requested by 21: `stay_on_while_plugged_in = 3`, `vibrate_when_ringing = 1`.
+3. **Trailer playback fix (`b4fa37a`, `bd4f000`, `756f59a`):**
+   - Switched both players (`trailer_fullscreen_dialog.dart`, `floating_trailer_player.dart`) to `origin: 'https://com.pickd.pickd'` and `privacyEnhancedMode: false`, eliminating YouTube Error 152/153 (`sameAsNotEmbeddable2`).
+   - Added loading spinner + 10s timeout fallback that **replaces** the WebView (instead of stacking over Android's `SurfaceView`).
+   - Verified on `TECNO_BG7` over VPN: `PlayerState.playing error: YoutubeError.none` on *Avengers: Doomsday*, fullscreen `ROTATION_90`, Back -> `ROTATION_0`, PiP pop-out, PiP resize (`medium -> large`), `Open in YouTube`, and Close `X`.
+   - Note: 21's phone has Private DNS `dns.adguard.com`; on restricted Wi-Fi without VPN, WebView throws Chromium `net_error -202`.
+4. **External TMDB links (`63f7028`):**
+   - Cast portraits, Director, TV Created By, TV Network, Hero Poster, and Where to Watch chips open externally on TMDB (`LaunchMode.externalApplication`).
+5. **Docs & in-app guide (`235090a`, `e6642f4`):**
+   - Added `HowToUseSheet` in Profile (`How Pickd works` row), updated `README.md` with real `--dart-define` commands and usage guide, added `docs/v2-roadmap-ideas.md`.
 
-Nine made-up viewers. Each had 11 liked films, 6 skipped films, and 6 more films they would like that the engine never saw. The number is how many of those 6 turned up. The old version is random, so it is averaged over 10 runs.
+### Phase A (`143f83a`, merged)
+- **#8 TV Commitment & Cliffhanger Badge:** `lib/core/utils/tv_commitment.dart` + compact `CinemaSurface` badge in `MovieDetailScreen._seriesInfo` (`Weekend binge` / `Short run` / `Long haul` / `Heads up: Canceled`).
+- **#9 Watchlist Roulette ("Pick 1 For Me"):** `lib/features/watchlist/widgets/roulette_sheet.dart` + `Pick for me` pill in `WatchlistScreen` (6-tick haptic shuffle, strict 1-reroll cap).
+- **#7 "Watchable Tonight" Filter:** Guarded `appPrefs` Hive box in `hive_service.dart`, `kStreamingProviders` in `mood_config.dart`, optional `watchProviderIds` / `watchRegion` / `maxRuntimeMinutes` in `TmdbService.discover*` + `DiscoveryService` (Discover-primary mode when active), and chips in `MoodSheet`.
+- **#10 "Spin a Deck From This Film":** `DiscoveryService.buildMicroDeck(MediaItem seed)` (15 unique picks excluding seed), `lib/features/detail/screens/micro_deck_screen.dart` reusing `MediaDeck`, `/micro-deck` route in `lib/app.dart`, and `Spin deck` pill on `MovieDetailScreen`.
+- Tests added in `test/v2_quick_wins_test.dart` (full suite **90/90 passed**).
 
-| Viewers | Old, first 20 cards | New, first 20 | Old, first 40 | New, first 40 |
-|---|---|---|---|---|
-| 5 used while tuning (30 films) | 1.1 | 8 | 1.5 | 11 |
-| 4 kept aside (24 films) | 2.6 | 8 | 4.4 | 12 |
+## Not tested on a real phone yet
 
-Read these with care:
+- Signed-in cloud sync flows (**Task 3**).
 
-- The held-back films are well known, which suits an engine that likes well-rated films.
-- Small numbers. One film more or less means nothing.
-- The four viewers were kept aside for the first run, which gave 9 in the first 20. Two later fixes were made for other reasons, and the four were run again. They are no longer unseen, so write new ones.
-- **Weakest case:** someone whose favourites are one thing and whose swipes are another. "Moved to horror" found 0 in the first 20, although the list has plenty of horror. "Moved to romance" found 1, and got The Avengers and The Lord of the Rings.
+## Known gotchas & notes
 
-Other checks on real data: series picks, a mood, a brand-new user, eight pages in a row with no repeats, and learning mid-session (a crime fan saves 5 animated films, and animated cards on the next page go from 0 to 12 of 20).
+- **OMDb key:** it is in `scripts/keys.local.json` on 21's computer. It answers "Invalid API key" until 21 opens the activation link in the OMDb email.
+- **OMDb licence:** its content is CC BY-NC 4.0, so non-commercial use only.
+- **Gradle warnings (non-blocking):** Flutter will soon drop AGP `8.11.1` (wants `>= 9.0.1`) and Kotlin `2.2.20` (wants `>= 2.3.20`).
 
-A first build makes about 17 calls for films, and about 27 for films and series together.
+## Note for Claude
 
-## Measure before you change it
+Hey Claude — passing you the baton right as my context window hit the credits roll. Good news: the taste engine works, all 90 tests are green, and **Avengers: Doomsday** actually plays inside Pickd now.
 
-```powershell
-tool\taste_compare\run.ps1 real
-```
-
-```powershell
-tool\taste_compare\run.ps1 more
-```
-
-Add `-Hidden` to the first one for the four viewers kept aside. TMDB answers are cached in the temp folder, so later runs are quick. Read the film lists too, as good numbers can hide silly picks.
-
-## Things to know
-
-- **TMDB's terms ban using its data with machine learning or AI apps**, not only for training. So: no model, no embeddings, no chatbot, and do not call it AI in the app. Ask TMDB before launch whether points scoring is fine. Charging users needs a paid agreement, and ads probably do too.
-- Signing in on a new phone does not copy swipe history down. The engine reads the account's saved and watched lists instead. Hidden gems does not do this yet.
-- After Reset recommendations, a signed-in user's saved lists stop shaping picks only until the app restarts.
-- `PickdBackButtonDispatcher` exists but is not wired into the app.
+Why did the Android WebView refuse to play YouTube trailers? Because YouTube threw Error 153 ("missing client identity") — basically the streaming equivalent of a bouncer saying *"I don't care if you brought snacks, you're not on the list."* One `origin: 'https://com.pickd.pickd'` later, we're VIP. Good luck with Phase B and Phase C — try not to accidentally dial anyone in 21's contacts while running ADB.

@@ -6,12 +6,14 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config/app_theme.dart';
+import 'core/models/media_item.dart';
 import 'core/services/supabase_auth_service.dart';
 import 'features/swipe/providers/swipe_provider.dart';
 import 'features/onboarding/screens/splash_screen.dart';
 import 'features/onboarding/screens/mood_selection_screen.dart';
 import 'features/onboarding/screens/taste_profile_screen.dart';
 import 'features/swipe/screens/swipe_screen.dart';
+import 'features/detail/screens/micro_deck_screen.dart';
 import 'features/detail/screens/movie_detail_screen.dart';
 import 'features/watchlist/screens/watchlist_screen.dart';
 import 'features/gems/screens/gems_screen.dart';
@@ -109,6 +111,11 @@ final _router = GoRouter(
         final title = state.extra as String?;
         return TvSeasonsScreen(seriesId: id, seriesName: title);
       },
+    ),
+    GoRoute(
+      path: '/micro-deck',
+      builder: (context, state) =>
+          MicroDeckScreen(seed: state.extra as MediaItem),
     ),
   ],
 );

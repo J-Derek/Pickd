@@ -20,11 +20,16 @@ class _MoodSheetState extends State<MoodSheet> {
       if (HiveService.getProfile().selectedMoodIds.contains('${genre.id}'))
         '${genre.id}',
   };
+  late final Set<int> _providers =
+      HiveService.getStreamingProviderIds().toSet();
+  late bool _shortOnly = HiveService.getShortRuntimeOnly();
 
   Future<void> _apply() async {
     final profile = HiveService.getProfile();
     profile.selectedMoodIds = _picked.toList();
     await HiveService.saveProfile(profile);
+    await HiveService.setStreamingProviderIds(_providers.toList());
+    await HiveService.setShortRuntimeOnly(_shortOnly);
     if (mounted) Navigator.of(context).pop(true);
   }
 
@@ -58,6 +63,36 @@ class _MoodSheetState extends State<MoodSheet> {
                       : _picked.add(id)),
                 );
               },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+                AppTheme.gutter, 4, AppTheme.gutter, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('WATCHABLE TONIGHT (US)', style: AppTheme.kicker()),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    FilterChip(
+                      // TMDB counts other cuts too, so a few run up to 99 minutes.
+                      label: const Text('~90 min or less'),
+                      selected: _shortOnly,
+                      onSelected: (v) => setState(() => _shortOnly = v),
+                    ),
+                    for (final (id, name) in kStreamingProviders)
+                      FilterChip(
+                        label: Text(name),
+                        selected: _providers.contains(id),
+                        onSelected: (v) => setState(() =>
+                            v ? _providers.add(id) : _providers.remove(id)),
+                      ),
+                  ],
+                ),
+              ],
             ),
           ),
           Padding(

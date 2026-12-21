@@ -157,7 +157,12 @@ class DiscoveryService {
       taste: taste,
       moodMovie: _moodGenres(moodIds),
       seenKeys: seenKeys,
-      excludeKeys: excludeKeys,
+      // Favourites are films they already know, so they are never suggested.
+      excludeKeys: {
+        ...excludeKeys,
+        for (final id in tasteSeedMovieIds) 'movie_$id',
+        for (final id in tasteSeedTvIds) 'tv_$id',
+      },
       gemsMode: gemsMode,
       allowOld: profile.allowOldMovies,
       page: page,
@@ -229,24 +234,28 @@ class DiscoveryService {
     }
 
     final jobs = <Future<void>>[];
+    final tonightFilterActive = HiveService.tonightFilterActive;
     final allSeeds = c.taste.seeds(isTv: isTv, page: c.page);
     final seeds = c.page == 1 ? allSeeds.take(4).toList() : allSeeds;
 
-    // Titles suggested by the liked seeds. A title several seeds suggest gains each.
-    for (final id in seeds) {
-      final strength = c.taste.strengthOf(isTv: isTv, id: id);
-      final title = seedTitles['${isTv ? 'tv' : 'movie'}_$id'];
-      final reason =
-          title != null ? 'Because you liked $title' : 'Matches your taste';
-      final recPages = c.page > 1 && seeds.length <= _fewSeeds
-          ? const [1, 2]
-          : const [1];
-      for (final page in recPages) {
-        jobs.add(_recs(isTv, id, page).then((list) {
-          for (final m in list) {
-            add(m, strength, reason);
-          }
-        }));
+    // Titles suggested by the liked seeds. Skipped when Watchable Tonight
+    // filters are active so every card comes from filtered /discover queries.
+    if (!tonightFilterActive) {
+      for (final id in seeds) {
+        final strength = c.taste.strengthOf(isTv: isTv, id: id);
+        final title = seedTitles['${isTv ? 'tv' : 'movie'}_$id'];
+        final reason =
+            title != null ? 'Because you liked $title' : 'Matches your taste';
+        final recPages = c.page > 1 && seeds.length <= _fewSeeds
+            ? const [1, 2]
+            : const [1];
+        for (final page in recPages) {
+          jobs.add(_recs(isTv, id, page).then((list) {
+            for (final m in list) {
+              add(m, strength, reason);
+            }
+          }));
+        }
       }
     }
 
@@ -329,7 +338,7 @@ class DiscoveryService {
     await Future.wait(jobs);
 
     var kept = [for (final m in items.values) if (_passes(m, c, isTv)) m];
-    if (c.gemsMode && !isTv && kept.length < 10) {
+    if (c.gemsMode && !isTv && !tonightFilterActive && kept.length < 10) {
       final extra = await TmdbService.discoverMovies(
         genreIds: _gemGenres,
         maxPopularity: Env.hiddenGemMaxPopularity,
@@ -342,16 +351,20 @@ class DiscoveryService {
       kept = [for (final m in items.values) if (_passes(m, c, isTv)) m];
     }
 
-    // Cold-start discover blend before trending when user has no seeds and no genres.
-    if (seeds.isEmpty && genres.isEmpty && !c.gemsMode && kept.length < _fullPool) {
+    // Cold-start discover blend before trending when user has no seeds and no
+    // genres. It also tops up Watchable Tonight, as it keeps to those filters.
+    if (((seeds.isEmpty && genres.isEmpty) || tonightFilterActive) &&
+        !c.gemsMode &&
+        kept.length < _fullPool) {
       for (final m in await _discover(isTv, c)) {
         add(m, 0);
       }
       kept = [for (final m in items.values) if (_passes(m, c, isTv)) m];
     }
 
-    // Trending only when little else is left.
-    if (kept.length < _fullPool) {
+    // Trending only when little else is left. It knows nothing about services or
+    // length, so Watchable Tonight goes without.
+    if (!tonightFilterActive && kept.length < _fullPool) {
       for (final m in await _trending(isTv, c.page)) {
         items.putIfAbsent(m.mediaKey, () => m);
       }
@@ -453,6 +466,9 @@ class DiscoveryService {
     final minYear = (gems || c.allowOld) ? null : 1991;
     final maxPopularity = gems ? Env.hiddenGemMaxPopularity : null;
     final maxYear = gems ? Env.hiddenGemMaxYear : null;
+    final providerIds = HiveService.getStreamingProviderIds();
+    final watchRegion = HiveService.getWatchRegion();
+    final maxRuntime = HiveService.getShortRuntimeOnly() ? 95 : null;
     if (isTv) {
       final shows = await TmdbService.discoverTv(
         genreIds: genres,
@@ -462,6 +478,9 @@ class DiscoveryService {
         maxYear: maxYear,
         minYear: minYear,
         page: c.page,
+        watchProviderIds: providerIds.isEmpty ? null : providerIds,
+        watchRegion: watchRegion,
+        maxRuntimeMinutes: maxRuntime,
       );
       return [for (final s in shows) MediaItem.tv(s)];
     }
@@ -474,8 +493,46 @@ class DiscoveryService {
       maxYear: maxYear,
       minYear: minYear,
       page: c.page,
+      watchProviderIds: providerIds.isEmpty ? null : providerIds,
+      watchRegion: watchRegion,
+      maxRuntimeMinutes: maxRuntime,
     );
     return [for (final m in movies) MediaItem.movie(m)];
+  }
+
+  /// Builds a temporary 15-card micro-deck seeded from a single movie or TV show.
+  /// Leaves out [excludeKeys], the titles already swiped, saved or watched.
+  /// Throws when TMDB cannot be reached.
+  static Future<List<MediaItem>> buildMicroDeck(
+    MediaItem seed, {
+    Set<String> excludeKeys = const {},
+  }) async {
+    final results = await Future.wait([
+      seed.isTv
+          ? TmdbService.getTvRecommendations(seed.id)
+              .then((list) => [for (final s in list) MediaItem.tv(s)])
+          : TmdbService.getRecommendations(seed.id)
+              .then((list) => [for (final m in list) MediaItem.movie(m)]),
+      seed.isTv
+          ? TmdbService.getTvSimilar(seed.id)
+              .then((list) => [for (final s in list) MediaItem.tv(s)])
+          : TmdbService.getSimilar(seed.id)
+              .then((list) => [for (final m in list) MediaItem.movie(m)]),
+    ]);
+    final found = [...results[0], ...results[1]];
+    // Both lists come back empty on a failed call too, so ask before saying so.
+    if (found.isEmpty &&
+        await TmdbService.getSeedDetails(seed.id, isTv: seed.isTv) == null) {
+      throw StateError('TMDB could not be reached');
+    }
+    final seen = <String>{seed.mediaKey, ...excludeKeys};
+    final out = <MediaItem>[];
+    for (final item in found) {
+      if (item.posterPath == null) continue;
+      if (seen.add(item.mediaKey)) out.add(item);
+      if (out.length >= 15) break;
+    }
+    return out;
   }
 
   // ─── Genre helpers ───────────────────────────────────────────

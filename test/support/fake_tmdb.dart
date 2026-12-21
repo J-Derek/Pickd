@@ -101,6 +101,9 @@ class FakeTmdbAdapter implements HttpClientAdapter {
   final FakeCatalog catalog;
   final List<String> calls = [];
 
+  /// Discover calls that did not ask for a streaming service.
+  int unfilteredDiscovers = 0;
+
   FakeTmdbAdapter(this.catalog);
 
   @override
@@ -110,6 +113,10 @@ class FakeTmdbAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     calls.add(options.path);
+    if (options.path.contains('/discover') &&
+        options.queryParameters['with_watch_providers'] == null) {
+      unfilteredDiscovers++;
+    }
     final data = _route(options);
     if (data == null) {
       return ResponseBody.fromString(

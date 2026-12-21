@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/config/app_theme.dart';
 import '../../../core/models/media_item.dart';
 import '../../../core/services/tmdb_service.dart';
+import '../../../core/utils/tv_commitment.dart';
 import '../../../core/widgets/ambient_backdrop.dart';
 import '../../../core/widgets/cinema_surface.dart';
 import '../../../core/widgets/custom_snackbar.dart';
@@ -836,8 +837,46 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
         ),
     ];
 
+    final commitment = tvCommitmentFor(item);
     return [
       const SizedBox(height: 20),
+      if (commitment != null) ...[
+        CinemaSurface(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Icon(
+                commitment.isWarning
+                    ? LucideIcons.triangleAlert
+                    : LucideIcons.clock,
+                size: 16,
+                color: commitment.isWarning ? AppTheme.love : AppTheme.pick,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      commitment.label,
+                      style: AppTheme.text(13,
+                          weight: 700,
+                          color: commitment.isWarning
+                              ? AppTheme.love
+                              : AppTheme.textPrimary),
+                    ),
+                    Text(
+                      commitment.detail,
+                      style: AppTheme.text(12, color: AppTheme.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
       BouncyTap(
         onTap: () => context.push('/tv/${item.id}/seasons', extra: item.title),
         haptic: TapHaptic.selection,
@@ -1137,10 +1176,45 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   }
 
   List<Widget> _related() {
+    final seed = _item;
     return [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
-        child: _heading('More like this'),
+        child: Row(
+          children: [
+            Expanded(child: _heading('More like this')),
+            if (seed != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: BouncyTap(
+                  onTap: () => context.push('/micro-deck', extra: seed),
+                  haptic: TapHaptic.selection,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: AppTheme.bgElevated,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppTheme.line),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(LucideIcons.layers,
+                            size: 13, color: AppTheme.pick),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Spin deck',
+                          style: AppTheme.text(12,
+                              weight: 600, color: AppTheme.pick),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
       SizedBox(
         height: 180,

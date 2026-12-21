@@ -200,6 +200,8 @@ class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: bgElevated,
         disabledColor: bgElevated,
+        selectedColor: pickTint,
+        checkmarkColor: pick,
         side: const BorderSide(color: line),
         shape: const StadiumBorder(),
         labelStyle: text(14, weight: 600),
