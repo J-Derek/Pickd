@@ -24,14 +24,18 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [x] Installed on `TECNO_BG7` and all four features checked
 - [x] Cast link opens TMDB in the browser
 - [x] Favourites are kept out of Discover
-- [ ] Let people choose their country for streaming services (United States only today)
+- [x] Let people choose their country for streaming services (`fix/pre-release`)
+- [ ] Check on the phone: change the country, Apply, and look at Discover, Gems and "Where to watch"
+- [ ] Decide whether shops such as "Apple TV Store" should be left out of the service list
+- [ ] Count a swipe that starts within 0.2 seconds of the last one
 
 ## 2. Task 3 — Signed-in test (needs 21's email and password)
 
 - [ ] Sign up from a guest and check that the picks carry over.
 - [ ] Sign out and in again, and on a cleared app: do the picks still match?
-- [ ] Hidden gems should read the account's lists too.
-- [ ] Decide whether Reset should last after a restart for signed-in users.
+- [x] Hidden gems read the account's lists too (`fix/pre-release`).
+- [x] Reset lasts after a restart for signed-in users (`fix/pre-release`).
+- [ ] Check both with a real account.
 
 ## 3. Phase B — OMDb Multi-Source Ratings (`#1`)
 

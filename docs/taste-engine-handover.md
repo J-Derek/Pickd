@@ -8,8 +8,27 @@ Updated 21 December 2026, from **Antigravity to Claude Code**. Open work is in [
 - **Merged into `dev` (`35c7747`, pushed to `origin/dev`, `main` untouched):**
   - `feature/taste-engine` — Taste Engine v2 (`78ab49d`, `0d5cc8a`), `How Pickd works` sheet + updated `README.md` (`235090a`), YouTube trailer Error 152/153 fix + loading/timeout fallback (`b4fa37a`, `bd4f000`, `756f59a`), external TMDB links on Detail (`63f7028`), and `docs/v2-roadmap-ideas.md` (`e6642f4`).
 - **`feature/v2-quick-wins`** (Phase A) is merged into `dev` after a review by Claude Code. See "Review of Phase A" below.
-- **Checks:** `flutter analyze` shows only the known `anonKey` note. `flutter test` passes 95 of 95.
+- **`release/2.0.0`** (local only) prepares version 2.0.0 with a permanent signing key. It was installed and checked on the phone.
+- **`fix/pre-release`** (local only) starts from `release/2.0.0`. See "Fixes before the release" below.
+- **Checks:** `flutter analyze` shows only the known `anonKey` note. `flutter test` passes 113 of 113.
 - **Private keys:** new keys go in `scripts/keys.local.json`, which Git ignores. `scripts/run.ps1` is public on GitHub, so never add a key there.
+
+## Fixes before the release (`fix/pre-release`)
+
+- **Swipe after the guest prompt:** it was never lost. The browser test script read an outdated card label and saw one title twice. The title on screen and the swipe count were right. `test/guest_prompt_test.dart` now guards this.
+- **Hidden gems** learn from the signed-in account's lists, as Discover does.
+- **Reset recommendations** lasts after a restart. The phone keeps the time of the reset for each account, and only titles saved after it count. Signing out clears it.
+- **Country for streaming services:** tap the country next to "Watchable tonight". "Where to watch" follows it. It starts from the country in the phone's language settings, or the United States if there is none. The countries and services come from TMDB. Services the new country lacks are dropped.
+
+Not tested: none of this was tried on a phone or with a real account, only in automated tests.
+
+Good to know:
+
+- A title that was already in the account before Reset keeps its old date. Saving it again does not make the account's copy count.
+- The reset time uses the phone's clock, and the account's dates use the server's clock.
+- TMDB lists no services for India at the moment, and ranks shops such as "Apple TV Store" high in some countries. The sheet shows TMDB's first eight, plus the best known ones and the ones already chosen.
+- Signing out also clears the country, so it goes back to the phone's own.
+- A swipe that starts within 0.2 seconds of the last one is not counted. This comes from the card package and is not fixed. Seen in automated tests, not checked on a phone.
 
 ## Review of Phase A (Claude Code, 21 December)
 
@@ -22,9 +41,9 @@ Faults found and fixed before merging:
 - Favourites are no longer suggested in Discover.
 - Signing out now clears the chosen services. The mood button counts the filter.
 
-Checked on `TECNO_BG7`: the filter, Spin deck with save and Undo, Pick for me with one reroll, the canceled-show badge, a cast link, and no crashes. The later label and message changes were not rechecked there.
+Checked on `TECNO_BG7`: the filter, Spin deck with save and Undo, Pick for me with one reroll, the canceled-show badge, a cast link, and no crashes.
 
-Known limits: streaming services are for the United States only, here and on the details page. TMDB's running-time filter lets a few films through up to 99 minutes, so the chip says "~90 min or less".
+Known limit: TMDB's running-time filter lets a few films through up to 99 minutes, so the chip says "~90 min or less".
 
 ## Rules from the user (21)
 
@@ -69,6 +88,7 @@ Known limits: streaming services are for the United States only, here and on the
 ## Not tested on a real phone yet
 
 - Signed-in cloud sync flows (**Task 3**).
+- Everything in `fix/pre-release`.
 
 ## Known gotchas & notes
 
