@@ -41,6 +41,8 @@ class _FloatingTrailerPlayerState extends State<FloatingTrailerPlayer> {
       params: const YoutubePlayerParams(
         showControls: true,
         showFullscreenButton: false,
+        origin: 'https://www.youtube.com',
+        privacyEnhancedMode: false,
       ),
     );
   }

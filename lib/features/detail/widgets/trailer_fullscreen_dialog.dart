@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -29,6 +31,8 @@ class TrailerFullScreenDialog extends StatefulWidget {
 
 class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
   late YoutubePlayerController _controller;
+  StreamSubscription<YoutubePlayerValue>? _sub;
+  YoutubeError _error = YoutubeError.none;
 
   @override
   void initState() {
@@ -44,14 +48,25 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
       params: const YoutubePlayerParams(
         showControls: true,
         showFullscreenButton: false,
+        origin: 'https://www.youtube.com',
+        privacyEnhancedMode: false,
       ),
     );
     // Runs for both the header button and the player's own fullscreen button.
     _controller.setFullScreenListener(_onFullscreenChanged);
+    _sub = _controller.listen((value) {
+      if (value.hasError) {
+        debugPrint('Trailer player error: ${value.error}');
+      }
+      if (mounted && value.error != _error) {
+        setState(() => _error = value.error);
+      }
+    });
   }
 
   @override
   void dispose() {
+    _sub?.cancel();
     _controller.setFullScreenListener((_) {});
     _restoreSystemUi();
     _controller.close();
@@ -100,17 +115,60 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
           children: [
             _header(),
             Expanded(
-              child: Center(
-                child: YoutubePlayer(
-                  controller: _controller,
-                  aspectRatio: 16 / 9,
-                  // Our listener owns the orientation; no auto-enter on rotation.
-                  autoFullScreen: false,
-                ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Center(
+                    child: YoutubePlayer(
+                      controller: _controller,
+                      aspectRatio: 16 / 9,
+                      // Our listener owns the orientation; no auto-enter on rotation.
+                      autoFullScreen: false,
+                    ),
+                  ),
+                  if (_error != YoutubeError.none) _errorFallback(),
+                ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _errorFallback() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppTheme.bgSurface,
+        borderRadius: BorderRadius.circular(AppTheme.radius),
+        border: Border.all(color: AppTheme.line),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(LucideIcons.videoOff,
+              size: 28, color: AppTheme.textSecondary),
+          const SizedBox(height: 12),
+          Text(
+            "Can't play this trailer in-app",
+            style: AppTheme.text(16, weight: 600),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'The studio disabled embedded playback for this video.',
+            style: AppTheme.text(13, color: AppTheme.textSecondary, height: 1.4),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _openInYoutube,
+            icon: const Icon(LucideIcons.externalLink, size: 16),
+            label: const Text('Open in YouTube'),
+          ),
+        ],
       ),
     );
   }
