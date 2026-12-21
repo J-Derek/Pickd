@@ -11,6 +11,13 @@ import '../../watchlist/providers/watched_vault_provider.dart';
 
 enum SwipeAction { skip, save, heart, watched }
 
+/// The deck without [mediaKey] among the cards from [from] on. Swiped cards
+/// stay, so Undo still finds the film that was swiped.
+List<MediaItem> deckWithoutAhead(List<MediaItem> deck, int from, String mediaKey) => [
+      ...deck.take(from),
+      ...deck.skip(from).where((m) => m.mediaKey != mediaKey),
+    ];
+
 /// Manages the swipe deck — loading, state, and swipe gate.
 class SwipeDeckState {
   final List<MediaItem> deck;
@@ -57,9 +64,43 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
 
   int _currentPage = 1;
   int _deckIndex = 0;
+
+  /// Cards already swiped in the current deck.
+  int get deckIndex => _deckIndex;
   bool _loadingMore = false;
   // Counts deck loads, so a late answer never replaces a newer deck.
   int _load = 0;
+  // Titles taken out of the deck from their details page, kept out of later pages.
+  final Set<String> _removed = {};
+  // The signed-in account's lists, so taste follows the user to a new phone.
+  List<Map<String, dynamic>> _accountRows = const [];
+
+  // Set by Reset recommendations: taste falls back to favourites until the account changes.
+  bool _accountTasteOff = false;
+
+  /// After Reset recommendations the account's lists no longer shape the deck.
+  void forgetAccountTaste() => _accountTasteOff = true;
+
+  Future<List<Map<String, dynamic>>> _accountLikes() async {
+    final user = ref.read(currentUserProvider);
+    if (user == null || _accountTasteOff) return const [];
+    try {
+      final rows = await ref.read(supabaseDbServiceProvider).getWatchlist(user.id);
+      return [
+        for (final r in rows)
+          {
+            'mediaType': r['media_type'],
+            'id': r['media_id'],
+            'action': r['is_watched'] == true ? 'watched' : 'save',
+            'rating': r['rating'],
+            'timestamp': r['created_at'],
+          },
+      ];
+    } catch (e) {
+      debugPrint('Supabase taste fetch failed, using local Hive: $e');
+      return const [];
+    }
+  }
 
   Future<Set<String>> _seenKeys() async {
     final seen = HiveService.getSwipedKeys();
@@ -82,10 +123,13 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
     _currentPage = 1;
     _deckIndex = 0;
     _loadingMore = false;
+    _removed.clear();
     state = state.copyWith(isLoading: true, error: null, filter: activeFilter, deck: const []);
     try {
       final profile = HiveService.getProfile();
+      final likes = _accountLikes();
       final seenKeys = await _seenKeys();
+      _accountRows = await likes;
       final deck = await DiscoveryService.buildDeck(
         tasteSeedMovieIds: profile.tasteSeedMovieIds,
         tasteSeedTvIds: profile.tasteSeedTvIds,
@@ -93,6 +137,7 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
         gemsMode: gemsMode,
         filter: activeFilter,
         seenKeys: seenKeys,
+        accountRows: _accountRows,
       );
       if (!mounted || load != _load) return;
       state = state.copyWith(deck: deck, isLoading: false);
@@ -117,6 +162,8 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
       var page = _currentPage;
       do {
         page++;
+        // Shown and removed titles are left out, so the next page brings new cards.
+        final shown = state.deck.map((e) => e.mediaKey).toSet();
         final newCards = await DiscoveryService.buildDeck(
           tasteSeedMovieIds: profile.tasteSeedMovieIds,
           tasteSeedTvIds: profile.tasteSeedTvIds,
@@ -125,11 +172,13 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
           filter: state.filter,
           page: page,
           seenKeys: seenKeys,
+          excludeKeys: {...shown, ..._removed},
+          accountRows: _accountRows,
         );
         if (!mounted || load != _load) return;
-        final shown = state.deck.map((e) => e.mediaKey).toSet();
-        final fresh =
-            newCards.where((m) => !shown.contains(m.mediaKey)).toList();
+        final fresh = newCards
+            .where((m) => !shown.contains(m.mediaKey) && !_removed.contains(m.mediaKey))
+            .toList();
         if (fresh.isNotEmpty) {
           _currentPage = page;
           state = state.copyWith(deck: [...state.deck, ...fresh]);
@@ -153,6 +202,25 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
     if (state.deck.length - _deckIndex < 5) {
       loadMore(gemsMode: HiveService.getProfile().gemsMode);
     }
+  }
+
+  /// Takes a title out of the cards still to come, after Seen it or Save on its
+  /// details page. Cards already swiped stay, so Undo still works.
+  void removeMedia(String mediaKey) {
+    final deck = deckWithoutAhead(state.deck, _deckIndex, mediaKey);
+    if (deck.length == state.deck.length) return;
+    _removed.add(mediaKey);
+    state = state.copyWith(deck: deck);
+    if (state.deck.length - _deckIndex < 5) {
+      loadMore(gemsMode: HiveService.getProfile().gemsMode);
+    }
+  }
+
+  /// Starts again for a new account: the old deck is dropped and a new one loads.
+  Future<void> resetForAccount() {
+    _accountTasteOff = false;
+    state = state.copyWith(swipeCount: 0, gateShown: false);
+    return loadDeck();
   }
 
   /// Called when a swipe is undone on the deck.
@@ -180,18 +248,21 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
     }
 
     final user = ref.read(currentUserProvider);
-    if (user == null) return;
     bool undone() => !HiveService.getSwipedKeys().contains(item.mediaKey);
-    if (undone()) return;
-    try {
-      await ref
-          .read(supabaseDbServiceProvider)
-          .recordSwipe(user.id, item, action.name);
-    } catch (e) {
-      debugPrint('Supabase swipe error: $e');
-      if (undone()) return;
-      await HiveService.addToSwipeHistory(item, action.name, pendingSync: true);
+    if (user != null && !undone()) {
+      try {
+        await ref
+            .read(supabaseDbServiceProvider)
+            .recordSwipe(user.id, item, action.name);
+      } catch (e) {
+        debugPrint('Supabase swipe error: $e');
+        if (!undone()) {
+          await HiveService.addToSwipeHistory(item, action.name, pendingSync: true);
+        }
+      }
     }
+    // Tabs stay alive, so listeners such as Profile must hear the new count.
+    state = state.copyWith();
   }
 
   /// Takes a swipe back, out of the history and out of its list.
@@ -210,14 +281,16 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
     }
 
     final user = ref.read(currentUserProvider);
-    if (user == null) return;
-    try {
-      await ref
-          .read(supabaseDbServiceProvider)
-          .removeFromSwipeHistory(user.id, item.id, item.isTv ? 'tv' : 'movie');
-    } catch (e) {
-      debugPrint('Supabase undo error: $e');
+    if (user != null) {
+      try {
+        await ref
+            .read(supabaseDbServiceProvider)
+            .removeFromSwipeHistory(user.id, item.id, item.isTv ? 'tv' : 'movie');
+      } catch (e) {
+        debugPrint('Supabase undo error: $e');
+      }
     }
+    state = state.copyWith();
   }
 
   void resetSwipeGate() {
@@ -232,3 +305,6 @@ final swipeDeckProvider =
     StateNotifierProvider<SwipeDeckNotifier, SwipeDeckState>(
   (ref) => SwipeDeckNotifier(ref),
 );
+
+/// Bumped when the taste or filters change, so Hidden gems reloads its list.
+final gemsRefreshProvider = StateProvider<int>((ref) => 0);

@@ -1,5 +1,7 @@
 # UI redesign handover
 
+> The current work is in [taste-engine-handover.md](taste-engine-handover.md). This page is kept for the design rules and history.
+
 Updated 18 December 2026, when work handed back from Antigravity to Claude Code. The open work is in [ui-redesign-tasks.md](ui-redesign-tasks.md) and the full Cinema Darkroom v2 visual spec is in [ui-redesign-v2-spec.md](ui-redesign-v2-spec.md).
 
 ## In short

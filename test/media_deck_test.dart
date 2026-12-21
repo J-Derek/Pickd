@@ -6,6 +6,7 @@ import 'package:pickd/core/models/media_item.dart';
 import 'package:pickd/core/models/movie_model.dart';
 import 'package:pickd/core/widgets/media_deck.dart';
 import 'package:pickd/core/models/stored_media.dart';
+import 'package:pickd/features/swipe/providers/swipe_provider.dart';
 
 // No poster paths, so nothing is loaded from the network.
 MediaItem _movie(int id) => MediaItem.movie(MovieModel(
@@ -18,6 +19,51 @@ MediaItem _movie(int id) => MediaItem.movie(MovieModel(
       releaseDate: '2020-01-01',
     ));
 
+/// Keeps a deck and the number of cards swiped, the way the swipe notifier does.
+class _DeckHost extends StatefulWidget {
+  final List<String> log;
+  final int count;
+
+  const _DeckHost({super.key, required this.log, required this.count});
+
+  @override
+  State<_DeckHost> createState() => _DeckHostState();
+}
+
+class _DeckHostState extends State<_DeckHost> {
+  late List<MediaItem> items = [for (var i = 1; i <= widget.count; i++) _movie(i)];
+  int swiped = 0;
+
+  List<String> get log => widget.log;
+
+  /// Seen it or Save on the details page.
+  void removeMedia(String mediaKey) =>
+      setState(() => items = deckWithoutAhead(items, swiped, mediaKey));
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      theme: AppTheme.theme,
+      home: Scaffold(
+        body: MediaDeck(
+          header: const SizedBox(height: 48),
+          items: items,
+          allDirections: true,
+          onSwipe: (item, d) {
+            widget.log.add('swipe ${item.id} ${d.name}');
+            swiped++;
+          },
+          onUndo: (item, d) {
+            widget.log.add('undo ${item.id} ${d.name}');
+            swiped--;
+          },
+          end: const Text('The end'),
+        ),
+      ),
+    );
+  }
+}
+
 void main() {
   late List<String> log;
 
@@ -27,6 +73,7 @@ void main() {
     bool allDirections = true,
     Size size = const Size(360, 806),
     double textScale = 1,
+    int startIndex = 0,
   }) async {
     log = [];
     tester.view.physicalSize = size;
@@ -41,6 +88,7 @@ void main() {
           body: MediaDeck(
             header: const SizedBox(height: 48),
             items: [for (var i = 1; i <= count; i++) _movie(i)],
+            startIndex: startIndex,
             allDirections: allDirections,
             onSwipe: (item, d) => log.add('swipe ${item.id} ${d.name}'),
             onUndo: (item, d) => log.add('undo ${item.id} ${d.name}'),
@@ -97,6 +145,14 @@ void main() {
     ]);
   });
 
+  testWidgets('a rebuilt deck starts on the card the provider left off',
+      (tester) async {
+    await pumpDeck(tester, count: 3, startIndex: 1);
+    expect(find.byKey(const ValueKey('movie_2')), findsOneWidget);
+    await tap(tester, 'Save');
+    expect(log, ['swipe 2 right']);
+  });
+
   testWidgets('gems ignore up and down', (tester) async {
     await pumpDeck(tester, allDirections: false);
     await tester.drag(find.byType(CardSwiper), const Offset(0, -250));
@@ -108,6 +164,60 @@ void main() {
   testWidgets('fits a small phone with large text', (tester) async {
     await pumpDeck(tester, size: const Size(360, 568), textScale: 1.3);
     expect(tester.takeException(), isNull);
+  });
+
+  group('titles taken out from their details page', () {
+    Future<GlobalKey<_DeckHostState>> pumpHost(
+        WidgetTester tester, int count) async {
+      tester.view.physicalSize = const Size(360, 806);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final key = GlobalKey<_DeckHostState>();
+      final log = <String>[];
+      await tester.pumpWidget(_DeckHost(key: key, log: log, count: count));
+      await tester.pumpAndSettle();
+      return key;
+    }
+
+    testWidgets('removing the front card shows the next one', (tester) async {
+      final host = await pumpHost(tester, 3);
+      await tester.tap(find.bySemanticsLabel('Save'));
+      await tester.pumpAndSettle();
+      host.currentState!.removeMedia('movie_2');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('movie_3')), findsOneWidget);
+      expect(find.byKey(const ValueKey('movie_2')), findsNothing);
+    });
+
+    testWidgets('removing a later card leaves the front card alone',
+        (tester) async {
+      final host = await pumpHost(tester, 3);
+      host.currentState!.removeMedia('movie_3');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('movie_1')), findsOneWidget);
+    });
+
+    testWidgets('removing the last card shows the end', (tester) async {
+      final host = await pumpHost(tester, 2);
+      await tester.tap(find.bySemanticsLabel('Save'));
+      await tester.pumpAndSettle();
+      host.currentState!.removeMedia('movie_2');
+      await tester.pumpAndSettle();
+      expect(find.text('The end'), findsOneWidget);
+    });
+
+    testWidgets('Undo still restores the film that was swiped',
+        (tester) async {
+      final host = await pumpHost(tester, 3);
+      await tester.tap(find.bySemanticsLabel('Save'));
+      await tester.pumpAndSettle();
+      host.currentState!.removeMedia('movie_2');
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Undo'));
+      await tester.pumpAndSettle();
+      expect(host.currentState!.log.last, 'undo 1 right');
+      expect(find.byKey(const ValueKey('movie_1')), findsOneWidget);
+    });
   });
 
   test('history entries keep their media type', () {

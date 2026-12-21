@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
+import '../config/env.dart';
 import '../models/media_item.dart';
 import 'motion.dart';
 
@@ -11,11 +12,15 @@ class Poster extends StatelessWidget {
   final double radius;
   final bool elevated;
 
+  /// Asks for a smaller image, for grids of many small posters.
+  final bool compact;
+
   const Poster(
     this.item, {
     super.key,
     this.radius = AppTheme.radiusSmall,
     this.elevated = false,
+    this.compact = false,
   });
 
   @override
@@ -73,7 +78,9 @@ class Poster extends StatelessWidget {
             child: item.posterPath == null
                 ? fallback
                 : CachedNetworkImage(
-                    imageUrl: item.posterUrl,
+                    imageUrl: compact
+                        ? '${Env.tmdbImageBaseW342}${item.posterPath}'
+                        : item.posterUrl,
                     fit: BoxFit.cover,
                     placeholder: (_, __) =>
                         const ColoredBox(color: AppTheme.bgSurface),

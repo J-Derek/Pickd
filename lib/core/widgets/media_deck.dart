@@ -31,6 +31,9 @@ class MediaDeck extends StatefulWidget {
   /// Short how-to line, shown until the first swipe.
   final String? hint;
 
+  /// Card to start on, so a rebuilt screen resumes where the deck left off.
+  final int startIndex;
+
   const MediaDeck({
     super.key,
     required this.header,
@@ -40,6 +43,7 @@ class MediaDeck extends StatefulWidget {
     required this.end,
     this.allDirections = false,
     this.hint,
+    this.startIndex = 0,
   });
 
   @override
@@ -48,7 +52,7 @@ class MediaDeck extends StatefulWidget {
 
 class _MediaDeckState extends State<MediaDeck> {
   final _controller = CardSwiperController();
-  int _index = 0;
+  late int _index = widget.startIndex;
   bool _swiped = false;
 
   @override

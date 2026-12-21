@@ -110,6 +110,8 @@ class _GemsScreenState extends ConsumerState<GemsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Only taste, mood, age-filter and reset changes bump this; a tab switch does not.
+    ref.listen<int>(gemsRefreshProvider, (_, __) => _loadGems());
     final header = Padding(
       padding:
           const EdgeInsets.fromLTRB(AppTheme.gutter, 8, AppTheme.gutter, 4),

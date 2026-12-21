@@ -188,6 +188,7 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
     }
     if (!mounted) return;
     ref.read(swipeDeckProvider.notifier).loadDeck();
+    ref.read(gemsRefreshProvider.notifier).state++;
     widget.isEditing ? context.pop() : context.go('/swipe');
   }
 
@@ -397,7 +398,9 @@ class _PickTile extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Opacity(opacity: watched ? .35 : 1, child: Poster(item)),
+              Opacity(
+                  opacity: watched ? .35 : 1,
+                  child: Poster(item, compact: true)),
               if (watched)
                 Center(
                   child: Container(
