@@ -55,6 +55,18 @@ const vs = [
   ['A Star Is Born|2018','Bohemian Rhapsody|2018','Les Misérables|2012','Chicago|2002','Rocketman|2019','Sing Street|2016','Black Swan|2010','Moulin Rouge!|2001'],
   ['Saw|2004','John Wick|2014','Transformers|2007','Grown Ups|2010','Hereditary|2018','Alien: Covenant|2017'],
   ['Mamma Mia!|2008','Once|2007','Hairspray|2007','Dreamgirls|2006','Elvis|2022','tick, tick... BOOM!|2021']),
+ V('H2 mind-bending thriller', true, ['Memento|2000','Fight Club|1999','Shutter Island|2010'],
+  ['Se7en|1995','Inception|2010','Gone Girl|2014','The Prestige|2006','Prisoners|2013','Donnie Darko|2001','Black Swan|2010','The Sixth Sense|1999'],
+  ['The Notebook|2004','Minions|2015','Grown Ups|2010','Mamma Mia!|2008','Frozen|2013','Pitch Perfect|2012'],
+  ['Mulholland Drive|2001','Oldboy|2003','Enemy|2013','Coherence|2013','Predestination|2014','Identity|2003']),
+ V('H2 taste moved to crime', true, ['Interstellar|2014','Avatar|2009','Dune|2021','The Matrix|1999','Star Trek|2009'],
+  ['Heat|1995','Sicario|2015','Prisoners|2013','Nightcrawler|2014','Zodiac|2007','Gone Girl|2014','No Country for Old Men|2007','Drive|2011'],
+  ['Minions|2015','The Notebook|2004','Mamma Mia!|2008','Frozen|2013','Grown Ups|2010','Barbie|2023'],
+  ['The Departed|2006','Mystic River|2003','Collateral|2004','Memories of Murder|2003','Hell or High Water|2016','Goodfellas|1990']),
+ V('H2 niche indie drama', true, ['Parasite|2019','Moonlight|2016','Past Lives|2023'],
+  ['Manchester by the Sea|2016','Portrait of a Lady on Fire|2019','Aftersun|2022','The Florida Project|2017','Minari|2020','Drive My Car|2021','Anatomy of a Fall|2023','Lady Bird|2017'],
+  ['Avengers: Endgame|2019','Transformers|2007','Fast & Furious|2009','The Avengers|2012','Jurassic World|2015','Venom|2018'],
+  ['The Banshees of Inisherin|2022','Tar|2022','Nomadland|2020','Room|2015','A Separation|2011','Shoplifters|2018']),
 ];
 
 class Cache extends Interceptor {

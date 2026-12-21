@@ -66,7 +66,7 @@ void main() {
         favouriteMovieIds: [5],
         now: _now,
       );
-      expect(p.strengthOf(isTv: false, id: 5), TasteWeights.favourite);
+      expect(p.strengthOf(isTv: false, id: 5), TasteWeights.save * (1 + TasteWeights.recentBoost));
       expect(p.seeds(isTv: false).where((id) => id == 5), hasLength(1));
     });
 
@@ -89,9 +89,9 @@ void main() {
   });
 
   group('seeds', () {
-    test('favourites are always among the seeds, up to the limit', () {
+    test('favourites stay in seeds during cold start (under 4 swipes)', () {
       final history = [
-        for (var i = 0; i < 8; i++) _row('save', id: 100 + i),
+        for (var i = 0; i < 3; i++) _row('save', id: 100 + i),
       ];
       final p = TasteProfile.from(
         history: history,
@@ -99,23 +99,38 @@ void main() {
         now: _now,
       );
       final seeds = p.seeds(isTv: false);
-      expect(seeds, hasLength(TasteWeights.maxSeeds));
-      expect(seeds, containsAll([1, 2]));
+      expect(seeds, containsAll([1, 2, 100, 101, 102]));
     });
 
-    test('many favourites do not hide what was saved since', () {
+    test('many swiped likes fade old favourites and rotate cleanly', () {
       final p = TasteProfile.from(
         history: [for (var i = 0; i < 8; i++) _row('save', id: 100 + i)],
         favouriteMovieIds: [for (var i = 1; i <= 10; i++) i],
         now: _now,
       );
       final seeds = p.seeds(isTv: false);
-      expect(seeds.where((id) => id >= 100).length, greaterThanOrEqualTo(3));
-      expect(seeds.where((id) => id < 100).length, greaterThanOrEqualTo(3));
+      expect(seeds.where((id) => id >= 100).length, greaterThanOrEqualTo(5));
       // Later pages move on, but keep the strongest few.
       final next = p.seeds(isTv: false, page: 2);
       expect(next.take(TasteWeights.steadySeeds), seeds.take(TasteWeights.steadySeeds));
       expect(next, isNot(seeds));
+    });
+
+    test('taste-shifted user lets recent swipes beat old favourites', () {
+      final p = TasteProfile.from(
+        history: [
+          for (var i = 0; i < 8; i++)
+            _row('save', id: 200 + i, genres: [27, 53]),
+        ],
+        favouriteMovieIds: [1, 2, 3, 4, 5],
+        genresByKey: {
+          for (var i = 1; i <= 5; i++) 'movie_$i': [16, 10751],
+        },
+        now: _now,
+      );
+      final seeds = p.seeds(isTv: false);
+      expect(seeds.every((id) => id >= 200), isTrue);
+      expect(p.topPairs(1).first, (27, 53));
     });
 
     test('a favourite rated badly later is no longer a seed', () {
@@ -187,6 +202,48 @@ void main() {
       ]);
       expect(order[4], 'fresh');
       expect(order.last, 'skipped');
+    });
+
+    test('blockbuster hub dampening pulls mega-voted titles slightly below closer matches', () {
+      final p = TasteProfile.from(history: [_row('save', genres: [878])], now: _now);
+      final order = p.rank([
+        _pick('hub', agreement: 2, genres: [878], rating: 8.2, votes: 28000),
+        _pick('niche', agreement: 2, genres: [878], rating: 8.2, votes: 2000),
+        _pick('weak', agreement: 0, genres: [878], rating: 7.0, votes: 500),
+      ]);
+      expect(order, ['niche', 'hub', 'weak']);
+    });
+
+    test('family animation profile does not get pure adult drama as a surprise', () {
+      final p = TasteProfile.from(
+        history: [
+          for (var i = 0; i < 5; i++) _row('save', id: i + 1, genres: [16, 10751]),
+        ],
+        now: _now,
+      );
+      final order = p.rank([
+        for (var i = 0; i < 6; i++)
+          _pick('anim$i', agreement: 2, genres: [16, 10751], rating: 7.8, votes: 3000),
+        _pick('adultDrama', agreement: 0, genres: [18], rating: 8.5, votes: 4000),
+        _pick('adventure', agreement: 0, genres: [12, 14], rating: 8.0, votes: 3000),
+      ]);
+      expect(order[4], 'adventure');
+    });
+
+    test('one accidental skip on an unseen genre does not ban it from surprises', () {
+      final p = TasteProfile.from(
+        history: [
+          for (var i = 0; i < 3; i++) _row('save', id: i + 1, genres: [35]),
+          _row('skip', id: 99, genres: [99]),
+        ],
+        now: _now,
+      );
+      final order = p.rank([
+        for (var i = 0; i < 6; i++)
+          _pick('c$i', agreement: 2, genres: [i.isEven ? 35 : 18, 35], rating: 7.0),
+        _pick('doc', agreement: 0, genres: [99], rating: 8.2, votes: 1200),
+      ]);
+      expect(order[4], 'doc');
     });
 
     test('surprise cards appear, and no genre fills a long run', () {

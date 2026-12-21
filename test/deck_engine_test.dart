@@ -72,10 +72,27 @@ void main() {
     expect(cards.length, lessThanOrEqualTo(20));
   });
 
-  test('a cold build stays within 15 calls for films', () async {
+  test('a cold build stays within 10 calls for films', () async {
     await setTaste(movies: [1, 2, 3]);
     await deck();
-    expect(tmdb.calls.length, lessThanOrEqualTo(15));
+    expect(tmdb.calls.length, lessThanOrEqualTo(10));
+  });
+
+  test('tracks a reason for seed-suggested picks', () async {
+    await HiveService.addToSwipeHistory(
+      MediaItem.movie(MovieModel(
+        id: 1,
+        title: 'Heat',
+        overview: '',
+        voteAverage: 8.2,
+        popularity: 10,
+        genreIds: const [80, 18],
+      )),
+      'save',
+    );
+    final cards = await deck();
+    final reasoned = cards.where((c) => DiscoveryService.reasonFor(c.mediaKey) != null);
+    expect(reasoned, isNotEmpty);
   });
 
   test('a mood is still a filter', () async {
