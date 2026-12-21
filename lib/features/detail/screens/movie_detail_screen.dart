@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/models/media_item.dart';
+import '../../../core/services/hive_service.dart';
 import '../../../core/services/tmdb_service.dart';
 import '../../../core/utils/tv_commitment.dart';
 import '../../../core/widgets/ambient_backdrop.dart';
@@ -245,9 +246,11 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   }
 
   Future<void> _fetchWatchProviders() async {
+    final region = HiveService.getWatchRegion();
     final providers = _isTv
-        ? await TmdbService.getTvWatchProviders(widget.movieId)
-        : await TmdbService.getMovieWatchProviders(widget.movieId);
+        ? await TmdbService.getTvWatchProviders(widget.movieId, region: region)
+        : await TmdbService.getMovieWatchProviders(widget.movieId,
+            region: region);
     if (mounted) setState(() => _watchProviders = providers);
   }
 
@@ -348,7 +351,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
       'https://www.themoviedb.org/${item.isTv ? 'tv' : 'movie'}/${item.id}');
 
   Uri _tmdbWatchUrl(MediaItem item) => Uri.parse(
-      'https://www.themoviedb.org/${item.isTv ? 'tv' : 'movie'}/${item.id}/watch');
+      'https://www.themoviedb.org/${item.isTv ? 'tv' : 'movie'}/${item.id}/watch?locale=${HiveService.getWatchRegion()}');
 
   Uri _networkUrl(String name) =>
       Uri.https('www.themoviedb.org', '/search/network', {'query': name});
@@ -1041,7 +1044,6 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   }
 
   List<Widget> _whereToWatch(MediaItem item) {
-    final link = item.watchProviderLink;
     final groups = watchGroups(_watchProviders);
     return [
       _heading('Where to watch'),
@@ -1063,9 +1065,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                       _ProviderChip(
                         name: name,
                         stream: groups[i].$1 == 'Stream',
-                        onTap: () => _openExternalUrl(
-                          link != null ? Uri.parse(link) : _tmdbWatchUrl(item),
-                        ),
+                        onTap: () => _openExternalUrl(_tmdbWatchUrl(item)),
                       ),
                   ],
                 ),

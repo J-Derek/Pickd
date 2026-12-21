@@ -266,10 +266,7 @@ class TmdbService {
     try {
       final response = await _dio.get(
         '/movie/$movieId',
-        queryParameters: {
-          'language': 'en-US',
-          'append_to_response': 'watch/providers',
-        },
+        queryParameters: {'language': 'en-US'},
       );
       return MovieModel.fromJson(response.data as Map<String, dynamic>);
     } catch (e) {
@@ -282,10 +279,7 @@ class TmdbService {
     try {
       final response = await _dio.get(
         '/tv/$seriesId',
-        queryParameters: {
-          'language': 'en-US',
-          'append_to_response': 'watch/providers',
-        },
+        queryParameters: {'language': 'en-US'},
       );
       return TvModel.fromJson(response.data as Map<String, dynamic>);
     } catch (e) {
@@ -577,21 +571,61 @@ class TmdbService {
     }
   }
 
-  /// Returns streaming provider info for a movie keyed by country code.
-  /// Example: `providers['US']` → list of provider names like ['Netflix', 'Hulu'].
+  /// The countries with streaming data as (code, name), in name order. Null when
+  /// TMDB cannot be reached.
+  static Future<List<(String, String)>?> getWatchRegions() async {
+    try {
+      final response = await _dio.get(
+        '/watch/providers/regions',
+        queryParameters: {'language': 'en-US'},
+      );
+      return [
+        for (final r in response.data['results'] as List)
+          (r['iso_3166_1'] as String, r['english_name'] as String),
+      ]..sort((a, b) => a.$2.compareTo(b.$2));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /// The streaming services of [region] as (id, name), in TMDB's display order.
+  /// Null when TMDB cannot be reached, empty when it lists none.
+  static Future<List<(int, String)>?> getRegionServices(String region) async {
+    try {
+      final response = await _dio.get(
+        '/watch/providers/movie',
+        queryParameters: {'language': 'en-US', 'watch_region': region},
+      );
+      int rank(dynamic p) =>
+          ((p['display_priorities']?[region] ?? p['display_priority'] ?? 9999)
+                  as num)
+              .toInt();
+      final found = [...response.data['results'] as List]
+        ..sort((a, b) => rank(a).compareTo(rank(b)));
+      return [
+        for (final p in found)
+          ((p['provider_id'] as num).toInt(), p['provider_name'] as String),
+      ];
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /// Where a movie can be watched in [region]: service names under flatrate,
+  /// rent and buy.
   static Future<Map<String, List<String>>> getMovieWatchProviders(
     int movieId, {
-    String region = 'US',
+    required String region,
   }) async {
     return _parseWatchProviders(
       await _fetchWatchProviders('/movie/$movieId/watch/providers', region),
     );
   }
 
-  /// Returns streaming provider info for a TV series keyed by country code.
+  /// Where a TV series can be watched in [region].
   static Future<Map<String, List<String>>> getTvWatchProviders(
     int seriesId, {
-    String region = 'US',
+    required String region,
   }) async {
     return _parseWatchProviders(
       await _fetchWatchProviders('/tv/$seriesId/watch/providers', region),

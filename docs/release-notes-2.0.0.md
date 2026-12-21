@@ -8,7 +8,7 @@ Draft. Not published yet.
 
 - A new look across the whole app, with posters shown whole
 - Picks that learn from what you save, skip and rate
-- **Watchable tonight:** choose your streaming services and short running times (United States only)
+- **Watchable tonight:** choose your streaming services and short running times, in your own country
 - **Pick for me:** can't decide? Let Pickd choose from your watchlist
 - **Spin deck:** 15 titles like the one you are looking at
 - Cast, director and more trailers on every details page

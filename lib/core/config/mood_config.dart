@@ -201,7 +201,8 @@ const Map<int, String> kGenreLabels = {
   10768: 'War & Politics',
 };
 
-/// Major TMDB streaming provider IDs for the Watchable Tonight filter.
+/// The best known streaming services by TMDB id. Always offered where a country
+/// has them, and the list to fall back on without a connection.
 const List<(int, String)> kStreamingProviders = [
   (8, 'Netflix'),
   (9, 'Prime Video'),

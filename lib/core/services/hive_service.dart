@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../models/media_item.dart';
 
@@ -229,8 +230,20 @@ class HiveService {
   static bool get tonightFilterActive =>
       getStreamingProviderIds().isNotEmpty || getShortRuntimeOnly();
 
-  static String getWatchRegion() {
-    if (!Hive.isBoxOpen(_prefsBoxName)) return 'US';
-    return Hive.box<String>(_prefsBoxName).get('watchRegion') ?? 'US';
+  /// The country for streaming services: the chosen one, else the one in the
+  /// phone's own language settings, else the United States.
+  static String getWatchRegion({Locale? phone}) {
+    final saved = Hive.isBoxOpen(_prefsBoxName)
+        ? Hive.box<String>(_prefsBoxName).get('watchRegion')
+        : null;
+    if (saved != null) return saved;
+    final country = (phone ?? PlatformDispatcher.instance.locale).countryCode;
+    // A locale can also carry a number for a wider area, such as 419.
+    return country?.length == 2 ? country!.toUpperCase() : 'US';
+  }
+
+  static Future<void> setWatchRegion(String code) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    await Hive.box<String>(_prefsBoxName).put('watchRegion', code);
   }
 }

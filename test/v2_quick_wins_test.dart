@@ -126,5 +126,14 @@ void main() {
       expect(HiveService.getStreamingProviderIds(), [8, 337]);
       expect(HiveService.getShortRuntimeOnly(), isTrue);
     });
+
+    test('the country starts from the phone, else the United States', () async {
+      String on(Locale phone) => HiveService.getWatchRegion(phone: phone);
+      expect(on(const Locale('en', 'KE')), 'KE');
+      expect(on(const Locale('en')), 'US');
+      expect(on(const Locale('es', '419')), 'US');
+      await HiveService.setWatchRegion('GB');
+      expect(on(const Locale('en', 'KE')), 'GB');
+    });
   });
 }
