@@ -155,15 +155,18 @@ void main() {
   test('credits name the director and at most ten cast members', () {
     final credits = MediaCredits.fromJson({
       'crew': [
-        {'job': 'Producer', 'name': 'P'},
-        {'job': 'Director', 'name': 'D'},
+        {'id': 1, 'job': 'Producer', 'name': 'P'},
+        {'id': 42, 'job': 'Director', 'name': 'D'},
       ],
       'cast': [
-        for (var i = 0; i < 12; i++) {'name': 'A$i', 'profile_path': null},
+        for (var i = 0; i < 12; i++)
+          {'id': 100 + i, 'name': 'A$i', 'profile_path': null},
       ],
     });
     expect(credits.director, 'D');
+    expect(credits.directors.first.id, 42);
     expect(credits.cast, hasLength(10));
+    expect(credits.cast.first.id, 100);
     expect(credits.cast.first.photoUrl, isNull);
   });
 }
