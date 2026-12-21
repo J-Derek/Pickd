@@ -127,6 +127,17 @@ sealed class MediaItem {
         TvItem(:final show) => show.numberOfSeasons,
       };
 
+  /// How long it is: a film's minutes or a show's seasons, empty when unknown.
+  String get lengthLabel {
+    final count = switch (this) {
+      MovieItem(:final movie) => movie.runtime ?? 0,
+      TvItem(:final show) => show.numberOfSeasons ?? 0,
+    };
+    if (count <= 0) return '';
+    if (isMovie) return '$count min';
+    return '$count ${count == 1 ? 'season' : 'seasons'}';
+  }
+
   int? get numberOfEpisodes => switch (this) {
         MovieItem() => null,
         TvItem(:final show) => show.numberOfEpisodes,

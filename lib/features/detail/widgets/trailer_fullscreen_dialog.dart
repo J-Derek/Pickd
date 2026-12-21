@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -7,20 +10,26 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 
 import '../../../core/config/app_theme.dart';
+import '../../../core/models/media_item.dart';
+import '../../../core/widgets/media_meta.dart';
 import '../../../core/widgets/motion.dart';
 
 /// Full-screen Cinema Darkroom trailer player with timestamp handoff and YouTube fallback.
-/// The player package draws the controls and owns fullscreen (in a Flutter overlay);
-/// this screen adds only the header and the orientation change.
+/// The player package draws the controls and holds the fullscreen state. It draws
+/// both in the nearest [Overlay], so the player gets one of its own: that keeps
+/// them on the video, and leaves the space beside it to this screen.
+/// YouTube allows nothing in front of its player, so film info goes beside it.
 class TrailerFullScreenDialog extends StatefulWidget {
   final String videoId;
-  final String? title;
+  final MediaItem item;
+  final String genres;
   final double startSeconds;
 
   const TrailerFullScreenDialog({
     super.key,
     required this.videoId,
-    this.title,
+    required this.item,
+    required this.genres,
     this.startSeconds = 0,
   });
 
@@ -36,6 +45,18 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
   YoutubeError _error = YoutubeError.none;
   bool _ready = false;
   bool _timedOut = false;
+
+  bool _full = false;
+  bool _info = false;
+  Timer? _infoTimer;
+  // The finger that may turn out to be a tap.
+  PointerDownEvent? _down;
+
+  // YouTube asks for at least 200 x 200, which is this wide at 16:9.
+  static const _minVideoWidth = 356.0;
+  static const _minInfoWidth = 140.0;
+  static const _infoWidth = 220.0;
+  static const _stripWidth = 40.0;
 
   @override
   void initState() {
@@ -89,6 +110,7 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
   @override
   void dispose() {
     _loadTimer?.cancel();
+    _infoTimer?.cancel();
     _sub?.cancel();
     _controller.setFullScreenListener((_) {});
     _restoreSystemUi();
@@ -106,6 +128,12 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
   }
 
   void _onFullscreenChanged(bool on) {
+    _infoTimer?.cancel();
+    setState(() {
+      // A browser shows its own full screen.
+      _full = on && !kIsWeb;
+      _info = false;
+    });
     if (on) {
       SystemChrome.setPreferredOrientations([
         DeviceOrientation.landscapeLeft,
@@ -115,6 +143,27 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
     } else {
       _restoreSystemUi();
     }
+  }
+
+  // Taps are only watched, not taken, so the player's controls get them too.
+  void _onPointerUp(PointerUpEvent up) {
+    final down = _down;
+    _down = null;
+    if (!_full ||
+        down?.pointer != up.pointer ||
+        (up.position - down!.position).distance > kTouchSlop ||
+        up.timeStamp - down.timeStamp > kLongPressTimeout) {
+      return;
+    }
+    setState(() => _info = !_info);
+    _hideInfoLater();
+  }
+
+  void _hideInfoLater() {
+    _infoTimer?.cancel();
+    _infoTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _info = false);
+    });
   }
 
   Future<void> _popOut() async {
@@ -131,31 +180,125 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final failed = _error != YoutubeError.none || _timedOut;
+    final full = _full && !failed;
+    // Space to keep clear at the sides: the camera and the edge back gesture.
+    final media = MediaQuery.of(context);
+    double edge(double camera, double gesture) =>
+        [24.0, camera, gesture].reduce(math.max);
+    final left = edge(media.padding.left, media.systemGestureInsets.left);
+    final right = edge(media.padding.right, media.systemGestureInsets.right);
+
     return Scaffold(
       backgroundColor: AppTheme.bgPrimary,
       body: SafeArea(
+        left: !full,
+        top: !full,
+        right: !full,
+        bottom: !full,
         child: Column(
           children: [
-            _header(),
+            if (!full) _header(),
             Expanded(
-              child: (_error != YoutubeError.none || _timedOut)
+              child: failed
                   ? Center(child: _errorFallback())
-                  : Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Center(
-                          child: YoutubePlayer(
-                            controller: _controller,
-                            aspectRatio: 16 / 9,
-                            // Our listener owns the orientation; no auto-enter on rotation.
-                            autoFullScreen: false,
-                          ),
-                        ),
-                        if (!_ready) _loadingFallback(),
-                      ],
-                    ),
+                  : LayoutBuilder(
+                      builder: (_, box) =>
+                          _stage(box.biggest, full, left, right)),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// The video in [size], with the film info beside it when that is showing.
+  Widget _stage(Size size, bool full, double left, double right) {
+    var video = Alignment.center.inscribe(
+        applyBoxFit(BoxFit.contain, const Size(16, 9), size).destination,
+        Offset.zero & size);
+    // Screen readers cannot tap to open the info, so there it stays open.
+    final wanted = _info || MediaQuery.accessibleNavigationOf(context);
+    final room = size.width - left - _stripWidth - right;
+    // Too narrow only while the phone is still turning, or in a split screen.
+    final info =
+        full && wanted && room >= _minVideoWidth + _minInfoWidth;
+    if (info) {
+      final width = math.min(
+          video.width, math.max(_minVideoWidth, room - _infoWidth));
+      video = Rect.fromLTWH(left + _stripWidth,
+          (size.height - width * 9 / 16) / 2, width, width * 9 / 16);
+    }
+
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (down) => _down = _down == null ? down : null,
+      onPointerUp: _onPointerUp,
+      onPointerCancel: (_) => _down = null,
+      child: Stack(
+        children: [
+          // Everything else comes before the video, so nothing can cover it.
+          if (!_ready) Center(child: _loadingFallback()),
+          if (info)
+            Positioned.fromRect(
+              rect: Rect.fromLTRB(
+                  video.right + 16, 0, size.width - right, size.height),
+              child: StaggeredReveal(index: 0, child: _filmInfo()),
+            ),
+          AnimatedPositioned.fromRect(
+            key: const ValueKey('video'),
+            rect: video,
+            // As long as the package's own move inside, so they go together.
+            duration: Duration(milliseconds: full ? 300 : 0),
+            curve: Curves.easeInOut,
+            child: MediaQuery(
+              // In full screen the package fills the size it reads here.
+              data: MediaQuery.of(context).copyWith(
+                size: video.size,
+                padding: EdgeInsets.zero,
+                viewPadding: EdgeInsets.zero,
+              ),
+              child: Overlay.wrap(
+                child: YoutubePlayer(
+                  controller: _controller,
+                  aspectRatio: 16 / 9,
+                  // Our listener owns the orientation; no auto-enter on rotation.
+                  autoFullScreen: false,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _filmInfo() {
+    return LayoutBuilder(
+      // Large text on a small phone shrinks to fit rather than being cut off.
+      builder: (_, box) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: SizedBox(
+          width: box.maxWidth,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.item.title,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.title(28),
+              ),
+              const SizedBox(height: 10),
+              MediaMeta(widget.item, extra: [widget.item.lengthLabel]),
+              if (widget.genres.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(widget.genres,
+                    style: AppTheme.text(14, color: AppTheme.textSecondary)),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -247,9 +390,9 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text('TRAILER', style: AppTheme.kicker(AppTheme.pick)),
-                if (widget.title != null && widget.title!.isNotEmpty)
+                if (widget.item.title.isNotEmpty)
                   Text(
-                    widget.title!,
+                    widget.item.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTheme.title(24),

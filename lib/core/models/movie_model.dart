@@ -36,6 +36,7 @@ class MovieModel extends HiveObject {
   final String? trailerKey; // 10 was used before, so a new field starts at 11
 
   final int? voteCount; // Not stored in Hive
+  final int? runtime; // Minutes, only in the details. Not stored in Hive
 
   MovieModel({
     required this.id,
@@ -49,6 +50,7 @@ class MovieModel extends HiveObject {
     required this.genreIds,
     this.trailerKey,
     this.voteCount,
+    this.runtime,
   });
 
   factory MovieModel.fromJson(Map<String, dynamic> json) {
@@ -65,6 +67,7 @@ class MovieModel extends HiveObject {
           .map((e) => e as int)
           .toList(),
       voteCount: (json['vote_count'] as num?)?.toInt(),
+      runtime: (json['runtime'] as num?)?.toInt(),
     );
   }
 
@@ -109,6 +112,7 @@ class MovieModel extends HiveObject {
       popularity: popularity,
       genreIds: genreIds,
       trailerKey: trailerKey ?? this.trailerKey,
+      runtime: runtime,
     );
   }
 }

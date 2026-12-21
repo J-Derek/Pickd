@@ -189,6 +189,13 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
 
   bool get _isTv => _item?.isTv ?? false;
 
+  /// The detail response has no genre ids, the deck's copy does.
+  String _genresOf(MediaItem item) {
+    final original = widget.movieExtra;
+    return MediaMeta.genres(
+        item.genreIds.isEmpty && original is MediaItem ? original : item);
+  }
+
   // Drives the top bar only, so the page does not rebuild on every scroll tick.
   final _scroll = ScrollController();
   final _scrolled = ValueNotifier<bool>(false);
@@ -275,7 +282,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
 
   Future<void> _openTrailer({String? videoId, double startSeconds = 0}) async {
     final key = videoId ?? _trailerKey;
-    if (key == null) return;
+    final item = _item;
+    if (key == null || item == null) return;
     if (_showFloatingTrailer) {
       setState(() => _showFloatingTrailer = false);
     }
@@ -285,7 +293,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
       useSafeArea: false,
       builder: (context) => TrailerFullScreenDialog(
         videoId: key,
-        title: _item?.title,
+        item: item,
+        genres: _genresOf(item),
         startSeconds: startSeconds,
       ),
     );
@@ -510,11 +519,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     final stillHeight =
         (size.width * .8).clamp(0.0, size.height * .5).toDouble();
     final isSaved = ref.watch(isInWatchlistProvider(item.mediaKey));
-    final seasons = item.numberOfSeasons ?? 0;
-    final original = widget.movieExtra;
-    // The detail response has no genre ids, the deck's copy does.
-    final withGenres =
-        item.genreIds.isEmpty && original is MediaItem ? original : item;
+    final genres = _genresOf(item);
 
     return SingleChildScrollView(
       controller: _scroll,
@@ -567,20 +572,18 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                                 Text(item.title, style: AppTheme.title(34)),
                                 const SizedBox(height: 8),
                                 MediaMeta(item, extra: [
-                                  if (item.isTv) 'TV series',
-                                  if (seasons > 0)
-                                    '$seasons ${seasons == 1 ? 'season' : 'seasons'}',
+                                  if (item.isTv) ...[
+                                    'TV series',
+                                    item.lengthLabel,
+                                  ],
                                 ]),
-                                if (MediaMeta.genres(withGenres)
-                                    .isNotEmpty) ...[
+                                if (genres.isNotEmpty) ...[
                                   const SizedBox(height: 8),
                                   Wrap(
                                     spacing: 6,
                                     runSpacing: 6,
                                     children: [
-                                      for (final g
-                                          in MediaMeta.genres(withGenres)
-                                              .split(', '))
+                                      for (final g in genres.split(', '))
                                         Container(
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 10, vertical: 4),
