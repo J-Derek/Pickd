@@ -51,7 +51,7 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
       params: const YoutubePlayerParams(
         showControls: true,
         showFullscreenButton: false,
-        origin: 'https://www.youtube.com',
+        origin: 'https://com.pickd.pickd',
         privacyEnhancedMode: false,
       ),
     );
@@ -63,8 +63,9 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
     // Runs for both the header button and the player's own fullscreen button.
     _controller.setFullScreenListener(_onFullscreenChanged);
     _sub = _controller.listen((value) {
-      if (value.hasError) {
-        debugPrint('Trailer player error: ${value.error}');
+      if (value.playerState == PlayerState.playing || value.hasError) {
+        debugPrint(
+            'Trailer state: ${value.playerState} error: ${value.error}');
       }
       final nowReady = value.playerState != PlayerState.unknown ||
           value.metaData.videoId.isNotEmpty;
@@ -137,23 +138,22 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
           children: [
             _header(),
             Expanded(
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Center(
-                    child: YoutubePlayer(
-                      controller: _controller,
-                      aspectRatio: 16 / 9,
-                      // Our listener owns the orientation; no auto-enter on rotation.
-                      autoFullScreen: false,
+              child: (_error != YoutubeError.none || _timedOut)
+                  ? Center(child: _errorFallback())
+                  : Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Center(
+                          child: YoutubePlayer(
+                            controller: _controller,
+                            aspectRatio: 16 / 9,
+                            // Our listener owns the orientation; no auto-enter on rotation.
+                            autoFullScreen: false,
+                          ),
+                        ),
+                        if (!_ready) _loadingFallback(),
+                      ],
                     ),
-                  ),
-                  if (_error != YoutubeError.none || _timedOut)
-                    _errorFallback()
-                  else if (!_ready)
-                    _loadingFallback(),
-                ],
-              ),
             ),
           ],
         ),

@@ -41,7 +41,7 @@ class _FloatingTrailerPlayerState extends State<FloatingTrailerPlayer> {
       params: const YoutubePlayerParams(
         showControls: true,
         showFullscreenButton: false,
-        origin: 'https://www.youtube.com',
+        origin: 'https://com.pickd.pickd',
         privacyEnhancedMode: false,
       ),
     );
