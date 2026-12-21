@@ -6,6 +6,7 @@ import '../../../core/config/app_theme.dart';
 import '../../../core/providers/user_profile_details_provider.dart';
 import '../../../core/services/supabase_auth_service.dart';
 import '../../../core/services/supabase_db_service.dart';
+import '../../../core/widgets/cinema_surface.dart';
 import '../../../core/widgets/clearable_text_field.dart';
 import '../../../core/widgets/custom_snackbar.dart';
 
@@ -242,6 +243,111 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
         ),
         const SizedBox(height: 20),
         BusyButton(label: 'Change password', busy: _busy, onPressed: _save),
+      ],
+    );
+  }
+}
+
+/// Quick in-app guide covering gestures, controls, and taste tuning.
+class HowToUseSheet extends StatelessWidget {
+  const HowToUseSheet({super.key});
+
+  static const _items = [
+    (
+      LucideIcons.bookmark,
+      'Save (swipe right)',
+      'Adds a title to your Watchlist and tunes future picks toward similar films and shows.',
+    ),
+    (
+      LucideIcons.x,
+      'Skip (swipe left)',
+      'Moves past a title without saving it.',
+    ),
+    (
+      LucideIcons.eye,
+      'Seen it',
+      'Marks a title as watched so it moves to your Watched vault and stays out of your deck.',
+    ),
+    (
+      LucideIcons.undo2,
+      'Undo',
+      'Brings back the last card you swiped or marked seen.',
+    ),
+    (
+      LucideIcons.slidersHorizontal,
+      'Moods & filters',
+      'Tap the mood pill or All / Movies / TV switcher at the top of Discover to change your vibe in one tap.',
+    ),
+    (
+      LucideIcons.sparkles,
+      'Hidden Gems & Reset',
+      'Open Gems for lesser-known picks, or use Reset recommendations in Profile whenever you want a fresh start.',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return _Sheet(
+      title: 'How Pickd works',
+      children: [
+        Text(
+          'Quick guide to swiping, moods, and tuning your deck.',
+          style: AppTheme.text(14, color: AppTheme.textSecondary, height: 1.4),
+        ),
+        const SizedBox(height: 16),
+        CinemaSurface(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (var i = 0; i < _items.length; i++) ...[
+                if (i > 0) const Divider(height: 1, color: AppTheme.line),
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: AppTheme.bgElevated,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppTheme.line),
+                        ),
+                        child: Icon(_items[i].$1,
+                            size: 18, color: AppTheme.pick),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _items[i].$2,
+                              style: AppTheme.text(14, weight: 600),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _items[i].$3,
+                              style: AppTheme.text(13,
+                                  color: AppTheme.textSecondary, height: 1.35),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Got it'),
+        ),
       ],
     );
   }
