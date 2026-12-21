@@ -216,13 +216,6 @@ class TmdbService {
       if (peopleIds.isNotEmpty) {
         params['with_people'] = peopleIds.join('|');
       }
-      if (watchProviderIds != null && watchProviderIds.isNotEmpty) {
-        params['with_watch_providers'] = watchProviderIds.join('|');
-        params['watch_region'] = watchRegion ?? 'US';
-      }
-      if (maxRuntimeMinutes != null) {
-        params['with_runtime.lte'] = maxRuntimeMinutes;
-      }
       if (maxYear != null) {
         params['primary_release_date.lte'] = '$maxYear-12-31';
       }

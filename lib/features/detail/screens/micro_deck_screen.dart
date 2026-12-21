@@ -7,11 +7,13 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/config/app_theme.dart';
 import '../../../core/models/media_item.dart';
 import '../../../core/services/discovery_service.dart';
-import '../../../core/widgets/custom_snackbar.dart';
+import '../../../core/services/hive_service.dart';
 import '../../../core/widgets/media_deck.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/shimmer_card.dart';
 import '../../../core/widgets/state_message.dart';
+import '../../swipe/providers/swipe_provider.dart';
+import '../../watchlist/providers/watched_vault_provider.dart';
 import '../../watchlist/providers/watchlist_provider.dart';
 
 /// Temporary 15-card discovery deck seeded from a single movie or TV show.
@@ -42,7 +44,15 @@ class _MicroDeckScreenState extends ConsumerState<MicroDeckScreen> {
       _failed = false;
     });
     try {
-      final deck = await DiscoveryService.buildMicroDeck(widget.seed);
+      // Titles they already have stay out, so Undo here never deletes an old save.
+      final deck = await DiscoveryService.buildMicroDeck(
+        widget.seed,
+        excludeKeys: {
+          ...HiveService.getSwipedKeys(),
+          for (final i in ref.read(watchlistProvider)) i.mediaKey,
+          for (final i in ref.read(watchedVaultProvider)) i.mediaKey,
+        },
+      );
       if (!mounted) return;
       setState(() {
         _items = deck;
@@ -57,24 +67,16 @@ class _MicroDeckScreenState extends ConsumerState<MicroDeckScreen> {
     }
   }
 
-  Future<void> _onSwipe(MediaItem item, CardSwiperDirection direction) async {
-    if (direction == CardSwiperDirection.right ||
-        direction == CardSwiperDirection.top) {
-      await ref.read(watchlistProvider.notifier).addMedia(item);
-      if (!mounted) return;
-      showCustomSnackBar(
-        context,
-        message: 'Saved ${item.title}',
-        isSuccess: true,
-      );
-    }
+  void _onSwipe(MediaItem item, CardSwiperDirection direction) {
+    if (direction != CardSwiperDirection.right) return;
+    ref.read(swipeDeckProvider.notifier)
+      ..record(item, SwipeAction.save)
+      ..removeMedia(item.mediaKey);
   }
 
-  Future<void> _onUndo(MediaItem item, CardSwiperDirection direction) async {
-    if (direction == CardSwiperDirection.right ||
-        direction == CardSwiperDirection.top) {
-      await ref.read(watchlistProvider.notifier).remove(item.mediaKey);
-    }
+  void _onUndo(MediaItem item, CardSwiperDirection direction) {
+    if (direction != CardSwiperDirection.right) return;
+    ref.read(swipeDeckProvider.notifier).forget(item, SwipeAction.save);
   }
 
   Widget _header() {

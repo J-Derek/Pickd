@@ -35,6 +35,7 @@ void main() {
   setUp(() async {
     await Hive.box<String>('swipeHistoryV2').clear();
     await Hive.box<UserProfileModel>('userProfile').clear();
+    await Hive.box<String>('appPrefs').clear();
     DiscoveryService.clearCache();
     tmdb = FakeTmdbAdapter(catalog);
     TmdbService.useClient(Dio()..httpClientAdapter = tmdb);
@@ -167,5 +168,63 @@ void main() {
     for (final c in second) {
       expect(shown.contains(c.mediaKey), isFalse);
     }
+  });
+
+  test('Watchable Tonight never tops up with unfiltered titles', () async {
+    await setTaste(movies: [1, 2, 3], moods: ['99']); // a narrow mood
+    await HiveService.setStreamingProviderIds([8]);
+    for (final gems in [false, true]) {
+      await DiscoveryService.buildDeck(
+        tasteSeedMovieIds: const [1, 2, 3],
+        tasteSeedTvIds: const [],
+        moodIds: const ['99'],
+        gemsMode: gems,
+        seenKeys: {for (var id = 1; id < 390; id++) 'movie_$id'},
+      );
+    }
+    expect(tmdb.calls.where((c) => c.contains('/discover')), isNotEmpty);
+    expect(tmdb.calls.where((c) => c.contains('/trending')), isEmpty);
+    expect(tmdb.calls.where((c) => c.contains('/recommendations')), isEmpty);
+    expect(tmdb.unfilteredDiscovers, 0);
+  });
+
+  test('favourites are never suggested', () async {
+    final popular = [for (final c in await deck()) c.id];
+    final favourites = popular.take(3).toList();
+    await setTaste(movies: favourites);
+    // Most films are seen, so the popular ones above come round again.
+    final cards = await deck(seen: {
+      for (var id = 1; id < 350; id++)
+        if (!popular.contains(id)) 'movie_$id',
+    });
+    expect(cards, isNotEmpty);
+    expect(cards.where((c) => favourites.contains(c.id)), isEmpty);
+  });
+
+  MediaItem seedFilm(int id) => MediaItem.movie(MovieModel(
+        id: id, title: 'Film $id', overview: '', voteAverage: 7, popularity: 1,
+        genreIds: const [18],
+      ));
+
+  test('a spun deck leaves out titles they already have', () async {
+    final all = await DiscoveryService.buildMicroDeck(seedFilm(1));
+    final owned = {all.first.mediaKey, all[1].mediaKey};
+    final cards =
+        await DiscoveryService.buildMicroDeck(seedFilm(1), excludeKeys: owned);
+    expect(cards, isNotEmpty);
+    expect(cards.where((c) => owned.contains(c.mediaKey)), isEmpty);
+    expect(cards.where((c) => c.id == 1), isEmpty);
+  });
+
+  test('a spun deck reports a failed connection', () async {
+    // The catalog answers "not found" for this id, as a dead connection does.
+    expect(DiscoveryService.buildMicroDeck(seedFilm(99999)), throwsStateError);
+  });
+
+  test('clearing user data forgets the streaming services', () async {
+    await HiveService.setStreamingProviderIds([8]);
+    await HiveService.setShortRuntimeOnly(true);
+    await HiveService.clearAllUserData();
+    expect(HiveService.tonightFilterActive, isFalse);
   });
 }

@@ -157,7 +157,12 @@ class DiscoveryService {
       taste: taste,
       moodMovie: _moodGenres(moodIds),
       seenKeys: seenKeys,
-      excludeKeys: excludeKeys,
+      // Favourites are films they already know, so they are never suggested.
+      excludeKeys: {
+        ...excludeKeys,
+        for (final id in tasteSeedMovieIds) 'movie_$id',
+        for (final id in tasteSeedTvIds) 'tv_$id',
+      },
       gemsMode: gemsMode,
       allowOld: profile.allowOldMovies,
       page: page,
@@ -229,9 +234,7 @@ class DiscoveryService {
     }
 
     final jobs = <Future<void>>[];
-    final providerIds = HiveService.getStreamingProviderIds();
-    final shortOnly = HiveService.getShortRuntimeOnly();
-    final tonightFilterActive = providerIds.isNotEmpty || shortOnly;
+    final tonightFilterActive = HiveService.tonightFilterActive;
     final allSeeds = c.taste.seeds(isTv: isTv, page: c.page);
     final seeds = c.page == 1 ? allSeeds.take(4).toList() : allSeeds;
 
@@ -335,7 +338,7 @@ class DiscoveryService {
     await Future.wait(jobs);
 
     var kept = [for (final m in items.values) if (_passes(m, c, isTv)) m];
-    if (c.gemsMode && !isTv && kept.length < 10) {
+    if (c.gemsMode && !isTv && !tonightFilterActive && kept.length < 10) {
       final extra = await TmdbService.discoverMovies(
         genreIds: _gemGenres,
         maxPopularity: Env.hiddenGemMaxPopularity,
@@ -348,16 +351,20 @@ class DiscoveryService {
       kept = [for (final m in items.values) if (_passes(m, c, isTv)) m];
     }
 
-    // Cold-start discover blend before trending when user has no seeds and no genres.
-    if (seeds.isEmpty && genres.isEmpty && !c.gemsMode && kept.length < _fullPool) {
+    // Cold-start discover blend before trending when user has no seeds and no
+    // genres. It also tops up Watchable Tonight, as it keeps to those filters.
+    if (((seeds.isEmpty && genres.isEmpty) || tonightFilterActive) &&
+        !c.gemsMode &&
+        kept.length < _fullPool) {
       for (final m in await _discover(isTv, c)) {
         add(m, 0);
       }
       kept = [for (final m in items.values) if (_passes(m, c, isTv)) m];
     }
 
-    // Trending only when little else is left.
-    if (kept.length < _fullPool) {
+    // Trending only when little else is left. It knows nothing about services or
+    // length, so Watchable Tonight goes without.
+    if (!tonightFilterActive && kept.length < _fullPool) {
       for (final m in await _trending(isTv, c.page)) {
         items.putIfAbsent(m.mediaKey, () => m);
       }
@@ -494,7 +501,12 @@ class DiscoveryService {
   }
 
   /// Builds a temporary 15-card micro-deck seeded from a single movie or TV show.
-  static Future<List<MediaItem>> buildMicroDeck(MediaItem seed) async {
+  /// Leaves out [excludeKeys], the titles already swiped, saved or watched.
+  /// Throws when TMDB cannot be reached.
+  static Future<List<MediaItem>> buildMicroDeck(
+    MediaItem seed, {
+    Set<String> excludeKeys = const {},
+  }) async {
     final results = await Future.wait([
       seed.isTv
           ? TmdbService.getTvRecommendations(seed.id)
@@ -506,13 +518,16 @@ class DiscoveryService {
               .then((list) => [for (final s in list) MediaItem.tv(s)])
           : TmdbService.getSimilar(seed.id)
               .then((list) => [for (final m in list) MediaItem.movie(m)]),
-      TmdbService.getSeedDetails(seed.id, isTv: seed.isTv),
     ]);
-    final recs = results[0] as List<MediaItem>;
-    final similar = results[1] as List<MediaItem>;
-    final seen = <String>{seed.mediaKey};
+    final found = [...results[0], ...results[1]];
+    // Both lists come back empty on a failed call too, so ask before saying so.
+    if (found.isEmpty &&
+        await TmdbService.getSeedDetails(seed.id, isTv: seed.isTv) == null) {
+      throw StateError('TMDB could not be reached');
+    }
+    final seen = <String>{seed.mediaKey, ...excludeKeys};
     final out = <MediaItem>[];
-    for (final item in [...recs, ...similar]) {
+    for (final item in found) {
       if (item.posterPath == null) continue;
       if (seen.add(item.mediaKey)) out.add(item);
       if (out.length >= 15) break;

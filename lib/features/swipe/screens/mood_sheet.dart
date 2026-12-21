@@ -71,14 +71,15 @@ class _MoodSheetState extends State<MoodSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('WATCHABLE TONIGHT', style: AppTheme.kicker()),
+                Text('WATCHABLE TONIGHT (US)', style: AppTheme.kicker()),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
                   children: [
                     FilterChip(
-                      label: const Text('< 95 min'),
+                      // TMDB counts other cuts too, so a few run up to 99 minutes.
+                      label: const Text('~90 min or less'),
                       selected: _shortOnly,
                       onSelected: (v) => setState(() => _shortOnly = v),
                     ),

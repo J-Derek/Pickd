@@ -94,6 +94,7 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
         .map((id) => kGenreLabels[int.tryParse(id)])
         .whereType<String>()
         .toList();
+    if (HiveService.tonightFilterActive) labels.add('Tonight');
     if (labels.isEmpty) return 'Mood';
     return labels.length == 1
         ? labels.first
@@ -188,7 +189,7 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
           end: StateMessage(
             title: 'That is a wrap',
             message:
-                'You have been through everything for this mood. Look for more, or tap the mood at the top to change it.',
+                'You have been through everything for this mood. Look for more, or tap the mood at the top to change it or its filters.',
             actionLabel: 'Find more',
             onAction: notifier.loadDeck,
           ),
@@ -213,7 +214,7 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
                       : StateMessage(
                           title: 'No films to show',
                           message:
-                              'Check your connection, or pick a different mood at the top.',
+                              'Check your connection, or change the mood and filters at the top.',
                           actionLabel: 'Try again',
                           onAction: notifier.loadDeck,
                         ),

@@ -206,8 +206,8 @@ const List<(int, String)> kStreamingProviders = [
   (8, 'Netflix'),
   (9, 'Prime Video'),
   (337, 'Disney+'),
-  (1899, 'Max'),
+  (1899, 'HBO Max'),
   (350, 'Apple TV+'),
   (15, 'Hulu'),
-  (531, 'Paramount+'),
+  (2303, 'Paramount+'),
 ];

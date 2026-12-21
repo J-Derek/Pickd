@@ -178,6 +178,9 @@ class HiveService {
     // Intentionally leaving recent searches since they are app-wide, 
     // or we can clear them too if required. We will clear them.
     await _recentSearchesBox.clear();
+    if (Hive.isBoxOpen(_prefsBoxName)) {
+      await Hive.box<String>(_prefsBoxName).clear();
+    }
   }
 
   // ─── Watchable Tonight Preferences ───────────────────────────
@@ -208,6 +211,9 @@ class HiveService {
     await Hive.box<String>(_prefsBoxName)
         .put('shortRuntimeOnly', value ? 'true' : 'false');
   }
+
+  static bool get tonightFilterActive =>
+      getStreamingProviderIds().isNotEmpty || getShortRuntimeOnly();
 
   static String getWatchRegion() {
     if (!Hive.isBoxOpen(_prefsBoxName)) return 'US';

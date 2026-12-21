@@ -7,11 +7,24 @@ Updated 21 December 2026, from **Antigravity to Claude Code**. Open work is in [
 - **Folder:** `C:\Projects\pickd`
 - **Merged into `dev` (`35c7747`, pushed to `origin/dev`, `main` untouched):**
   - `feature/taste-engine` — Taste Engine v2 (`78ab49d`, `0d5cc8a`), `How Pickd works` sheet + updated `README.md` (`235090a`), YouTube trailer Error 152/153 fix + loading/timeout fallback (`b4fa37a`, `bd4f000`, `756f59a`), external TMDB links on Detail (`63f7028`), and `docs/v2-roadmap-ideas.md` (`e6642f4`).
-- **Current active branch:** `feature/v2-quick-wins` (HEAD `143f83a`, **NOT pushed or merged yet**).
-- **Checks:**
-  - `flutter analyze`: 1 pre-existing info only (`anonKey` deprecated in `lib/main.dart:30`).
-  - `flutter test`: **90/90 passed**.
-- **Install file:** `build/app/outputs/flutter-apk/app-release.apk` (**60.0 MB**), built from `143f83a` with all 3 `--dart-define` keys from `scripts/run.ps1`. **Not yet installed on `TECNO_BG7`.**
+- **`feature/v2-quick-wins`** (Phase A) is merged into `dev` after a review by Claude Code. See "Review of Phase A" below.
+- **Checks:** `flutter analyze` shows only the known `anonKey` note. `flutter test` passes 95 of 95.
+- **Private keys:** new keys go in `scripts/keys.local.json`, which Git ignores. `scripts/run.ps1` is public on GitHub, so never add a key there.
+
+## Review of Phase A (Claude Code, 21 December)
+
+Faults found and fixed before merging:
+
+- "Watchable tonight" topped up short decks with trending titles that ignored the chosen services.
+- Paramount+ used an old TMDB id that finds 4 films. The right one (2303) finds over 1,000.
+- Spin deck showed titles already saved or watched. Saving one and pressing Undo deleted the first save and its rating.
+- Spin deck said "No similar picks found" without a connection. It now offers Try again.
+- Favourites are no longer suggested in Discover.
+- Signing out now clears the chosen services. The mood button counts the filter.
+
+Checked on `TECNO_BG7`: the filter, Spin deck with save and Undo, Pick for me with one reroll, the canceled-show badge, a cast link, and no crashes. The later label and message changes were not rechecked there.
+
+Known limits: streaming services are for the United States only, here and on the details page. TMDB's running-time filter lets a few films through up to 99 minutes, so the chip says "~90 min or less".
 
 ## Rules from the user (21)
 
@@ -46,7 +59,7 @@ Updated 21 December 2026, from **Antigravity to Claude Code**. Open work is in [
 5. **Docs & in-app guide (`235090a`, `e6642f4`):**
    - Added `HowToUseSheet` in Profile (`How Pickd works` row), updated `README.md` with real `--dart-define` commands and usage guide, added `docs/v2-roadmap-ideas.md`.
 
-### Built on `feature/v2-quick-wins` (`143f83a`, NOT pushed yet)
+### Phase A (`143f83a`, merged)
 - **#8 TV Commitment & Cliffhanger Badge:** `lib/core/utils/tv_commitment.dart` + compact `CinemaSurface` badge in `MovieDetailScreen._seriesInfo` (`Weekend binge` / `Short run` / `Long haul` / `Heads up: Canceled`).
 - **#9 Watchlist Roulette ("Pick 1 For Me"):** `lib/features/watchlist/widgets/roulette_sheet.dart` + `Pick for me` pill in `WatchlistScreen` (6-tick haptic shuffle, strict 1-reroll cap).
 - **#7 "Watchable Tonight" Filter:** Guarded `appPrefs` Hive box in `hive_service.dart`, `kStreamingProviders` in `mood_config.dart`, optional `watchProviderIds` / `watchRegion` / `maxRuntimeMinutes` in `TmdbService.discover*` + `DiscoveryService` (Discover-primary mode when active), and chips in `MoodSheet`.
@@ -55,14 +68,12 @@ Updated 21 December 2026, from **Antigravity to Claude Code**. Open work is in [
 
 ## Not tested on a real phone yet
 
-- The 4 new Phase A Quick Wins (`143f83a`) on `TECNO_BG7` (APK is built at `60.0 MB`, just needs `adb install -r` when plugged in).
-- Tapping a Cast/Director/Poster link on `TECNO_BG7` to verify external browser redirect (`63f7028`).
 - Signed-in cloud sync flows (**Task 3**).
 
 ## Known gotchas & notes
 
-- **Bonus catch from phone test:** `The Matrix` (already in 21's Top 3 favourites) showed up in Discover at card 37. Worth excluding favourite IDs from Discover candidates later.
-- **OMDb key (Phase B):** 21 said his `OMDB_API_KEY` is in his **Gmail for 21 December 2026**. Antigravity did not have a Gmail plugin connected — ask 21 to drop `--dart-define=OMDB_API_KEY=...` into `scripts/run.ps1` if you cannot read Gmail either.
+- **OMDb key:** it is in `scripts/keys.local.json` on 21's computer. It answers "Invalid API key" until 21 opens the activation link in the OMDb email.
+- **OMDb licence:** its content is CC BY-NC 4.0, so non-commercial use only.
 - **Gradle warnings (non-blocking):** Flutter will soon drop AGP `8.11.1` (wants `>= 9.0.1`) and Kotlin `2.2.20` (wants `>= 2.3.20`).
 
 ## Note for Claude

@@ -19,12 +19,12 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
   - [x] `#7` "Watchable Tonight" Filter (`My Services` + `< 95m`)
   - [x] `#10` "Spin a Deck From This Film" (`MicroDeckScreen`)
 
-## 1. Phone check of `feature/v2-quick-wins` (`143f83a`)
+## 1. Phone check of Phase A
 
-- [ ] Install `build/app/outputs/flutter-apk/app-release.apk` (60.0 MB) on `TECNO_BG7` (`119161544D000426`) using guarded ADB (`mWakefulness=Awake` + `mCurrentFocus` matches `com.pickd.pickd`).
-- [ ] Verify the 4 new features on device: TV Commitment badge on a TV Detail screen, `Pick for me` Roulette on Watchlist (1-reroll cap), `Watchable tonight` chips inside Mood sheet, and `Spin deck` from a movie Detail screen.
-- [ ] Verify tapping a Cast/Director/Poster link opens TMDB externally.
-- [ ] Optional quick fix: exclude Top 3 favourite IDs from Discover candidates (phone test saw *The Matrix* appear at card 37).
+- [x] Installed on `TECNO_BG7` and all four features checked
+- [x] Cast link opens TMDB in the browser
+- [x] Favourites are kept out of Discover
+- [ ] Let people choose their country for streaming services (United States only today)
 
 ## 2. Task 3 — Signed-in test (needs 21's email and password)
 
@@ -35,7 +35,7 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 ## 3. Phase B — OMDb Multi-Source Ratings (`#1`)
 
-- [ ] Get `OMDB_API_KEY` (21 says it is in his Gmail from 21 December 2026) and add `--dart-define=OMDB_API_KEY=...` to `scripts/run.ps1`.
+- [ ] Get `OMDB_API_KEY` (21 says it is in his Gmail from 21 December 2026) and keep it in `scripts/keys.local.json` (ignored by Git, as `run.ps1` is public).
 - [ ] Add `TmdbService.getExternalIds(id, isTv: ...)` + cached `lib/core/services/omdb_service.dart`.
 - [ ] Render **IMDb · Rotten Tomatoes · Metacritic** in a `CinemaSurface` strip on `MovieDetailScreen` (hidden gracefully when key is empty).
 
@@ -48,6 +48,6 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 ## 5. Release (only when 21 says so)
 
-- [ ] Push `feature/v2-quick-wins` and open PR into `dev`
+- [x] Merge `feature/v2-quick-wins` into `dev`
 - [ ] Merge `dev` into `main`
 - [ ] New TMDB key, and ask TMDB about its terms
