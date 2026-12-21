@@ -163,6 +163,8 @@ class DiscoveryService {
       page: page,
     );
 
+    if (page == 1) _reasons.clear();
+
     final pools = await Future.wait([
       wantMovies
           ? _pool(false, ctx, detailsByKey, seedTitles)
