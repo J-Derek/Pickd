@@ -146,9 +146,33 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
         accountRows: _accountRows,
       );
       if (!mounted || load != _load) return;
+      if (!gemsMode && deck.isNotEmpty) {
+        HiveService.saveCachedDeck(deck);
+      }
+      if (!gemsMode && deck.isEmpty) {
+        final cached = HiveService.getCachedDeck()
+            .where((m) => !seenKeys.contains(m.mediaKey))
+            .toList();
+        if (cached.isNotEmpty) {
+          state = state.copyWith(deck: cached, isLoading: false);
+          return;
+        }
+      }
       state = state.copyWith(deck: deck, isLoading: false);
     } catch (e) {
       if (!mounted || load != _load) return;
+      if (!gemsMode) {
+        try {
+          final seen = HiveService.getSwipedKeys();
+          final cached = HiveService.getCachedDeck()
+              .where((m) => !seen.contains(m.mediaKey))
+              .toList();
+          if (cached.isNotEmpty) {
+            state = state.copyWith(deck: cached, isLoading: false);
+            return;
+          }
+        } catch (_) {}
+      }
       state = state.copyWith(
         isLoading: false,
         error: 'Something went wrong. Tap to retry.',

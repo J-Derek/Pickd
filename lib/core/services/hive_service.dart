@@ -3,6 +3,8 @@ import 'dart:ui';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../config/mood_config.dart';
 import '../models/media_item.dart';
+import '../models/movie_model.dart';
+import '../models/tv_model.dart';
 
 import '../models/user_profile_model.dart';
 
@@ -250,5 +252,101 @@ class HiveService {
   static Future<void> setWatchRegion(String code) async {
     if (!Hive.isBoxOpen(_prefsBoxName)) return;
     await Hive.box<String>(_prefsBoxName).put('watchRegion', code);
+  }
+
+  // ─── Update Checker Preferences ──────────────────────────────
+  static DateTime? getLastUpdateCheckAt() {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return null;
+    final raw = Hive.box<String>(_prefsBoxName).get('lastUpdateCheckAt');
+    return raw == null ? null : DateTime.tryParse(raw);
+  }
+
+  static Future<void> setLastUpdateCheckAt(DateTime time) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    await Hive.box<String>(_prefsBoxName)
+        .put('lastUpdateCheckAt', time.toIso8601String());
+  }
+
+  static String? getDismissedUpdateVersion() {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return null;
+    return Hive.box<String>(_prefsBoxName).get('dismissedUpdateVersion');
+  }
+
+  static Future<void> setDismissedUpdateVersion(String version) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    await Hive.box<String>(_prefsBoxName)
+        .put('dismissedUpdateVersion', version);
+  }
+
+  // ─── Offline Deck Pre-Cache (up to 25 cards) ─────────────────
+  static Future<void> saveCachedDeck(List<MediaItem> items) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    final payload = [
+      for (final item in items.take(25))
+        {
+          'id': item.id,
+          'mediaType': item.isTv ? 'tv' : 'movie',
+          'title': item.title,
+          'overview': item.overview,
+          'posterPath': item.posterPath,
+          'backdropPath': item.backdropPath,
+          'voteAverage': item.voteAverage,
+          'popularity': item.popularity,
+          'genreIds': item.genreIds,
+          'year': item.year,
+        },
+    ];
+    await Hive.box<String>(_prefsBoxName)
+        .put('cachedDeck', jsonEncode(payload));
+  }
+
+  static List<MediaItem> getCachedDeck() {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return const [];
+    final raw = Hive.box<String>(_prefsBoxName).get('cachedDeck');
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final list = jsonDecode(raw) as List;
+      return [
+        for (final entry in list)
+          if (entry is Map<String, dynamic>)
+            entry['mediaType'] == 'tv'
+                ? MediaItem.tv(TvModel(
+                    id: (entry['id'] as num).toInt(),
+                    name: entry['title'] as String? ?? '',
+                    overview: entry['overview'] as String? ?? '',
+                    posterPath: entry['posterPath'] as String?,
+                    backdropPath: entry['backdropPath'] as String?,
+                    voteAverage:
+                        (entry['voteAverage'] as num?)?.toDouble() ?? 0.0,
+                    popularity:
+                        (entry['popularity'] as num?)?.toDouble() ?? 0.0,
+                    genreIds: (entry['genreIds'] as List? ?? const [])
+                        .map((e) => (e as num).toInt())
+                        .toList(),
+                    firstAirDate: (entry['year'] as num? ?? 0) > 0
+                        ? '${entry['year']}-01-01'
+                        : '',
+                  ))
+                : MediaItem.movie(MovieModel(
+                    id: (entry['id'] as num).toInt(),
+                    title: entry['title'] as String? ?? '',
+                    overview: entry['overview'] as String? ?? '',
+                    posterPath: entry['posterPath'] as String?,
+                    backdropPath: entry['backdropPath'] as String?,
+                    voteAverage:
+                        (entry['voteAverage'] as num?)?.toDouble() ?? 0.0,
+                    popularity:
+                        (entry['popularity'] as num?)?.toDouble() ?? 0.0,
+                    genreIds: (entry['genreIds'] as List? ?? const [])
+                        .map((e) => (e as num).toInt())
+                        .toList(),
+                    releaseDate: (entry['year'] as num? ?? 0) > 0
+                        ? '${entry['year']}-01-01'
+                        : '',
+                  )),
+      ];
+    } catch (_) {
+      return const [];
+    }
   }
 }

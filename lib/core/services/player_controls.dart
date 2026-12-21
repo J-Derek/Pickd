@@ -45,4 +45,13 @@ class PlayerControls {
       );
     } catch (_) {}
   }
+
+  static Future<String> getAppVersion() async {
+    try {
+      final version = await channel.invokeMethod<String>('getAppVersion');
+      return (version == null || version.isEmpty) ? '2.0.0' : version;
+    } catch (_) {
+      return '2.0.0';
+    }
+  }
 }

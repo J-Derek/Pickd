@@ -9,7 +9,10 @@ Work stopped mid-task because tokens ran out. Everything is local; nothing below
   - Shops left out of the services list: committed (`69103f3`), not reviewed.
   - Film info in the full-screen trailer: finished and passing tests (`test/trailer_test.dart`).
   - Brightness and volume slides: finished via `com.pickd.pickd/player_controls` platform channel in `MainActivity.kt` + `lib/core/services/player_controls.dart` (no new package). Left strip controls brightness, right strip controls volume, both stay outside the video `Rect`, and brightness resets to system on fullscreen exit, close, `dispose()`, and app background.
-  - `flutter analyze` clean (only the known `anonKey` note); `flutter test` passes **122/122**. Not yet tested on a real phone.
+  - GitHub Release update checker: `getAppVersion` in `MainActivity.kt` + `lib/core/services/update_service.dart` (24h throttle, `.apk` asset URL, dismissible) + `Check for updates` row in Profile.
+  - Hold-to-Peek Quick Preview (`#12`): `lib/core/widgets/quick_peek_sheet.dart` on long-press of any card in `MediaDeck` (instant darkroom sheet, zero WebView lag).
+  - Offline 25-Card Deck Pre-Cache (`#14`): `HiveService.saveCachedDeck` / `getCachedDeck` (caps at 25, preserves overview/backdrop/genres/popularity) + automatic fallback in `SwipeDeckNotifier.loadDeck`.
+  - `flutter analyze` clean (only the known `anonKey` note); `flutter test` passes **127/127**. Not yet tested on a real phone.
 - **`feature/omdb-ratings` (`2c8cfbc`, from `dev`):** built, waiting for the user to activate the OMDb key. Real scores not seen yet.
 - **Next, one at a time:** offline deck and hold-to-peek preview, then Pick Together rooms (`docs/v2-roadmap-ideas.md`).
 - **Phone check to do:** first swipe after the guest prompt, Watchlist, credit on Profile, data kept after a restart, crash log, country picker, trailer controls, sign-in (the user types the email and password). Then clear the test picks from the phone.

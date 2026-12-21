@@ -1,6 +1,6 @@
 # Taste Engine & V2 Tasks
 
-> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Open now: offline deck, hold-to-peek, Pick Together, phone check of `feature/trailer-controls` (film info + brightness and volume slides are done, 122/122 tests pass).
+> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Open now: Pick Together rooms, Cinema DNA card, real phone check of `feature/trailer-controls` (film info, brightness/volume slides, GitHub update checker, Hold-to-Peek, and Offline 25-card deck cache are all done — 127/127 tests pass).
 
 Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md).
 

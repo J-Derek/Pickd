@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/models/media_item.dart';
@@ -11,6 +12,7 @@ import '../../../core/services/hive_service.dart';
 import '../../../core/services/supabase_auth_service.dart';
 import '../../../core/services/supabase_db_service.dart';
 import '../../../core/services/tmdb_service.dart';
+import '../../../core/services/update_service.dart';
 import '../../../core/widgets/cinema_surface.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/custom_snackbar.dart';
@@ -129,6 +131,47 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  Future<void> _checkForUpdates() async {
+    final info = await UpdateService.checkForUpdate(force: true);
+    if (!mounted) return;
+    if (info == null) {
+      showCustomSnackBar(context,
+          message: 'Pickd is up to date', isSuccess: true);
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppTheme.bgSurface,
+        title: Text('Update available (${info.version})'),
+        content: Text(
+          info.notes.isEmpty
+              ? 'A newer version of Pickd is available on GitHub.'
+              : info.notes,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              HiveService.setDismissedUpdateVersion(info.version);
+              Navigator.of(dialogContext).pop();
+            },
+            child: const Text('Later'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              launchUrl(
+                Uri.parse(info.downloadUrl),
+                mode: LaunchMode.externalApplication,
+              );
+            },
+            child: const Text('Download update'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _signOut() async {
     final sure = await confirm(
       context,
@@ -212,6 +255,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   const Divider(height: 1, color: AppTheme.line),
                   _row(LucideIcons.info, 'How Pickd works',
                       () => _showSheet(const HowToUseSheet())),
+                  const Divider(height: 1, color: AppTheme.line),
+                  _row(LucideIcons.download, 'Check for updates',
+                      _checkForUpdates),
                   const Divider(height: 1, color: AppTheme.line),
                   _row(LucideIcons.rotateCcw, 'Reset recommendations',
                       _resetHistory),

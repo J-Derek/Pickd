@@ -61,6 +61,11 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
 
+                    "getAppVersion" -> {
+                        val info = packageManager.getPackageInfo(packageName, 0)
+                        result.success(info.versionName ?: "2.0.0")
+                    }
+
                     else -> result.notImplemented()
                 }
             }
