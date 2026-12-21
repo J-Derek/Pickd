@@ -182,6 +182,9 @@ class TmdbService {
     List<int> keywordIds = const [],
     String? allGenres,
     List<int> peopleIds = const [],
+    List<int>? watchProviderIds,
+    String? watchRegion,
+    int? maxRuntimeMinutes,
   }) async {
     try {
       final params = <String, dynamic>{
@@ -203,8 +206,22 @@ class TmdbService {
       if (keywordIds.isNotEmpty) {
         params['with_keywords'] = keywordIds.join('|');
       }
+      if (watchProviderIds != null && watchProviderIds.isNotEmpty) {
+        params['with_watch_providers'] = watchProviderIds.join('|');
+        params['watch_region'] = watchRegion ?? 'US';
+      }
+      if (maxRuntimeMinutes != null) {
+        params['with_runtime.lte'] = maxRuntimeMinutes;
+      }
       if (peopleIds.isNotEmpty) {
         params['with_people'] = peopleIds.join('|');
+      }
+      if (watchProviderIds != null && watchProviderIds.isNotEmpty) {
+        params['with_watch_providers'] = watchProviderIds.join('|');
+        params['watch_region'] = watchRegion ?? 'US';
+      }
+      if (maxRuntimeMinutes != null) {
+        params['with_runtime.lte'] = maxRuntimeMinutes;
       }
       if (maxYear != null) {
         params['primary_release_date.lte'] = '$maxYear-12-31';
@@ -449,6 +466,9 @@ class TmdbService {
     bool failOnError = false,
     List<int> keywordIds = const [],
     String? allGenres,
+    List<int>? watchProviderIds,
+    String? watchRegion,
+    int? maxRuntimeMinutes,
   }) async {
     try {
       final params = <String, dynamic>{
@@ -469,6 +489,13 @@ class TmdbService {
       }
       if (keywordIds.isNotEmpty) {
         params['with_keywords'] = keywordIds.join('|');
+      }
+      if (watchProviderIds != null && watchProviderIds.isNotEmpty) {
+        params['with_watch_providers'] = watchProviderIds.join('|');
+        params['watch_region'] = watchRegion ?? 'US';
+      }
+      if (maxRuntimeMinutes != null) {
+        params['with_runtime.lte'] = maxRuntimeMinutes;
       }
       if (maxYear != null) params['first_air_date.lte'] = '$maxYear-12-31';
       if (minYear != null) params['first_air_date.gte'] = '$minYear-01-01';

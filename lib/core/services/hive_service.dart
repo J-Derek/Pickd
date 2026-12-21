@@ -9,11 +9,13 @@ class HiveService {
   static const _swipeHistoryBoxName = 'swipeHistoryV2';
   static const _userProfileBoxName = 'userProfile';
   static const _recentSearchesBoxName = 'recentSearches';
+  static const _prefsBoxName = 'appPrefs';
 
   static Future<void> openBoxes() async {
     await Hive.openBox<UserProfileModel>(_userProfileBoxName);
     await Hive.openBox<String>(_swipeHistoryBoxName);
     await Hive.openBox<String>(_recentSearchesBoxName);
+    await Hive.openBox<String>(_prefsBoxName);
   }
 
   // ─── User Profile ─────────────────────────────────────────────
@@ -176,5 +178,39 @@ class HiveService {
     // Intentionally leaving recent searches since they are app-wide, 
     // or we can clear them too if required. We will clear them.
     await _recentSearchesBox.clear();
+  }
+
+  // ─── Watchable Tonight Preferences ───────────────────────────
+  static List<int> getStreamingProviderIds() {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return const [];
+    final raw = Hive.box<String>(_prefsBoxName).get('streamingProviderIds');
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      return (jsonDecode(raw) as List).map((e) => (e as num).toInt()).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static Future<void> setStreamingProviderIds(List<int> ids) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    await Hive.box<String>(_prefsBoxName)
+        .put('streamingProviderIds', jsonEncode(ids));
+  }
+
+  static bool getShortRuntimeOnly() {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return false;
+    return Hive.box<String>(_prefsBoxName).get('shortRuntimeOnly') == 'true';
+  }
+
+  static Future<void> setShortRuntimeOnly(bool value) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    await Hive.box<String>(_prefsBoxName)
+        .put('shortRuntimeOnly', value ? 'true' : 'false');
+  }
+
+  static String getWatchRegion() {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return 'US';
+    return Hive.box<String>(_prefsBoxName).get('watchRegion') ?? 'US';
   }
 }

@@ -229,24 +229,30 @@ class DiscoveryService {
     }
 
     final jobs = <Future<void>>[];
+    final providerIds = HiveService.getStreamingProviderIds();
+    final shortOnly = HiveService.getShortRuntimeOnly();
+    final tonightFilterActive = providerIds.isNotEmpty || shortOnly;
     final allSeeds = c.taste.seeds(isTv: isTv, page: c.page);
     final seeds = c.page == 1 ? allSeeds.take(4).toList() : allSeeds;
 
-    // Titles suggested by the liked seeds. A title several seeds suggest gains each.
-    for (final id in seeds) {
-      final strength = c.taste.strengthOf(isTv: isTv, id: id);
-      final title = seedTitles['${isTv ? 'tv' : 'movie'}_$id'];
-      final reason =
-          title != null ? 'Because you liked $title' : 'Matches your taste';
-      final recPages = c.page > 1 && seeds.length <= _fewSeeds
-          ? const [1, 2]
-          : const [1];
-      for (final page in recPages) {
-        jobs.add(_recs(isTv, id, page).then((list) {
-          for (final m in list) {
-            add(m, strength, reason);
-          }
-        }));
+    // Titles suggested by the liked seeds. Skipped when Watchable Tonight
+    // filters are active so every card comes from filtered /discover queries.
+    if (!tonightFilterActive) {
+      for (final id in seeds) {
+        final strength = c.taste.strengthOf(isTv: isTv, id: id);
+        final title = seedTitles['${isTv ? 'tv' : 'movie'}_$id'];
+        final reason =
+            title != null ? 'Because you liked $title' : 'Matches your taste';
+        final recPages = c.page > 1 && seeds.length <= _fewSeeds
+            ? const [1, 2]
+            : const [1];
+        for (final page in recPages) {
+          jobs.add(_recs(isTv, id, page).then((list) {
+            for (final m in list) {
+              add(m, strength, reason);
+            }
+          }));
+        }
       }
     }
 
@@ -453,6 +459,9 @@ class DiscoveryService {
     final minYear = (gems || c.allowOld) ? null : 1991;
     final maxPopularity = gems ? Env.hiddenGemMaxPopularity : null;
     final maxYear = gems ? Env.hiddenGemMaxYear : null;
+    final providerIds = HiveService.getStreamingProviderIds();
+    final watchRegion = HiveService.getWatchRegion();
+    final maxRuntime = HiveService.getShortRuntimeOnly() ? 95 : null;
     if (isTv) {
       final shows = await TmdbService.discoverTv(
         genreIds: genres,
@@ -462,6 +471,9 @@ class DiscoveryService {
         maxYear: maxYear,
         minYear: minYear,
         page: c.page,
+        watchProviderIds: providerIds.isEmpty ? null : providerIds,
+        watchRegion: watchRegion,
+        maxRuntimeMinutes: maxRuntime,
       );
       return [for (final s in shows) MediaItem.tv(s)];
     }
@@ -474,8 +486,38 @@ class DiscoveryService {
       maxYear: maxYear,
       minYear: minYear,
       page: c.page,
+      watchProviderIds: providerIds.isEmpty ? null : providerIds,
+      watchRegion: watchRegion,
+      maxRuntimeMinutes: maxRuntime,
     );
     return [for (final m in movies) MediaItem.movie(m)];
+  }
+
+  /// Builds a temporary 15-card micro-deck seeded from a single movie or TV show.
+  static Future<List<MediaItem>> buildMicroDeck(MediaItem seed) async {
+    final results = await Future.wait([
+      seed.isTv
+          ? TmdbService.getTvRecommendations(seed.id)
+              .then((list) => [for (final s in list) MediaItem.tv(s)])
+          : TmdbService.getRecommendations(seed.id)
+              .then((list) => [for (final m in list) MediaItem.movie(m)]),
+      seed.isTv
+          ? TmdbService.getTvSimilar(seed.id)
+              .then((list) => [for (final s in list) MediaItem.tv(s)])
+          : TmdbService.getSimilar(seed.id)
+              .then((list) => [for (final m in list) MediaItem.movie(m)]),
+      TmdbService.getSeedDetails(seed.id, isTv: seed.isTv),
+    ]);
+    final recs = results[0] as List<MediaItem>;
+    final similar = results[1] as List<MediaItem>;
+    final seen = <String>{seed.mediaKey};
+    final out = <MediaItem>[];
+    for (final item in [...recs, ...similar]) {
+      if (item.posterPath == null) continue;
+      if (seen.add(item.mediaKey)) out.add(item);
+      if (out.length >= 15) break;
+    }
+    return out;
   }
 
   // ─── Genre helpers ───────────────────────────────────────────
