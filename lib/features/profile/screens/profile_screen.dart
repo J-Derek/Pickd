@@ -226,6 +226,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: 16),
+            // Both credits are required by the TMDB terms.
+            Text(
+              'This product uses the TMDB API but is not endorsed or certified '
+              'by TMDB. Streaming information is from JustWatch.',
+              textAlign: TextAlign.center,
+              style: AppTheme.text(12, color: AppTheme.textSecondary),
+            ),
           ],
         ),
       ),
