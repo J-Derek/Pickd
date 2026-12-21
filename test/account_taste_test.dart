@@ -51,6 +51,7 @@ void main() {
   }
 
   final past = DateTime.now().subtract(const Duration(days: 1));
+  final later = DateTime.now().add(const Duration(days: 1));
 
   group('Hidden gems', () {
     Future<void> openGems(WidgetTester tester, ProviderContainer container) async {
@@ -76,6 +77,36 @@ void main() {
       container.read(swipeDeckProvider.notifier).forgetAccountTaste();
       await openGems(tester, container);
       expect(learnedFrom(7), isFalse);
+    });
+  });
+
+  group('Reset recommendations', () {
+    test('lasts after a restart, and later saves count again', () async {
+      final db = FakeAccountDb([FakeAccountDb.row(7, past)]);
+      app(db).read(swipeDeckProvider.notifier).forgetAccountTaste();
+
+      await app(db).read(swipeDeckProvider.notifier).loadDeck();
+      expect(learnedFrom(7), isFalse);
+
+      db.watchlist.add(FakeAccountDb.row(8, later));
+      await app(db).read(swipeDeckProvider.notifier).loadDeck();
+      expect(learnedFrom(8), isTrue);
+      expect(learnedFrom(7), isFalse);
+    });
+
+    test('leaves another account on this phone alone', () async {
+      final db = FakeAccountDb([FakeAccountDb.row(7, past)]);
+      app(db).read(swipeDeckProvider.notifier).forgetAccountTaste();
+      await app(db, user: 'b').read(swipeDeckProvider.notifier).loadDeck();
+      expect(learnedFrom(7), isTrue);
+    });
+
+    test('is forgotten on sign-out', () async {
+      final db = FakeAccountDb([FakeAccountDb.row(7, past)]);
+      app(db).read(swipeDeckProvider.notifier).forgetAccountTaste();
+      await HiveService.clearAllUserData();
+      await app(db).read(swipeDeckProvider.notifier).loadDeck();
+      expect(learnedFrom(7), isTrue);
     });
   });
 }

@@ -183,6 +183,20 @@ class HiveService {
     }
   }
 
+  // ─── Reset recommendations ───────────────────────────────────
+  /// When this account last pressed Reset recommendations on this phone.
+  static DateTime? getTasteResetAt(String userId) {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return null;
+    return DateTime.tryParse(
+        Hive.box<String>(_prefsBoxName).get('tasteResetAt_$userId') ?? '');
+  }
+
+  static Future<void> setTasteResetAt(String userId, DateTime time) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    await Hive.box<String>(_prefsBoxName)
+        .put('tasteResetAt_$userId', time.toUtc().toIso8601String());
+  }
+
   // ─── Watchable Tonight Preferences ───────────────────────────
   static List<int> getStreamingProviderIds() {
     if (!Hive.isBoxOpen(_prefsBoxName)) return const [];
