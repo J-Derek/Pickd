@@ -210,6 +210,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     onChanged: (value) => _setAllowOld(profile, value),
                   ),
                   const Divider(height: 1, color: AppTheme.line),
+                  _row(LucideIcons.info, 'How Pickd works',
+                      () => _showSheet(const HowToUseSheet())),
+                  const Divider(height: 1, color: AppTheme.line),
                   _row(LucideIcons.rotateCcw, 'Reset recommendations',
                       _resetHistory),
                   if (!isGuest) ...[

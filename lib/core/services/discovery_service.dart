@@ -49,9 +49,16 @@ class DiscoveryService {
   // Seed answers are the same on every page and every load, so they are kept
   // for this app run. Empty or failed answers are asked again.
   static final Map<String, Future<dynamic>> _cache = {};
+  static final Map<String, String> _reasons = {};
+
+  /// Short human-readable reason why [mediaKey] was picked in the latest deck.
+  static String? reasonFor(String mediaKey) => _reasons[mediaKey];
 
   @visibleForTesting
-  static void clearCache() => _cache.clear();
+  static void clearCache() {
+    _cache.clear();
+    _reasons.clear();
+  }
 
   static Future<T> _memo<T>(
     String key,
@@ -91,11 +98,20 @@ class DiscoveryService {
       for (final r in accountRows)
         if (!own.contains('${r['mediaType']}_${r['id']}')) r,
     ];
+    final seedTitles = <String, String>{
+      for (final r in rows)
+        if (r['title'] is String && (r['title'] as String).isNotEmpty)
+          '${r['mediaType']}_${r['id']}': r['title'] as String,
+    };
+    final knownGenres = <String>{
+      for (final r in rows)
+        if (r['genreIds'] is List && (r['genreIds'] as List).isNotEmpty)
+          '${r['mediaType']}_${r['id']}',
+    };
     final wantMovies = filter != MediaFilter.tvOnly;
     final wantTv = filter != MediaFilter.moviesOnly;
 
-    // First read the seed ids, then look up the strongest few for their genres,
-    // keywords and credits, then learn the taste with those genres.
+    // On page 1, only look up details for favourites missing genres to keep cold start fast.
     final first = TasteProfile.from(
       history: rows,
       favouriteMovieIds: tasteSeedMovieIds,
@@ -104,14 +120,16 @@ class DiscoveryService {
     final lookups = <(bool, int)>[
       if (wantMovies)
         for (final id in {
-          ...first.seeds(isTv: false).take(_detailSeeds),
-          ...tasteSeedMovieIds.take(_detailSeeds), // their genres are not stored
+          if (page >= 2) ...first.seeds(isTv: false).take(_detailSeeds),
+          for (final id in tasteSeedMovieIds.take(_detailSeeds))
+            if (page >= 2 || !knownGenres.contains('movie_$id')) id,
         })
           (false, id),
       if (wantTv)
         for (final id in {
-          ...first.seeds(isTv: true).take(_detailSeeds),
-          ...tasteSeedTvIds.take(_detailSeeds),
+          if (page >= 2) ...first.seeds(isTv: true).take(_detailSeeds),
+          for (final id in tasteSeedTvIds.take(_detailSeeds))
+            if (page >= 2 || !knownGenres.contains('tv_$id')) id,
         })
           (true, id),
     ];
@@ -145,11 +163,15 @@ class DiscoveryService {
       page: page,
     );
 
+    if (page == 1) _reasons.clear();
+
     final pools = await Future.wait([
       wantMovies
-          ? _pool(false, ctx, detailsByKey)
+          ? _pool(false, ctx, detailsByKey, seedTitles)
           : Future.value(<MediaItem>[]),
-      wantTv ? _pool(true, ctx, detailsByKey) : Future.value(<MediaItem>[]),
+      wantTv
+          ? _pool(true, ctx, detailsByKey, seedTitles)
+          : Future.value(<MediaItem>[]),
     ]);
     final movieItems = pools[0];
     final tvItems = pools[1];
@@ -191,25 +213,38 @@ class DiscoveryService {
     bool isTv,
     _Ctx c,
     Map<String, SeedDetails> details,
+    Map<String, String> seedTitles,
   ) async {
     final items = <String, MediaItem>{};
     final agreement = <String, double>{};
+    final bestHit = <String, double>{};
 
-    void add(MediaItem item, double hit) {
+    void add(MediaItem item, double hit, [String? reason]) {
       items.putIfAbsent(item.mediaKey, () => item);
       agreement[item.mediaKey] = (agreement[item.mediaKey] ?? 0) + hit;
+      if (reason != null && hit >= (bestHit[item.mediaKey] ?? -1)) {
+        bestHit[item.mediaKey] = hit;
+        _reasons[item.mediaKey] = reason;
+      }
     }
 
     final jobs = <Future<void>>[];
-    final seeds = c.taste.seeds(isTv: isTv, page: c.page);
+    final allSeeds = c.taste.seeds(isTv: isTv, page: c.page);
+    final seeds = c.page == 1 ? allSeeds.take(4).toList() : allSeeds;
 
     // Titles suggested by the liked seeds. A title several seeds suggest gains each.
     for (final id in seeds) {
       final strength = c.taste.strengthOf(isTv: isTv, id: id);
-      for (final page in seeds.length <= _fewSeeds ? const [1, 2] : const [1]) {
+      final title = seedTitles['${isTv ? 'tv' : 'movie'}_$id'];
+      final reason =
+          title != null ? 'Because you liked $title' : 'Matches your taste';
+      final recPages = c.page > 1 && seeds.length <= _fewSeeds
+          ? const [1, 2]
+          : const [1];
+      for (final page in recPages) {
         jobs.add(_recs(isTv, id, page).then((list) {
           for (final m in list) {
-            add(m, strength);
+            add(m, strength, reason);
           }
         }));
       }
@@ -227,59 +262,66 @@ class DiscoveryService {
       }));
     }
 
-    // The two genre mixes they like most, best known first. A single genre is far
-    // too loose: comedy alone says little, romance with comedy says a lot.
+    // The two genre mixes they like most, best known first.
     if (c.moodMovie.isEmpty) {
-      final pairs = <String>{
+      final pairs = <(int, int, String)>{
         for (final (a, b) in c.taste.topPairs(2))
-          isTv ? '${toTvGenre(a)},${toTvGenre(b)}' : '$a,$b',
+          (
+            a,
+            b,
+            isTv ? '${toTvGenre(a)},${toTvGenre(b)}' : '$a,$b',
+          ),
       };
-      for (final pair in pairs) {
+      for (final (a, b, pair) in pairs) {
+        final la = kGenreLabels[a];
+        final lb = kGenreLabels[b];
+        final reason = (la != null && lb != null) ? '$la · $lb' : 'Matches your taste';
         jobs.add(_discover(isTv, c, allGenres: pair).then((list) {
           for (final m in list) {
-            add(m, _mixHit);
+            add(m, _mixHit, reason);
           }
         }));
       }
     }
 
-    // Keywords and people shared by the strongest seeds, one discover call each.
-    final strongest = [
-      for (final id in seeds.take(_detailSeeds))
-        if (details['${isTv ? 'tv' : 'movie'}_$id'] != null)
-          details['${isTv ? 'tv' : 'movie'}_$id']!,
-    ];
-    if (strongest.isNotEmpty) {
-      final counts = <int, int>{};
-      for (final d in strongest) {
-        for (final k in d.keywordIds.toSet()) {
-          counts[k] = (counts[k] ?? 0) + 1;
-        }
-      }
-      final keywords = (counts.entries.toList()
-            ..sort((a, b) => a.value != b.value
-                ? b.value.compareTo(a.value)
-                : a.key.compareTo(b.key)))
-          // A theme only one title has says little about the taste.
-          .where((e) => e.value > 1 || strongest.length == 1)
-          .take(3)
-          .map((e) => e.key)
-          .toList();
-      if (keywords.isNotEmpty) {
-        jobs.add(_discover(isTv, c, keywords: keywords).then((list) {
-          for (final m in list) {
-            add(m, _sideHit);
+    // Keywords and director calls run from page 2 onwards so page 1 stays fast.
+    if (c.page >= 2) {
+      final strongest = [
+        for (final id in seeds.take(_detailSeeds))
+          if (details['${isTv ? 'tv' : 'movie'}_$id'] != null)
+            details['${isTv ? 'tv' : 'movie'}_$id']!,
+      ];
+      if (strongest.isNotEmpty) {
+        final counts = <int, int>{};
+        for (final d in strongest) {
+          for (final k in d.keywordIds.toSet()) {
+            counts[k] = (counts[k] ?? 0) + 1;
           }
-        }));
-      }
-      if (!isTv) {
-        final people = strongest.first.personIds.take(2).toList();
-        if (people.isNotEmpty) {
-          jobs.add(_discover(isTv, c, people: people).then((list) {
+        }
+        final keywords = (counts.entries.toList()
+              ..sort((a, b) => a.value != b.value
+                  ? b.value.compareTo(a.value)
+                  : a.key.compareTo(b.key)))
+            .where((e) => e.value > 1 || strongest.length == 1)
+            .take(3)
+            .map((e) => e.key)
+            .toList();
+        if (keywords.isNotEmpty) {
+          jobs.add(_discover(isTv, c, keywords: keywords).then((list) {
             for (final m in list) {
-              add(m, _sideHit);
+              add(m, _sideHit, 'Similar vibe to your picks');
             }
           }));
+        }
+        if (!isTv) {
+          final people = strongest.first.directorIds.take(1).toList();
+          if (people.isNotEmpty) {
+            jobs.add(_discover(isTv, c, people: people).then((list) {
+              for (final m in list) {
+                add(m, _sideHit, 'From a director you like');
+              }
+            }));
+          }
         }
       }
     }
@@ -296,6 +338,14 @@ class DiscoveryService {
       );
       for (final m in extra) {
         add(MediaItem.movie(m), 0);
+      }
+      kept = [for (final m in items.values) if (_passes(m, c, isTv)) m];
+    }
+
+    // Cold-start discover blend before trending when user has no seeds and no genres.
+    if (seeds.isEmpty && genres.isEmpty && !c.gemsMode && kept.length < _fullPool) {
+      for (final m in await _discover(isTv, c)) {
+        add(m, 0);
       }
       kept = [for (final m in items.values) if (_passes(m, c, isTv)) m];
     }

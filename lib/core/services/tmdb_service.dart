@@ -25,24 +25,35 @@ class MediaVideo {
   String get thumbnailUrl => 'https://img.youtube.com/vi/$key/hqdefault.jpg';
 }
 
-typedef CastMember = ({String name, String character, String? photoUrl});
+typedef CreditPerson = ({int? id, String name});
+typedef CastMember = ({int? id, String name, String character, String? photoUrl});
 
 class MediaCredits {
   final String? director;
+  final List<CreditPerson> directors;
   final List<CastMember> cast;
 
-  const MediaCredits({this.director, this.cast = const []});
+  const MediaCredits({
+    this.director,
+    this.directors = const [],
+    this.cast = const [],
+  });
 
   factory MediaCredits.fromJson(Map<String, dynamic> json) {
     final directors = [
       for (final c in json['crew'] as List? ?? const [])
-        if (c['job'] == 'Director') c['name'] as String,
+        if (c['job'] == 'Director' && c['name'] is String)
+          (id: (c['id'] as num?)?.toInt(), name: c['name'] as String),
     ];
     return MediaCredits(
-      director: directors.isEmpty ? null : directors.join(', '),
+      director: directors.isEmpty
+          ? null
+          : directors.map((d) => d.name).join(', '),
+      directors: directors,
       cast: [
         for (final c in (json['cast'] as List? ?? const []).take(10))
           (
+            id: (c['id'] as num?)?.toInt(),
             name: c['name'] as String? ?? '',
             character: c['character'] as String? ?? '',
             photoUrl: c['profile_path'] == null

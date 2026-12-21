@@ -339,13 +339,31 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     );
   }
 
-  Future<void> _openProvider(String link) async {
-    final uri = Uri.parse(link);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
-    } else if (mounted) {
-      showCustomSnackBar(context,
-          message: 'Could not open that link', isError: true);
+  Uri _personUrl(String name, {int? id}) => id != null
+      ? Uri.parse('https://www.themoviedb.org/person/$id')
+      : Uri.https('www.themoviedb.org', '/search/person', {'query': name});
+
+  Uri _tmdbMediaUrl(MediaItem item) => Uri.parse(
+      'https://www.themoviedb.org/${item.isTv ? 'tv' : 'movie'}/${item.id}');
+
+  Uri _tmdbWatchUrl(MediaItem item) => Uri.parse(
+      'https://www.themoviedb.org/${item.isTv ? 'tv' : 'movie'}/${item.id}/watch');
+
+  Uri _networkUrl(String name) =>
+      Uri.https('www.themoviedb.org', '/search/network', {'query': name});
+
+  Future<void> _openExternalUrl(Uri uri) async {
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        showCustomSnackBar(context,
+            message: 'Could not open that link', isError: true);
+      }
+    } catch (_) {
+      if (mounted) {
+        showCustomSnackBar(context,
+            message: 'Could not open that link', isError: true);
+      }
     }
   }
 
@@ -520,10 +538,21 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                         children: [
                           SizedBox(
                             width: 92,
-                            child: Poster(
-                              item,
-                              radius: AppTheme.radiusSmall,
-                              elevated: true,
+                            child: Semantics(
+                              button: true,
+                              label: 'Open ${item.title} on TMDB',
+                              onTap: () => _openExternalUrl(_tmdbMediaUrl(item)),
+                              excludeSemantics: true,
+                              child: BouncyTap(
+                                onTap: () =>
+                                    _openExternalUrl(_tmdbMediaUrl(item)),
+                                haptic: TapHaptic.selection,
+                                child: Poster(
+                                  item,
+                                  radius: AppTheme.radiusSmall,
+                                  elevated: true,
+                                ),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 16),
@@ -602,7 +631,18 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                         ..._seriesInfo(item)
                       else if (_credits.director case final director?) ...[
                         const SizedBox(height: 20),
-                        _factsCard([('DIRECTOR', director)]),
+                        _factsCard([
+                          (
+                            'DIRECTOR',
+                            director,
+                            _credits.directors.isEmpty
+                                ? () => _openExternalUrl(_personUrl(director))
+                                : () => _openExternalUrl(_personUrl(
+                                      _credits.directors.first.name,
+                                      id: _credits.directors.first.id,
+                                    )),
+                          ),
+                        ]),
                       ],
                       if (_watchProviders.isNotEmpty) ..._whereToWatch(item),
                     ],
@@ -770,8 +810,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
         ? 0
         : (runtimes.reduce((a, b) => a + b) / runtimes.length).round();
     final episodes = item.numberOfEpisodes ?? 0;
-    final facts = [
-      if (status.isNotEmpty) ('STATUS', status),
+    final facts = <(String, String, VoidCallback?)>[
+      if (status.isNotEmpty) ('STATUS', status, null),
       if (start > 0)
         (
           'AIRED',
@@ -779,12 +819,21 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
               ? '$start to now'
               : end > start
                   ? '$start to $end'
-                  : '$start'
+                  : '$start',
+          null,
         ),
       if ((item.createdBy ?? const []).isNotEmpty)
-        ('CREATED BY', item.createdBy!.join(', ')),
+        (
+          'CREATED BY',
+          item.createdBy!.join(', '),
+          () => _openExternalUrl(_personUrl(item.createdBy!.first)),
+        ),
       if ((item.networks ?? const []).isNotEmpty)
-        ('NETWORK', item.networks!.join(', ')),
+        (
+          'NETWORK',
+          item.networks!.join(', '),
+          () => _openExternalUrl(_networkUrl(item.networks!.first)),
+        ),
     ];
 
     return [
@@ -829,7 +878,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     ];
   }
 
-  Widget _factsCard(List<(String, String)> facts) => SizedBox(
+  Widget _factsCard(List<(String, String, VoidCallback?)> facts) => SizedBox(
         width: double.infinity,
         child: CinemaSurface(
           padding: const EdgeInsets.all(16),
@@ -837,7 +886,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
             spacing: 24,
             runSpacing: 14,
             children: [
-              for (final (label, value) in facts)
+              for (final (label, value, onTap) in facts)
                 SizedBox(
                   width: facts.length == 1 ? double.infinity : 132,
                   child: Column(
@@ -845,7 +894,25 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                     children: [
                       Text(label, style: AppTheme.kicker()),
                       const SizedBox(height: 4),
-                      Text(value, style: AppTheme.text(14, weight: 600)),
+                      if (onTap != null)
+                        BouncyTap(
+                          onTap: onTap,
+                          haptic: TapHaptic.selection,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(value,
+                                    style: AppTheme.text(14, weight: 600)),
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(LucideIcons.arrowUpRight,
+                                  size: 14, color: AppTheme.pick),
+                            ],
+                          ),
+                        )
+                      else
+                        Text(value, style: AppTheme.text(14, weight: 600)),
                     ],
                   ),
                 ),
@@ -867,38 +934,48 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (final person in _credits.cast)
-              MergeSemantics(
-                child: SizedBox(
-                  width: 92,
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 56,
-                        height: 56,
-                        foregroundDecoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: AppTheme.line),
+              Semantics(
+                button: true,
+                label: '${person.name}, view on TMDB',
+                onTap: () => _openExternalUrl(
+                    _personUrl(person.name, id: person.id)),
+                excludeSemantics: true,
+                child: BouncyTap(
+                  onTap: () => _openExternalUrl(
+                      _personUrl(person.name, id: person.id)),
+                  haptic: TapHaptic.selection,
+                  child: SizedBox(
+                    width: 92,
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 56,
+                          height: 56,
+                          foregroundDecoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppTheme.line),
+                          ),
+                          child: ClipOval(child: _portrait(person)),
                         ),
-                        child: ClipOval(child: _portrait(person)),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        person.name,
-                        maxLines: 2,
-                        textAlign: TextAlign.center,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTheme.text(12.5, weight: 600),
-                      ),
-                      if (person.character.isNotEmpty)
+                        const SizedBox(height: 8),
                         Text(
-                          person.character,
-                          maxLines: 1,
+                          person.name,
+                          maxLines: 2,
                           textAlign: TextAlign.center,
                           overflow: TextOverflow.ellipsis,
-                          style:
-                              AppTheme.text(12, color: AppTheme.textSecondary),
+                          style: AppTheme.text(12.5, weight: 600),
                         ),
-                    ],
+                        if (person.character.isNotEmpty)
+                          Text(
+                            person.character,
+                            maxLines: 1,
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTheme.text(12,
+                                color: AppTheme.textSecondary),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -947,9 +1024,9 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                       _ProviderChip(
                         name: name,
                         stream: groups[i].$1 == 'Stream',
-                        onTap: link == null
-                            ? null
-                            : () => _openProvider(link),
+                        onTap: () => _openExternalUrl(
+                          link != null ? Uri.parse(link) : _tmdbWatchUrl(item),
+                        ),
                       ),
                   ],
                 ),

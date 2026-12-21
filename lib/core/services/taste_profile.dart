@@ -7,6 +7,7 @@ class TasteWeights {
 
   // Signals. A title's strongest signal counts once.
   static const favourite = 3.0;
+  static const favFadeHalf = 6.0; // at 6 swiped likes, favourites drop to half weight
   static const heart = 3.0;
   static const save = 2.0;
   static const watchedUnrated = 0.5;
@@ -19,9 +20,9 @@ class TasteWeights {
   static const ratedMid = 0.5;
   static const ratedLow = -2.0;
 
-  // Newer swipes count a bit more: up to +30% for one from today, none after a year.
-  static const recentBoost = 0.3;
-  static const recentDays = 365.0;
+  // Newer swipes count more: up to +50% for today, none after 90 days.
+  static const recentBoost = 0.5;
+  static const recentDays = 90.0;
 
   // Genre and era averages are damped by this many pseudo-examples, so a few
   // swipes cannot push a genre far. [scale] maps a score into about -1 to 1.
@@ -44,10 +45,13 @@ class TasteWeights {
   static const quietVotes = 150; // a rating from few people is pulled towards 6.0
   static const fewVotesRating = 6.0;
   static const quietSpan = 3.5;
+  static const hubVotes = 8000; // above this, apply gentle familiarity dampening
+  static const hubMaxPenalty = 0.40;
 
   // Diversity.
   static const surpriseEvery = 5;
   static const surpriseRating = 7.2;
+  static const surpriseMinGenre = -0.15;
   static const maxRun = 3;
   // A genre may fill about its share of the liked titles plus this, and never
   // less than [minRoom], so one new interest does not push out the others.
@@ -76,11 +80,13 @@ int toMovieGenre(int tvGenre) {
 class SeedDetails {
   final List<int> genreIds; // the type's own genre ids
   final List<int> keywordIds;
+  final List<int> directorIds;
   final List<int> personIds; // director first, then the lead actor
 
   const SeedDetails({
     required this.genreIds,
     required this.keywordIds,
+    this.directorIds = const [],
     required this.personIds,
   });
 
@@ -108,6 +114,7 @@ class SeedDetails {
     return SeedDetails(
       genreIds: genres,
       keywordIds: keywords,
+      directorIds: director,
       personIds: [...director, ...lead],
     );
   }
@@ -170,13 +177,17 @@ class TasteProfile {
       final r = _parse(row, clock, genresByKey);
       if (r != null) put(r);
     }
+    final swipedLikes =
+        rows.values.where((r) => r.weight >= TasteWeights.seedFrom).length;
+    final favValue = TasteWeights.favourite /
+        (1 + swipedLikes / TasteWeights.favFadeHalf);
     for (final id in favouriteMovieIds) {
       final key = 'movie_$id';
-      put(_favourite(key, false, id, genresByKey[key]));
+      put(_favourite(key, false, id, genresByKey[key], favValue));
     }
     for (final id in favouriteTvIds) {
       final key = 'tv_$id';
-      put(_favourite(key, true, id, genresByKey[key]));
+      put(_favourite(key, true, id, genresByKey[key], favValue));
     }
 
     final genreSum = <int, double>{};
@@ -223,13 +234,19 @@ class TasteProfile {
     );
   }
 
-  static TasteRow _favourite(String key, bool isTv, int id, List<int>? genres) =>
+  static TasteRow _favourite(
+    String key,
+    bool isTv,
+    int id,
+    List<int>? genres,
+    double favValue,
+  ) =>
       TasteRow(
         key: key,
         isTv: isTv,
         id: id,
-        weight: TasteWeights.favourite,
-        value: TasteWeights.favourite,
+        weight: favValue,
+        value: favValue,
         favourite: true,
         genres: [for (final g in genres ?? const <int>[]) isTv ? toMovieGenre(g) : g],
         year: 0,
@@ -323,12 +340,23 @@ class TasteProfile {
     final favourites = [for (final r in liked) if (r.favourite) r];
     final swiped = [for (final r in liked) if (!r.favourite) r]
       ..sort((a, b) => b.value.compareTo(a.value));
-    final turns = <int>[
-      for (var i = 0; i < math.max(favourites.length, swiped.length); i++) ...[
-        if (i < swiped.length) swiped[i].id,
-        if (i < favourites.length) favourites[i].id,
-      ],
-    ];
+    final List<int> turns;
+    if (swiped.length >= 4) {
+      final all = [...swiped, ...favourites]
+        ..sort((a, b) {
+          final cmp = b.value.compareTo(a.value);
+          if (cmp != 0) return cmp;
+          return (a.favourite ? 1 : 0).compareTo(b.favourite ? 1 : 0);
+        });
+      turns = [for (final r in all) r.id];
+    } else {
+      turns = <int>[
+        for (var i = 0; i < math.max(favourites.length, swiped.length); i++) ...[
+          if (i < swiped.length) swiped[i].id,
+          if (i < favourites.length) favourites[i].id,
+        ],
+      ];
+    }
     if (turns.length <= TasteWeights.maxSeeds) return turns;
     final steady = turns.take(TasteWeights.steadySeeds).toList();
     final rest = turns.skip(TasteWeights.steadySeeds).toList();
@@ -369,15 +397,28 @@ class TasteProfile {
           : p.genres.map(genreScore).reduce((a, b) => a + b) / p.genres.length;
       final quality = ((rated(p) - TasteWeights.quietRating) / TasteWeights.quietSpan)
           .clamp(-1.0, 1.0).toDouble();
+      var hubPenalty = 0.0;
+      if (p.votes != null && p.votes! > TasteWeights.hubVotes) {
+        final excess = math.log(p.votes! / TasteWeights.hubVotes) / math.ln10;
+        hubPenalty =
+            (excess * 0.55).clamp(0.0, TasteWeights.hubMaxPenalty).toDouble();
+      }
       return TasteWeights.agreementShare * agree +
           TasteWeights.genreShare * genre +
           TasteWeights.eraShare * eraScore(p.year) +
-          TasteWeights.qualityShare * quality;
+          TasteWeights.qualityShare * quality -
+          hubPenalty;
     }
 
     final left = [for (final p in picks) (p, score(p))]
       ..sort((a, b) => b.$2.compareTo(a.$2));
-    final top = topGenres(3).toSet();
+    final topList = topGenres(3);
+    final top = topList.toSet();
+    final familyCore = topList.take(2).isNotEmpty &&
+        topList.take(2).every((g) => g == 16 || g == 10751) &&
+        genreScore(27) <= 0 &&
+        genreScore(80) <= 0 &&
+        genreScore(53) <= 0;
     final out = <String>[];
     final primaries = <int>[];
 
@@ -408,11 +449,22 @@ class TasteProfile {
     while (left.isNotEmpty) {
       var index = -1;
       if ((out.length + 1) % TasteWeights.surpriseEvery == 0) {
-        index = left.indexWhere((e) =>
-            rated(e.$1) >= TasteWeights.surpriseRating &&
-            e.$1.genres.isNotEmpty &&
-            // New to them, but never a genre they keep skipping.
-            e.$1.genres.every((g) => !top.contains(g) && genreScore(g) >= 0));
+        index = left.indexWhere((e) {
+          final g = e.$1.genres;
+          if (rated(e.$1) < TasteWeights.surpriseRating || g.isEmpty) {
+            return false;
+          }
+          if (!g.any((id) => !top.contains(id))) return false;
+          if (g.any((id) => genreScore(id) < TasteWeights.surpriseMinGenre)) {
+            return false;
+          }
+          if (familyCore &&
+              !g.any((id) =>
+                  id == 16 || id == 10751 || id == 12 || id == 14 || id == 35)) {
+            return false;
+          }
+          return true;
+        });
       }
       if (index < 0) {
         index = left.indexWhere((e) => !blocked(e.$1));

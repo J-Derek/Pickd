@@ -101,4 +101,21 @@ void main() {
     expect(profile.selectedMoodIds, ['12']);
     expect(profile.tasteSeedMovieIds, [1, 2, 3]);
   });
+
+  testWidgets('how to use sheet renders guide items and dismiss button',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.theme,
+      home: const Scaffold(body: HowToUseSheet()),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('How Pickd works'), findsOneWidget);
+    expect(find.text('Save (swipe right)'), findsOneWidget);
+    expect(find.text('Skip (swipe left)'), findsOneWidget);
+    expect(find.text('Seen it'), findsOneWidget);
+    expect(find.text('Undo'), findsOneWidget);
+    expect(find.text('Moods & filters'), findsOneWidget);
+    expect(find.text('Hidden Gems & Reset'), findsOneWidget);
+    expect(find.text('Got it'), findsOneWidget);
+  });
 }

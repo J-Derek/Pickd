@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -29,6 +31,11 @@ class TrailerFullScreenDialog extends StatefulWidget {
 
 class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
   late YoutubePlayerController _controller;
+  StreamSubscription<YoutubePlayerValue>? _sub;
+  Timer? _loadTimer;
+  YoutubeError _error = YoutubeError.none;
+  bool _ready = false;
+  bool _timedOut = false;
 
   @override
   void initState() {
@@ -44,14 +51,45 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
       params: const YoutubePlayerParams(
         showControls: true,
         showFullscreenButton: false,
+        origin: 'https://com.pickd.pickd',
+        privacyEnhancedMode: false,
       ),
     );
+    _loadTimer = Timer(const Duration(seconds: 10), () {
+      if (mounted && !_ready) {
+        setState(() => _timedOut = true);
+      }
+    });
     // Runs for both the header button and the player's own fullscreen button.
     _controller.setFullScreenListener(_onFullscreenChanged);
+    _sub = _controller.listen((value) {
+      if (value.playerState == PlayerState.playing || value.hasError) {
+        debugPrint(
+            'Trailer state: ${value.playerState} error: ${value.error}');
+      }
+      final nowReady = value.playerState != PlayerState.unknown ||
+          value.metaData.videoId.isNotEmpty;
+      if (!_ready && nowReady) {
+        _loadTimer?.cancel();
+        if (mounted) {
+          setState(() {
+            _ready = true;
+            _timedOut = false;
+            _error = value.error;
+          });
+        }
+        return;
+      }
+      if (mounted && value.error != _error) {
+        setState(() => _error = value.error);
+      }
+    });
   }
 
   @override
   void dispose() {
+    _loadTimer?.cancel();
+    _sub?.cancel();
     _controller.setFullScreenListener((_) {});
     _restoreSystemUi();
     _controller.close();
@@ -100,17 +138,100 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
           children: [
             _header(),
             Expanded(
-              child: Center(
-                child: YoutubePlayer(
-                  controller: _controller,
-                  aspectRatio: 16 / 9,
-                  // Our listener owns the orientation; no auto-enter on rotation.
-                  autoFullScreen: false,
-                ),
-              ),
+              child: (_error != YoutubeError.none || _timedOut)
+                  ? Center(child: _errorFallback())
+                  : Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Center(
+                          child: YoutubePlayer(
+                            controller: _controller,
+                            aspectRatio: 16 / 9,
+                            // Our listener owns the orientation; no auto-enter on rotation.
+                            autoFullScreen: false,
+                          ),
+                        ),
+                        if (!_ready) _loadingFallback(),
+                      ],
+                    ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _loadingFallback() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+      decoration: BoxDecoration(
+        color: AppTheme.bgSurface,
+        borderRadius: BorderRadius.circular(AppTheme.radius),
+        border: Border.all(color: AppTheme.line),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: AppTheme.pick,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text('Loading trailer...', style: AppTheme.text(14, weight: 600)),
+          const SizedBox(height: 4),
+          TextButton.icon(
+            onPressed: _openInYoutube,
+            icon: const Icon(LucideIcons.externalLink, size: 15),
+            label: const Text('Open in YouTube'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _errorFallback() {
+    final isTimeout = _timedOut && _error == YoutubeError.none;
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppTheme.bgSurface,
+        borderRadius: BorderRadius.circular(AppTheme.radius),
+        border: Border.all(color: AppTheme.line),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(LucideIcons.videoOff,
+              size: 28, color: AppTheme.textSecondary),
+          const SizedBox(height: 12),
+          Text(
+            isTimeout
+                ? "Couldn't load trailer in-app"
+                : "Can't play this trailer in-app",
+            style: AppTheme.text(16, weight: 600),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            isTimeout
+                ? 'Your connection or Private DNS may be blocking the embedded player.'
+                : 'The studio disabled embedded playback for this video.',
+            style: AppTheme.text(13, color: AppTheme.textSecondary, height: 1.4),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _openInYoutube,
+            icon: const Icon(LucideIcons.externalLink, size: 16),
+            label: const Text('Open in YouTube'),
+          ),
+        ],
       ),
     );
   }

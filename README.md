@@ -131,20 +131,22 @@ Make sure you have the following installed on your machine:
    ```sh
    flutter pub get
    ```
-4. **Configure Environment Variables**
-   Rename the `.env.example` file to `.env` and enter your API keys:
-   ```env
-   TMDB_API_KEY=your_tmdb_api_key_here
-   SUPABASE_URL=your_supabase_url_here
-   SUPABASE_ANON_KEY=your_supabase_anon_key_here
-   ```
-5. **Run Code Generation** (For Riverpod and Freezed models)
+4. **Run the App with `--dart-define`**
+   Pass your API keys at build/run time (no `.env` file or `build_runner` step required):
    ```sh
-   dart run build_runner build --delete-conflicting-outputs
+   flutter run \
+     --dart-define=TMDB_API_KEY=your_tmdb_api_key_here \
+     --dart-define=SUPABASE_URL=your_supabase_url_here \
+     --dart-define=SUPABASE_ANON_KEY=your_supabase_anon_key_here
    ```
-6. **Run the App**
+5. **Analyze, Test, and Build Release APK**
    ```sh
-   flutter run
+   flutter analyze
+   flutter test
+   flutter build apk --release \
+     --dart-define=TMDB_API_KEY=your_tmdb_api_key_here \
+     --dart-define=SUPABASE_URL=your_supabase_url_here \
+     --dart-define=SUPABASE_ANON_KEY=your_supabase_anon_key_here
    ```
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -154,13 +156,26 @@ Make sure you have the following installed on your machine:
 <!-- USAGE EXAMPLES -->
 ## Features & Usage
 
+### How to Use Pickd
+
+1. **Onboarding:** Pick your mood and Top 3 favourites (movies or TV shows) to seed your first deck.
+2. **Discover Deck:**
+   - **Save (swipe right):** Adds a title to your Watchlist and tunes future picks toward similar films and shows.
+   - **Skip (swipe left):** Moves past a title without saving it.
+   - **Seen it:** Marks a title as watched so it moves to your Watched vault and stays out of your deck.
+   - **Undo:** Brings back the last card you swiped or marked seen.
+   - **Filters & Moods:** Switch between **All / Movies / TV** or tap the top-right mood pill to change your vibe in one tap.
+3. **Details & Trailers:** Tap any poster for synopsis, Director/Creator, circular Cast row, Where to Watch providers, and in-app **Trailers & Clips** with landscape fullscreen rotation and PiP support.
+4. **Search & Hidden Gems:** Use multi-search with offline error recovery, or switch to the **Gems** tab for lesser-known picks outside mainstream blockbusters.
+5. **Profile & Taste Engine:** Pickd uses a deterministic points-based taste engine that adapts as your swipes evolve (no black-box ML). Open **Profile** for `Swipe history`, the `Include films from 1990 and older` toggle, the in-app **How Pickd works** guide, `Reset recommendations`, and optional Supabase account sync.
+
 | Feature | Description |
 | :--- | :--- |
-| **Mood-Based Engine** | Select your current vibe (e.g., *Chill, Hyped, Spooky*) and let Pickd instantly generate the perfect deck of films. |
-| **Tinder-Style Swiping** | Fluid gesture controls. **Swipe Right** to save to Watchlist, **Swipe Left** to pass, **Swipe Up** to mark as watched. |
-| **Premium Cinematic UI** | A stunning, edge-to-edge dark mode interface designed using modern HCI principles. |
-| **Cross-Device Sync** | Powered by **Supabase**. Your watchlist, history, and profile sync instantly across all your devices. |
-| **Offline Caching** | Powered by **Hive**. Blazing fast local storage ensures your app loads instantly, even on terrible networks. |
+| **Mood-Based Engine** | Select your current vibe and let Pickd build a curated deck tuned to your mood and recent swipes. |
+| **Fluid Swipe Controls** | Save, Skip, Seen it, and Undo controls with responsive card gestures. |
+| **Cinema Darkroom UI** | High-contrast dark interface with minimal motion and focused typography. |
+| **Cross-Device Sync** | Powered by **Supabase**. Your watchlist, watched vault, and swipe history sync across devices when signed in. |
+| **Offline Caching** | Powered by **Hive**. Keeps your profile, lists, and cached results fast even on weak networks. |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
