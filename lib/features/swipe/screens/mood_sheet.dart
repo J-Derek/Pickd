@@ -51,7 +51,9 @@ class _MoodSheetState extends State<MoodSheet> {
 
   Future<void> _loadServices() async {
     final region = _region;
-    final all = await TmdbService.getRegionServices(region);
+    final all = (await TmdbService.getRegionServices(region))
+        ?.where((service) => !kShopProviders.contains(service.$1))
+        .toList();
     if (!mounted || region != _region) return;
     setState(() {
       if (all == null) {

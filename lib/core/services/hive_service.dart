@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ui';
 import 'package:hive_flutter/hive_flutter.dart';
+import '../config/mood_config.dart';
 import '../models/media_item.dart';
 
 import '../models/user_profile_model.dart';
@@ -199,12 +200,16 @@ class HiveService {
   }
 
   // ─── Watchable Tonight Preferences ───────────────────────────
+  /// Shops chosen before they were left out of the list are dropped here.
   static List<int> getStreamingProviderIds() {
     if (!Hive.isBoxOpen(_prefsBoxName)) return const [];
     final raw = Hive.box<String>(_prefsBoxName).get('streamingProviderIds');
     if (raw == null || raw.isEmpty) return const [];
     try {
-      return (jsonDecode(raw) as List).map((e) => (e as num).toInt()).toList();
+      return [
+        for (final id in jsonDecode(raw) as List)
+          if (!kShopProviders.contains(id)) (id as num).toInt(),
+      ];
     } catch (_) {
       return const [];
     }

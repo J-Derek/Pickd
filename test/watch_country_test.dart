@@ -26,11 +26,17 @@ class _Tmdb implements HttpClientAdapter {
   bool offline = false;
   final List<Map<String, dynamic>> discovers = [];
 
-  static const _services = {
+  static final _services = {
     'US': [(8, 'Netflix', 2), (15, 'Hulu', 9), (1899, 'HBO Max', 185)],
     'KE': [(232, 'Zee5', 3), (8, 'Netflix', 1)],
     'CD': [(8, 'Netflix', 1), (190, 'A streaming service with a long name', 2)],
     'IN': <(int, String, int)>[],
+    'GB': [
+      (2, 'Apple TV Store', 0),
+      (10, 'Amazon Video', 1),
+      (2784, 'JustWatch TV Store', 2),
+      for (var i = 0; i < 9; i++) (6000 + i, 'Service $i', 3 + i),
+    ],
   };
 
   Object? _answer(RequestOptions o) {
@@ -42,6 +48,7 @@ class _Tmdb implements HttpClientAdapter {
             ('US', 'United States of America'),
             ('KE', 'Kenya'),
             ('IN', 'India'),
+            ('GB', 'United Kingdom'),
             ('CD', _congo),
           ])
             {'iso_3166_1': code, 'english_name': name},
@@ -172,6 +179,20 @@ void main() {
     expect(find.text('HBO Max'), findsOneWidget); // ranked last by TMDB
     expect(find.text('Small 30'), findsOneWidget); // chosen earlier
     expect(find.text('Small 29'), findsNothing);
+  });
+
+  testWidgets('shops are left out, and dropped if chosen earlier',
+      (tester) async {
+    await saveRegion('GB');
+    await HiveService.setStreamingProviderIds([2, 6000]);
+    expect(HiveService.getStreamingProviderIds(), [6000]); // what decks use
+    await open(tester, sheet);
+    for (final shop in ['Apple TV Store', 'Amazon Video', 'JustWatch TV Store']) {
+      expect(find.text(shop), findsNothing);
+    }
+    // The shops do not use up any of the eight places.
+    expect(find.text('Service 7'), findsOneWidget);
+    expect(find.text('Service 8'), findsNothing);
   });
 
   testWidgets('a new country drops services it does not have, and reloads',
