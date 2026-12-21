@@ -1,5 +1,21 @@
 # Taste Engine & V2 Handover
 
+## Latest status (21 December, evening): start here
+
+Work stopped mid-task because tokens ran out. Everything is local; nothing below is pushed or merged into `dev`.
+
+- **`fix/pre-release` (`eea682f`):** done and reviewed, 113 tests pass. Includes `release/2.0.0`. Not tried on a phone.
+- **`feature/trailer-controls` (from `fix/pre-release`, current branch):**
+  - Shops left out of the services list: committed (`69103f3`), not reviewed.
+  - Film info in the full-screen trailer: **half done**, saved in the "wip" commit, not tested or reviewed. Read that commit first, then run `flutter test test/trailer_test.dart`.
+  - Brightness and volume slides: not started. Slide in the black space beside the video, left for brightness and right for volume. Use a small platform channel in `MainActivity.kt`, no new package. Give brightness back to the system on every way out.
+  - Nothing may cover the YouTube player, even paused (YouTube's rules). On a tap the video shrinks and the info sits beside it.
+- **`feature/omdb-ratings` (`2c8cfbc`, from `dev`):** built, waiting for the user to activate the OMDb key. Real scores not seen yet.
+- **Next, one at a time:** offline deck and hold-to-peek preview, then Pick Together rooms (`docs/v2-roadmap-ideas.md`).
+- **Phone check to do:** first swipe after the guest prompt, Watchlist, credit on Profile, data kept after a restart, crash log, country picker, trailer controls, sign-in (the user types the email and password). Then clear the test picks from the phone.
+- **Then:** merge into `dev`. Publishing 2.0.0 or touching `main` needs the user's own yes. The user should back up the signing key and password.
+- **After every finished task:** update this file and the tasks file.
+
 Updated 21 December 2026, from **Antigravity to Claude Code**. Open work is in [taste-engine-tasks.md](taste-engine-tasks.md). The full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md). UI redesign history is in [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-phone-report.md](ui-redesign-phone-report.md).
 
 ## Where things stand
