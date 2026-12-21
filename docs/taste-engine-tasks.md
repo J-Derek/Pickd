@@ -36,8 +36,8 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 ## 3. Phase B — OMDb Multi-Source Ratings (`#1`)
 
 - [ ] Get `OMDB_API_KEY` (21 says it is in his Gmail from 21 December 2026) and keep it in `scripts/keys.local.json` (ignored by Git, as `run.ps1` is public).
-- [ ] Add `TmdbService.getExternalIds(id, isTv: ...)` + cached `lib/core/services/omdb_service.dart`.
-- [ ] Render **IMDb · Rotten Tomatoes · Metacritic** in a `CinemaSurface` strip on `MovieDetailScreen` (hidden gracefully when key is empty).
+- [x] `TmdbService.getImdbId` and `lib/core/services/omdb_service.dart`, cached until the app closes.
+- [x] Render **IMDb · Rotten Tomatoes · Metacritic** in a `CinemaSurface` strip on `MovieDetailScreen` (hidden gracefully when key is empty).
 
 ## 4. Phase C — Tier 3 Flagship (`feature/v2-flagship`, after 21's yes)
 

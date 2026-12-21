@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/models/media_item.dart';
+import '../../../core/services/omdb_service.dart';
 import '../../../core/services/tmdb_service.dart';
 import '../../../core/utils/tv_commitment.dart';
 import '../../../core/widgets/ambient_backdrop.dart';
@@ -90,6 +91,39 @@ class _ProviderChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scores from other sites, side by side.
+class OutsideRatings extends StatelessWidget {
+  final List<OutsideRating> ratings;
+
+  const OutsideRatings(this.ratings, {super.key});
+
+  @override
+  Widget build(BuildContext context) => CinemaSurface(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            for (final r in ratings)
+              Expanded(
+                child: MergeSemantics(
+                  child: Column(
+                    children: [
+                      Text(r.score, maxLines: 1, style: AppTheme.title(22)),
+                      const SizedBox(height: 4),
+                      Text(
+                        r.source,
+                        textAlign: TextAlign.center,
+                        style:
+                            AppTheme.text(12, color: AppTheme.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
 }
 
 /// Seen it, or Watched once marked. Watches the vault itself, so the page does
@@ -183,6 +217,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   Map<String, List<String>> _watchProviders = {};
   List<MediaItem> _relatedItems = [];
   MediaCredits _credits = const MediaCredits();
+  List<OutsideRating> _ratings = const [];
   bool _showFloatingTrailer = false;
   bool _expandedOverview = false;
 
@@ -204,6 +239,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     _fetchWatchProviders();
     _fetchRelated();
     _fetchCredits();
+    _fetchRatings();
   }
 
   @override
@@ -268,6 +304,11 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   Future<void> _fetchCredits() async {
     final credits = await TmdbService.getCredits(widget.movieId, isTv: _isTv);
     if (mounted) setState(() => _credits = credits);
+  }
+
+  Future<void> _fetchRatings() async {
+    final ratings = await OmdbService.ratings(widget.movieId, isTv: _isTv);
+    if (mounted) setState(() => _ratings = ratings);
   }
 
   Future<void> _openTrailer({String? videoId, double startSeconds = 0}) async {
@@ -627,6 +668,10 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                             child: Text(
                                 _expandedOverview ? 'Show less' : 'Read more'),
                           ),
+                      ],
+                      if (_ratings.isNotEmpty) ...[
+                        const SizedBox(height: 20),
+                        OutsideRatings(_ratings),
                       ],
                       if (item.isTv)
                         ..._seriesInfo(item)

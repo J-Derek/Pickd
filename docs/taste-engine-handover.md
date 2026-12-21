@@ -73,6 +73,7 @@ Known limits: streaming services are for the United States only, here and on the
 ## Known gotchas & notes
 
 - **OMDb key:** it is in `scripts/keys.local.json` on 21's computer. It answers "Invalid API key" until 21 opens the activation link in the OMDb email.
+- **Building with OMDb:** add `--dart-define-from-file=scripts/keys.local.json` to the build command. `scripts/run.ps1` does this by itself. Without it the scores are simply left out.
 - **OMDb licence:** its content is CC BY-NC 4.0, so non-commercial use only.
 - **Gradle warnings (non-blocking):** Flutter will soon drop AGP `8.11.1` (wants `>= 9.0.1`) and Kotlin `2.2.20` (wants `>= 2.3.20`).
 
