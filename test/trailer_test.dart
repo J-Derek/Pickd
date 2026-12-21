@@ -11,6 +11,7 @@ import 'package:pickd/core/models/media_item.dart';
 import 'package:pickd/core/models/movie_model.dart';
 import 'package:pickd/core/models/tv_model.dart';
 import 'package:pickd/core/models/user_profile_model.dart';
+import 'package:pickd/core/services/player_controls.dart';
 import 'package:pickd/core/services/supabase_auth_service.dart';
 import 'package:pickd/core/services/tmdb_service.dart';
 import 'package:pickd/features/detail/screens/movie_detail_screen.dart';
@@ -288,4 +289,52 @@ void main() {
       await close(tester);
     });
   }
+
+  testWidgets('brightness and volume side strips stay outside the video',
+      (tester) async {
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(PlayerControls.channel, (call) async {
+      calls.add(call);
+      if (call.method == 'getBrightness' || call.method == 'getVolume') {
+        return 0.5;
+      }
+      return null;
+    });
+    addTearDown(
+        () => messenger.setMockMethodCallHandler(PlayerControls.channel, null));
+
+    await goFull(tester, const Size(806, 360));
+    final v = video(tester);
+
+    final bStrip = find.byKey(const Key('brightness_strip'));
+    final vStrip = find.byKey(const Key('volume_strip'));
+    expect(bStrip, findsOneWidget);
+    expect(vStrip, findsOneWidget);
+
+    final bRect = tester.getRect(bStrip);
+    final vRect = tester.getRect(vStrip);
+    expect(bRect.right, lessThanOrEqualTo(v.left));
+    expect(vRect.left, greaterThanOrEqualTo(v.right));
+
+    await tester.drag(bStrip, const Offset(0, -60));
+    await later(tester);
+    expect(calls.any((c) => c.method == 'setBrightness'), isTrue);
+
+    await tester.drag(vStrip, const Offset(0, -60));
+    await later(tester);
+    expect(calls.any((c) => c.method == 'setVolume'), isTrue);
+
+    await tester.binding.handlePopRoute();
+    turn(tester, const Size(360, 806));
+    await later(tester);
+    expect(calls.any((c) => c.method == 'resetBrightness'), isTrue);
+
+    await tester.binding.handlePopRoute();
+    await later(tester);
+    expect(calls.where((c) => c.method == 'resetBrightness').length,
+        greaterThanOrEqualTo(2));
+    await close(tester);
+  });
 }

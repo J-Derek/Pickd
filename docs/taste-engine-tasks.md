@@ -1,6 +1,6 @@
 # Taste Engine & V2 Tasks
 
-> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Open now: film info in the full-screen trailer (half done), brightness and volume slides, offline deck, hold-to-peek, Pick Together, phone check.
+> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Open now: offline deck, hold-to-peek, Pick Together, phone check of `feature/trailer-controls` (film info + brightness and volume slides are done, 122/122 tests pass).
 
 Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md).
 

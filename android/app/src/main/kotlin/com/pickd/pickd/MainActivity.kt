@@ -1,5 +1,68 @@
 package com.pickd.pickd
 
+import android.content.Context
+import android.media.AudioManager
+import android.provider.Settings
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import kotlin.math.roundToInt
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    private val channelName = "com.pickd.pickd/player_controls"
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+            .setMethodCallHandler { call, result ->
+                val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                when (call.method) {
+                    "getBrightness" -> {
+                        val current = window.attributes.screenBrightness
+                        if (current >= 0f) {
+                            result.success(current.toDouble().coerceIn(0.0, 1.0))
+                        } else {
+                            val sys = Settings.System.getInt(
+                                contentResolver,
+                                Settings.System.SCREEN_BRIGHTNESS,
+                                128,
+                            )
+                            result.success((sys / 255.0).coerceIn(0.0, 1.0))
+                        }
+                    }
+
+                    "setBrightness" -> {
+                        val value = call.argument<Double>("value") ?: 0.5
+                        val lp = window.attributes
+                        lp.screenBrightness = value.toFloat().coerceIn(0.01f, 1.0f)
+                        window.attributes = lp
+                        result.success(null)
+                    }
+
+                    "resetBrightness" -> {
+                        val lp = window.attributes
+                        lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                        window.attributes = lp
+                        result.success(null)
+                    }
+
+                    "getVolume" -> {
+                        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                        val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                        result.success((current.toDouble() / max).coerceIn(0.0, 1.0))
+                    }
+
+                    "setVolume" -> {
+                        val value = call.argument<Double>("value") ?: 0.5
+                        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                        val target = (value.coerceIn(0.0, 1.0) * max).roundToInt()
+                        audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                        result.success(null)
+                    }
+
+                    else -> result.notImplemented()
+                }
+            }
+    }
+}

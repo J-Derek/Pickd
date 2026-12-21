@@ -11,6 +11,7 @@ import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/models/media_item.dart';
+import '../../../core/services/player_controls.dart';
 import '../../../core/widgets/media_meta.dart';
 import '../../../core/widgets/motion.dart';
 
@@ -38,7 +39,8 @@ class TrailerFullScreenDialog extends StatefulWidget {
       _TrailerFullScreenDialogState();
 }
 
-class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
+class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
+    with WidgetsBindingObserver {
   late YoutubePlayerController _controller;
   StreamSubscription<YoutubePlayerValue>? _sub;
   Timer? _loadTimer;
@@ -52,6 +54,12 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
   // The finger that may turn out to be a tap.
   PointerDownEvent? _down;
 
+  double _brightness = 0.5;
+  double _volume = 0.5;
+  bool _showBrightness = false;
+  bool _showVolume = false;
+  Timer? _meterTimer;
+
   // YouTube asks for at least 200 x 200, which is this wide at 16:9.
   static const _minVideoWidth = 356.0;
   static const _minInfoWidth = 140.0;
@@ -61,6 +69,7 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
       DeviceOrientation.portraitDown,
@@ -109,8 +118,10 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _loadTimer?.cancel();
     _infoTimer?.cancel();
+    _meterTimer?.cancel();
     _sub?.cancel();
     _controller.setFullScreenListener((_) {});
     _restoreSystemUi();
@@ -118,13 +129,76 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      PlayerControls.resetBrightness();
+    }
+  }
+
   /// Portrait again, with the system bars back. Runs on every way out.
   void _restoreSystemUi() {
+    PlayerControls.resetBrightness();
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
       DeviceOrientation.portraitDown,
     ]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
+
+  void _onBrightnessDragStart(DragStartDetails _) {
+    _meterTimer?.cancel();
+    PlayerControls.getBrightness().then((v) {
+      if (mounted) setState(() => _brightness = v);
+    });
+    setState(() {
+      _showBrightness = true;
+      _showVolume = false;
+    });
+  }
+
+  void _onBrightnessDragUpdate(DragUpdateDetails details, double height) {
+    final range = math.max(160.0, height * 0.65);
+    final next = (_brightness - details.delta.dy / range).clamp(0.01, 1.0);
+    setState(() {
+      _brightness = next;
+      _showBrightness = true;
+    });
+    PlayerControls.setBrightness(next);
+  }
+
+  void _onVolumeDragStart(DragStartDetails _) {
+    _meterTimer?.cancel();
+    PlayerControls.getVolume().then((v) {
+      if (mounted) setState(() => _volume = v);
+    });
+    setState(() {
+      _showVolume = true;
+      _showBrightness = false;
+    });
+  }
+
+  void _onVolumeDragUpdate(DragUpdateDetails details, double height) {
+    final range = math.max(160.0, height * 0.65);
+    final next = (_volume - details.delta.dy / range).clamp(0.0, 1.0);
+    setState(() {
+      _volume = next;
+      _showVolume = true;
+    });
+    PlayerControls.setVolume(next);
+  }
+
+  void _onMeterDragEnd(DragEndDetails _) {
+    _meterTimer?.cancel();
+    _meterTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) {
+        setState(() {
+          _showBrightness = false;
+          _showVolume = false;
+        });
+      }
+    });
   }
 
   void _onFullscreenChanged(bool on) {
@@ -239,6 +313,44 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
         children: [
           // Everything else comes before the video, so nothing can cover it.
           if (!_ready) Center(child: _loadingFallback()),
+          if (full && video.left - left >= 28)
+            Positioned.fromRect(
+              rect: Rect.fromLTRB(left, 0, video.left, size.height),
+              child: GestureDetector(
+                key: const Key('brightness_strip'),
+                behavior: HitTestBehavior.opaque,
+                onVerticalDragStart: _onBrightnessDragStart,
+                onVerticalDragUpdate: (d) =>
+                    _onBrightnessDragUpdate(d, size.height),
+                onVerticalDragEnd: _onMeterDragEnd,
+                child: _showBrightness
+                    ? _sideMeter(
+                        icon: LucideIcons.sun,
+                        value: _brightness,
+                      )
+                    : const SizedBox.expand(),
+              ),
+            ),
+          if (full && !info && size.width - right - video.right >= 28)
+            Positioned.fromRect(
+              rect: Rect.fromLTRB(video.right, 0, size.width - right, size.height),
+              child: GestureDetector(
+                key: const Key('volume_strip'),
+                behavior: HitTestBehavior.opaque,
+                onVerticalDragStart: _onVolumeDragStart,
+                onVerticalDragUpdate: (d) =>
+                    _onVolumeDragUpdate(d, size.height),
+                onVerticalDragEnd: _onMeterDragEnd,
+                child: _showVolume
+                    ? _sideMeter(
+                        icon: _volume <= 0.01
+                            ? LucideIcons.volumeX
+                            : LucideIcons.volume2,
+                        value: _volume,
+                      )
+                    : const SizedBox.expand(),
+              ),
+            ),
           if (info)
             Positioned.fromRect(
               rect: Rect.fromLTRB(
@@ -267,6 +379,43 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog> {
                 ),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sideMeter({required IconData icon, required double value}) {
+    final pct = (value * 100).round();
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: AppTheme.textPrimary),
+          const SizedBox(height: 8),
+          Container(
+            width: 4,
+            height: 92,
+            decoration: BoxDecoration(
+              color: AppTheme.line,
+              borderRadius: BorderRadius.circular(4),
+            ),
+            alignment: Alignment.bottomCenter,
+            child: FractionallySizedBox(
+              heightFactor: value.clamp(0.0, 1.0),
+              widthFactor: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppTheme.pick,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '$pct%',
+            style: AppTheme.text(11, weight: 600, color: AppTheme.textSecondary),
           ),
         ],
       ),
