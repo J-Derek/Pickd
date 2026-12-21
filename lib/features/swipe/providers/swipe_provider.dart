@@ -81,7 +81,8 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
   /// After Reset recommendations the account's lists no longer shape the deck.
   void forgetAccountTaste() => _accountTasteOff = true;
 
-  Future<List<Map<String, dynamic>>> _accountLikes() async {
+  /// The account's lists as taste rows, for Discover and Hidden gems.
+  Future<List<Map<String, dynamic>>> accountLikes() async {
     final user = ref.read(currentUserProvider);
     if (user == null || _accountTasteOff) return const [];
     try {
@@ -127,7 +128,7 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
     state = state.copyWith(isLoading: true, error: null, filter: activeFilter, deck: const []);
     try {
       final profile = HiveService.getProfile();
-      final likes = _accountLikes();
+      final likes = accountLikes();
       final seenKeys = await _seenKeys();
       _accountRows = await likes;
       final deck = await DiscoveryService.buildDeck(
