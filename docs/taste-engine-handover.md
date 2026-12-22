@@ -13,8 +13,13 @@ Work stopped mid-task because tokens ran out. Everything is local; nothing below
   - Hold-to-Peek Quick Preview (`#12`): `lib/core/widgets/quick_peek_sheet.dart` on long-press of any card in `MediaDeck` (instant darkroom sheet, zero WebView lag).
   - Offline 25-Card Deck Pre-Cache (`#14`): `HiveService.saveCachedDeck` / `getCachedDeck` (caps at 25, preserves overview/backdrop/genres/popularity) + automatic fallback in `SwipeDeckNotifier.loadDeck`.
   - `flutter analyze` clean (only the known `anonKey` note); `flutter test` passes **128/128**. Release APK rebuilt and ready for real-phone testing.
+- **Review of `117bf27`, `9f9eba1`, `5bfe712` by Claude Code (22 December):** 128/128 tests pass, nothing tried on a phone. Fix before merging:
+  1. **Offline deck shows the wrong films (proven).** `loadDeck` falls back to the saved deck whenever the new one is empty, also when online, and ignores the type, mood and Watchable Tonight choice. TV only with no results showed 20 films. Use it only when TMDB cannot be reached, and only for the same choices.
+  2. **"Pickd is up to date" when the check failed (proven).** `checkForUpdate` returns null for both. Tell them apart and show an error.
+  3. **The update downloads again after the permission step** (about 60 MB). Ask for permission before downloading.
+  4. Smaller: volume cannot be changed by sliding while film info shows or where the strip is too narrow; brightness and volume have no screen reader controls; a slide can start from 50% before the real level arrives.
 - **`feature/omdb-ratings` (`2c8cfbc`, from `dev`):** built, waiting for the user to activate the OMDb key. Real scores not seen yet.
-- **Next, one at a time:** real-phone check on `TECNO_BG7`, then Pick Together rooms (`#11`), Shareable Cinema DNA Card (`#13`), and OMDb activation (`docs/v2-roadmap-ideas.md`).
+- **Next, one at a time:** review of the three newer commits on `feature/trailer-controls` plus their phone check, then the Pick Together build (`docs/pick-together-plan.md`, reviewed and updated on 22 December; coding waits for the user's go-ahead), Shareable Cinema DNA Card (`#13`), OMDb activation (`feature/omdb-ratings`), and Google Auth (queued for the end).
 - **Phone check to do:** first swipe after the guest prompt, Watchlist, credit on Profile, data kept after a restart, crash log, country picker, trailer controls, sign-in (the user types the email and password). Then clear the test picks from the phone.
 - **Then:** merge into `dev`. Publishing 2.0.0 or touching `main` needs the user's own yes. The user should back up the signing key and password.
 - **After every finished task:** update this file and the tasks file.
