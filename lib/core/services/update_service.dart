@@ -1,7 +1,22 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import 'hive_service.dart';
 import 'player_controls.dart';
+
+enum UpdateCheckStatus { available, upToDate, failed }
+
+class UpdateCheckResult {
+  final UpdateCheckStatus status;
+  final AppUpdateInfo? info;
+
+  const UpdateCheckResult._(this.status, [this.info]);
+
+  const UpdateCheckResult.available(AppUpdateInfo info)
+      : this._(UpdateCheckStatus.available, info);
+  const UpdateCheckResult.upToDate() : this._(UpdateCheckStatus.upToDate);
+  const UpdateCheckResult.failed() : this._(UpdateCheckStatus.failed);
+}
 
 /// Metadata for a newer GitHub release of Pickd.
 class AppUpdateInfo {
@@ -43,8 +58,12 @@ bool isNewerVersion(String latest, String current) {
 class UpdateService {
   static const _latestReleaseUrl =
       'https://api.github.com/repos/J-Derek/Pickd/releases/latest';
+  static Dio? _testDio;
 
-  static Future<AppUpdateInfo?> checkForUpdate({
+  @visibleForTesting
+  static void useClient(Dio? client) => _testDio = client;
+
+  static Future<UpdateCheckResult> checkForUpdateResult({
     Dio? dio,
     String? currentVersion,
     bool force = false,
@@ -52,11 +71,12 @@ class UpdateService {
     if (!force) {
       final last = HiveService.getLastUpdateCheckAt();
       if (last != null && DateTime.now().difference(last).inHours < 24) {
-        return null;
+        return const UpdateCheckResult.upToDate();
       }
     }
 
     final client = dio ??
+        _testDio ??
         Dio(BaseOptions(
           connectTimeout: const Duration(seconds: 6),
           receiveTimeout: const Duration(seconds: 6),
@@ -68,16 +88,16 @@ class UpdateService {
       final response = await client.get<Map<String, dynamic>>(_latestReleaseUrl);
       await HiveService.setLastUpdateCheckAt(DateTime.now());
       final data = response.data;
-      if (data == null) return null;
+      if (data == null) return const UpdateCheckResult.failed();
 
       final tag = (data['tag_name'] as String? ?? '').trim();
       final cleanVersion = tag.replaceFirst(RegExp(r'^[vV]'), '');
       if (cleanVersion.isEmpty || !isNewerVersion(cleanVersion, installed)) {
-        return null;
+        return const UpdateCheckResult.upToDate();
       }
 
       if (!force && HiveService.getDismissedUpdateVersion() == cleanVersion) {
-        return null;
+        return const UpdateCheckResult.upToDate();
       }
 
       String? apkUrl;
@@ -95,13 +115,27 @@ class UpdateService {
           'https://github.com/J-Derek/Pickd/releases';
       final body = (data['body'] as String? ?? '').trim();
 
-      return AppUpdateInfo(
+      return UpdateCheckResult.available(AppUpdateInfo(
         version: cleanVersion,
         downloadUrl: apkUrl ?? fallbackUrl,
         notes: body.length > 400 ? '${body.substring(0, 400)}...' : body,
-      );
+      ));
     } catch (_) {
-      return null;
+      return const UpdateCheckResult.failed();
     }
+  }
+
+  /// Launch auto-check helper: returns `null` when up to date or on error.
+  static Future<AppUpdateInfo?> checkForUpdate({
+    Dio? dio,
+    String? currentVersion,
+    bool force = false,
+  }) async {
+    final result = await checkForUpdateResult(
+      dio: dio,
+      currentVersion: currentVersion,
+      force: force,
+    );
+    return result.info;
   }
 }

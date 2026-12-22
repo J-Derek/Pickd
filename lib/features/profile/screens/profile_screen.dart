@@ -132,14 +132,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _checkForUpdates() async {
-    final info = await UpdateService.checkForUpdate(force: true);
+    final result = await UpdateService.checkForUpdateResult(force: true);
     if (!mounted) return;
-    if (info == null) {
-      showCustomSnackBar(context,
-          message: 'Pickd is up to date', isSuccess: true);
-      return;
+    switch (result.status) {
+      case UpdateCheckStatus.available:
+        await showUpdateDialog(context, result.info!);
+      case UpdateCheckStatus.upToDate:
+        showCustomSnackBar(context,
+            message: 'Pickd is up to date', isSuccess: true);
+      case UpdateCheckStatus.failed:
+        showCustomSnackBar(context,
+            message:
+                'Could not check for updates. Check your connection and try again.',
+            isError: true);
     }
-    await showUpdateDialog(context, info);
   }
 
   Future<void> _signOut() async {

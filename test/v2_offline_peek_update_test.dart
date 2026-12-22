@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
@@ -13,11 +14,13 @@ import 'package:pickd/core/models/tv_model.dart';
 import 'package:pickd/core/models/user_profile_model.dart';
 import 'package:pickd/core/services/discovery_service.dart';
 import 'package:pickd/core/services/hive_service.dart';
+import 'package:pickd/core/services/player_controls.dart';
 import 'package:pickd/core/services/supabase_auth_service.dart';
 import 'package:pickd/core/services/tmdb_service.dart';
 import 'package:pickd/core/services/update_service.dart';
 import 'package:pickd/core/widgets/quick_peek_sheet.dart';
 import 'package:pickd/core/widgets/update_dialog.dart';
+import 'package:pickd/features/profile/screens/profile_screen.dart';
 import 'package:pickd/features/swipe/providers/swipe_provider.dart';
 
 class _MockAdapter implements HttpClientAdapter {
@@ -91,6 +94,23 @@ class _FakeTmdbOffline implements HttpClientAdapter {
       headers: {
         Headers.contentTypeHeader: ['application/json'],
       },
+    );
+  }
+}
+
+class _FailingAdapter implements HttpClientAdapter {
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    throw DioException.connectionError(
+      requestOptions: options,
+      reason: 'offline',
     );
   }
 }
@@ -188,6 +208,38 @@ void main() {
         force: true,
       );
       expect(info, isNull);
+    });
+
+    test('distinguishes failed check from up-to-date and keeps auto-check silent',
+        () async {
+      final failingDio = Dio()..httpClientAdapter = _FailingAdapter();
+      final failed = await UpdateService.checkForUpdateResult(
+        dio: failingDio,
+        currentVersion: '2.0.0',
+        force: true,
+      );
+      expect(failed.status, UpdateCheckStatus.failed);
+      expect(failed.info, isNull);
+
+      final silent = await UpdateService.checkForUpdate(
+        dio: failingDio,
+        currentVersion: '2.0.0',
+        force: true,
+      );
+      expect(silent, isNull);
+
+      final upToDateDio = Dio()
+        ..httpClientAdapter = _MockAdapter({
+          'tag_name': 'v2.0.0',
+          'assets': const [],
+        });
+      final upToDate = await UpdateService.checkForUpdateResult(
+        dio: upToDateDio,
+        currentVersion: '2.0.0',
+        force: true,
+      );
+      expect(upToDate.status, UpdateCheckStatus.upToDate);
+      expect(upToDate.info, isNull);
     });
 
     test('saveCachedDeck caps at 25 and round-trips movies and TV', () async {
@@ -330,6 +382,85 @@ void main() {
           .read(swipeDeckProvider.notifier)
           .loadDeck(filter: MediaFilter.tvOnly);
       expect(container.read(swipeDeckProvider).deck, isEmpty);
+    });
+  });
+
+  group('ProfileScreen Check for updates feedback', () {
+    setUpAll(() {
+      try {
+        Hive.registerAdapter(UserProfileModelAdapter());
+      } catch (_) {}
+    });
+
+    setUp(() async {
+      await Hive.openBox<UserProfileModel>('userProfile', bytes: Uint8List(0));
+      await Hive.openBox<String>('swipeHistoryV2', bytes: Uint8List(0));
+      await Hive.openBox<String>('recentSearches', bytes: Uint8List(0));
+      await Hive.openBox<String>('appPrefs', bytes: Uint8List(0));
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(PlayerControls.channel, (call) async {
+        if (call.method == 'getAppVersion') return '2.0.0';
+        return null;
+      });
+    });
+
+    tearDown(() async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(PlayerControls.channel, null);
+      UpdateService.useClient(null);
+      await Hive.close();
+    });
+
+    testWidgets('shows error snackbar when update check fails', (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      UpdateService.useClient(Dio()..httpClientAdapter = _FailingAdapter());
+      await tester.pumpWidget(ProviderScope(
+        overrides: [currentUserProvider.overrideWithValue(null)],
+        child: MaterialApp(
+          theme: AppTheme.theme,
+          home: const ProfileScreen(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Check for updates'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(
+        find.text(
+            'Could not check for updates. Check your connection and try again.'),
+        findsOneWidget,
+      );
+      expect(find.text('Pickd is up to date'), findsNothing);
+    });
+
+    testWidgets('shows up-to-date snackbar when release matches version',
+        (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      UpdateService.useClient(Dio()
+        ..httpClientAdapter = _MockAdapter({
+          'tag_name': 'v2.0.0',
+          'assets': const [],
+        }));
+      await tester.pumpWidget(ProviderScope(
+        overrides: [currentUserProvider.overrideWithValue(null)],
+        child: MaterialApp(
+          theme: AppTheme.theme,
+          home: const ProfileScreen(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Check for updates'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('Pickd is up to date'), findsOneWidget);
     });
   });
 }
