@@ -63,6 +63,21 @@ class PlayerControls {
     }
   }
 
+  static Future<bool> canRequestPackageInstalls() async {
+    try {
+      return await channel.invokeMethod<bool>('canRequestPackageInstalls') ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> openInstallPermissionSettings() async {
+    try {
+      await channel.invokeMethod<void>('openInstallPermissionSettings');
+    } catch (_) {}
+  }
+
   static Future<String> installApk(String path) async {
     try {
       return await channel.invokeMethod<String>(

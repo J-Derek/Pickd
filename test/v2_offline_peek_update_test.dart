@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -463,4 +464,212 @@ void main() {
       expect(find.text('Pickd is up to date'), findsOneWidget);
     });
   });
+
+  group('UpdateDialog permission and download safety', () {
+    late Directory tempDir;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('pickd_upd_dlg_');
+    });
+
+    tearDown(() async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(PlayerControls.channel, null);
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    testWidgets('does not download when install permission is not granted',
+        (tester) async {
+      var downloads = 0;
+      final calls = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(PlayerControls.channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'canRequestPackageInstalls') return false;
+        return null;
+      });
+      final dio = Dio()
+        ..httpClientAdapter = _CountingAdapter(() {
+          downloads++;
+          return ResponseBody.fromString('apk', 200);
+        });
+      const info = AppUpdateInfo(
+        version: '2.1.0',
+        downloadUrl: 'https://example.com/pickd.apk',
+      );
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.theme,
+        home: Scaffold(body: UpdateDialog(info: info, dio: dio)),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Update now'));
+      await tester.pumpAndSettle();
+
+      expect(downloads, 0);
+      expect(calls, contains('openInstallPermissionSettings'));
+      expect(
+        find.text(
+            'Enable "Install unknown apps" for Pickd, then tap Update now again.'),
+        findsOneWidget,
+      );
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets('downloads once and hands file to installer when permitted',
+        (tester) async {
+      var downloads = 0;
+      final calls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(PlayerControls.channel, (call) async {
+        calls.add(call);
+        if (call.method == 'canRequestPackageInstalls') return true;
+        if (call.method == 'getCacheDir') return tempDir.path;
+        if (call.method == 'installApk') return 'started';
+        return null;
+      });
+      const info = AppUpdateInfo(
+        version: '2.1.0',
+        downloadUrl: 'https://example.com/pickd.apk',
+      );
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.theme,
+        home: Scaffold(
+          body: UpdateDialog(
+            info: info,
+            downloader: (url, savePath, token, onProgress) async {
+              downloads++;
+              onProgress(4, 4);
+            },
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Update now'));
+      await tester.pumpAndSettle();
+
+      expect(downloads, 1);
+      final installCall = calls.singleWhere((c) => c.method == 'installApk');
+      expect(
+        (installCall.arguments as Map)['path'],
+        '${tempDir.path}/pickd-update.apk',
+      );
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets(
+        'closing dialog mid-download cancels it and reopening never overlaps',
+        (tester) async {
+      var active = 0;
+      var maxConcurrent = 0;
+      var attempt = 0;
+      var firstCancelled = false;
+
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(PlayerControls.channel, (call) async {
+        if (call.method == 'canRequestPackageInstalls') return true;
+        if (call.method == 'getCacheDir') return tempDir.path;
+        if (call.method == 'installApk') return 'started';
+        return null;
+      });
+
+      Future<void> fakeDownload(
+        String url,
+        String savePath,
+        CancelToken token,
+        ProgressCallback onProgress,
+      ) async {
+        attempt++;
+        active++;
+        if (active > maxConcurrent) maxConcurrent = active;
+        try {
+          if (attempt == 1) {
+            await token.whenCancel;
+            firstCancelled = true;
+            throw DioException.requestCancelled(
+              requestOptions: RequestOptions(path: url),
+              reason: 'cancelled',
+            );
+          }
+          onProgress(1, 1);
+        } finally {
+          active--;
+        }
+      }
+
+      const info = AppUpdateInfo(
+        version: '2.1.0',
+        downloadUrl: 'https://example.com/pickd.apk',
+      );
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.theme,
+        home: Scaffold(
+          body: UpdateDialog(
+            key: const ValueKey(1),
+            info: info,
+            downloader: fakeDownload,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Update now'));
+      await tester.pump();
+
+      // Replace dialog to simulate closing and reopening mid-download.
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.theme,
+        home: Scaffold(
+          body: UpdateDialog(
+            key: const ValueKey(2),
+            info: info,
+            downloader: fakeDownload,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Update now'));
+      await tester.pumpAndSettle();
+
+      expect(firstCancelled, isTrue);
+      expect(maxConcurrent, 1);
+      expect(attempt, 2);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  });
+}
+
+class _SlowAdapter implements HttpClientAdapter {
+  final Future<ResponseBody> Function(
+    RequestOptions options,
+    Future<void>? cancelFuture,
+  ) onFetch;
+  _SlowAdapter(this.onFetch);
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) =>
+      onFetch(options, cancelFuture);
+}
+
+class _CountingAdapter implements HttpClientAdapter {
+  final ResponseBody Function() onFetch;
+  _CountingAdapter(this.onFetch);
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async =>
+      onFetch();
 }
