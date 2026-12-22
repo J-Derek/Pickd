@@ -54,6 +54,7 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
   // The finger that may turn out to be a tap.
   PointerDownEvent? _down;
 
+  int _fullscreenEpoch = 0;
   double _brightness = 0.5;
   double _volume = 0.5;
   bool _brightnessLoaded = false;
@@ -154,8 +155,9 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
 
   void _refreshBrightness({bool applyPending = false}) {
     _brightnessLoaded = false;
+    final epoch = _fullscreenEpoch;
     PlayerControls.getBrightness().then((v) {
-      if (!mounted) return;
+      if (!mounted || !_full || epoch != _fullscreenEpoch) return;
       _brightnessLoaded = true;
       var next = v;
       if (applyPending && _pendingBrightnessDelta != 0) {
@@ -170,8 +172,9 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
 
   void _refreshVolume({bool applyPending = false}) {
     _volumeLoaded = false;
+    final epoch = _fullscreenEpoch;
     PlayerControls.getVolume().then((v) {
-      if (!mounted) return;
+      if (!mounted || !_full || epoch != _fullscreenEpoch) return;
       _volumeLoaded = true;
       var next = v;
       if (applyPending && _pendingVolumeDelta != 0) {
@@ -236,10 +239,11 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
 
   Future<void> _stepBrightness(double delta) async {
     _meterTimer?.cancel();
+    final epoch = _fullscreenEpoch;
     final base = _brightnessLoaded
         ? _brightness
         : await PlayerControls.getBrightness();
-    if (!mounted) return;
+    if (!mounted || !_full || epoch != _fullscreenEpoch) return;
     _brightnessLoaded = true;
     final next = (base + delta).clamp(0.01, 1.0);
     setState(() {
@@ -253,9 +257,10 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
 
   Future<void> _stepVolume(double delta) async {
     _meterTimer?.cancel();
+    final epoch = _fullscreenEpoch;
     final base =
         _volumeLoaded ? _volume : await PlayerControls.getVolume();
-    if (!mounted) return;
+    if (!mounted || !_full || epoch != _fullscreenEpoch) return;
     _volumeLoaded = true;
     final next = (base + delta).clamp(0.0, 1.0);
     setState(() {
@@ -283,10 +288,17 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
 
   void _onFullscreenChanged(bool on) {
     _infoTimer?.cancel();
+    _fullscreenEpoch++;
     setState(() {
       // A browser shows its own full screen.
       _full = on && !kIsWeb;
       _info = false;
+      if (!on) {
+        _pendingBrightnessDelta = 0;
+        _pendingVolumeDelta = 0;
+        _showBrightness = false;
+        _showVolume = false;
+      }
     });
     if (on) {
       _refreshBrightness();

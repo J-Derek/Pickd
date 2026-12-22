@@ -13,11 +13,16 @@ Future<void> showUpdateDialog(
   BuildContext context,
   AppUpdateInfo info, {
   Dio? dio,
+  ApkDownloader? downloader,
 }) {
   return showDialog<void>(
     context: context,
-    barrierDismissible: true,
-    builder: (_) => UpdateDialog(info: info, dio: dio),
+    barrierDismissible: false,
+    builder: (_) => UpdateDialog(
+      info: info,
+      dio: dio,
+      downloader: downloader,
+    ),
   );
 }
 
@@ -179,56 +184,67 @@ class _UpdateDialogState extends State<UpdateDialog> {
   Widget build(BuildContext context) {
     final info = widget.info;
     final pct = _progress == null ? null : (_progress! * 100).round();
-    return AlertDialog(
-      backgroundColor: AppTheme.bgSurface,
-      title: Text('Update available (${info.version})'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            info.notes.isEmpty
-                ? 'A newer version of Pickd is available on GitHub.'
-                : info.notes,
-            style: AppTheme.text(13.5,
-                color: AppTheme.textSecondary, height: 1.4),
+    return PopScope(
+      canPop: !_downloading,
+      child: AlertDialog(
+        backgroundColor: AppTheme.bgSurface,
+        title: Text('Update available (${info.version})'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              info.notes.isEmpty
+                  ? 'A newer version of Pickd is available on GitHub.'
+                  : info.notes,
+              style: AppTheme.text(13.5,
+                  color: AppTheme.textSecondary, height: 1.4),
+            ),
+            if (_downloading) ...[
+              const SizedBox(height: 16),
+              LinearProgressIndicator(
+                value: _progress,
+                color: AppTheme.pick,
+                backgroundColor: AppTheme.line,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                pct == null ? 'Downloading...' : 'Downloading $pct%...',
+                style: AppTheme.text(12.5, color: AppTheme.textSecondary),
+              ),
+            ],
+            if (_statusMessage != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _statusMessage!,
+                style: AppTheme.text(12.5, color: AppTheme.pick, height: 1.35),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          if (!_downloading)
+            TextButton(
+              onPressed: () {
+                HiveService.setDismissedUpdateVersion(info.version);
+                Navigator.of(context).pop();
+              },
+              child: const Text('Later'),
+            )
+          else
+            TextButton(
+              onPressed: () {
+                _token?.cancel('user_cancelled');
+                Navigator.of(context).pop();
+              },
+              child: const Text('Cancel'),
+            ),
+          FilledButton(
+            onPressed: _downloading ? null : _startUpdate,
+            child: const Text('Update now'),
           ),
-          if (_downloading) ...[
-            const SizedBox(height: 16),
-            LinearProgressIndicator(
-              value: _progress,
-              color: AppTheme.pick,
-              backgroundColor: AppTheme.line,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              pct == null ? 'Downloading...' : 'Downloading $pct%...',
-              style: AppTheme.text(12.5, color: AppTheme.textSecondary),
-            ),
-          ],
-          if (_statusMessage != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              _statusMessage!,
-              style: AppTheme.text(12.5, color: AppTheme.pick, height: 1.35),
-            ),
-          ],
         ],
       ),
-      actions: [
-        if (!_downloading)
-          TextButton(
-            onPressed: () {
-              HiveService.setDismissedUpdateVersion(info.version);
-              Navigator.of(context).pop();
-            },
-            child: const Text('Later'),
-          ),
-        FilledButton(
-          onPressed: _downloading ? null : _startUpdate,
-          child: const Text('Update now'),
-        ),
-      ],
     );
   }
 }

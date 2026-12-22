@@ -1,6 +1,6 @@
 # Taste Engine & V2 Tasks
 
-> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Open now, in order: small cleanup on `feature/trailer-controls`, its real phone test (21 does not have the phone right now), merge into `dev`, then Pick Together. 140/140 tests pass at `c19a882`.
+> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Open now, in order: real phone test on `feature/trailer-controls` (cleanup done; 21 does not have the phone right now), merge into `dev`, then Pick Together. **142/142** tests pass; `flutter analyze` shows only the 1 known `anonKey` info.
 
 Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md).
 

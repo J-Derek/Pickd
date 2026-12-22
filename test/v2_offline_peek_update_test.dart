@@ -636,26 +636,64 @@ void main() {
       expect(maxConcurrent, 1);
       expect(attempt, 2);
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets(
+        'tapping outside during download does not close dialog, Cancel button cancels and closes',
+        (tester) async {
+      var cancelled = false;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(PlayerControls.channel, (call) async {
+        if (call.method == 'canRequestPackageInstalls') return true;
+        if (call.method == 'getCacheDir') return tempDir.path;
+        return null;
+      });
+
+      const info = AppUpdateInfo(
+        version: '2.1.0',
+        downloadUrl: 'https://example.com/pickd.apk',
+      );
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.theme,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showUpdateDialog(
+                context,
+                info,
+                downloader: (url, savePath, token, onProgress) async {
+                  await token.whenCancel;
+                  cancelled = true;
+                  throw DioException.requestCancelled(
+                    requestOptions: RequestOptions(path: url),
+                    reason: 'cancelled',
+                  );
+                },
+              ),
+              child: const Text('Open update'),
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open update'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Update now'));
+      await tester.pump();
+
+      // Tap outside the dialog: must stay open and not cancel.
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pump();
+      expect(find.byType(UpdateDialog), findsOneWidget);
+      expect(cancelled, isFalse);
+
+      // Tap Cancel button: must cancel download and close dialog.
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(cancelled, isTrue);
+      expect(find.byType(UpdateDialog), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   });
-}
-
-class _SlowAdapter implements HttpClientAdapter {
-  final Future<ResponseBody> Function(
-    RequestOptions options,
-    Future<void>? cancelFuture,
-  ) onFetch;
-  _SlowAdapter(this.onFetch);
-
-  @override
-  void close({bool force = false}) {}
-
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<List<int>>? requestStream,
-    Future<void>? cancelFuture,
-  ) =>
-      onFetch(options, cancelFuture);
 }
 
 class _CountingAdapter implements HttpClientAdapter {

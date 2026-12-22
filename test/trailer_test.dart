@@ -440,10 +440,9 @@ void main() {
     await goFull(tester, const Size(806, 360));
     final bNode = tester.getSemantics(find.bySemanticsLabel('Brightness'));
     final vNode = tester.getSemantics(find.bySemanticsLabel('Volume'));
-    final owner = tester.binding.pipelineOwner.semanticsOwner!;
 
-    owner.performAction(bNode.id, SemanticsAction.increase);
-    owner.performAction(vNode.id, SemanticsAction.decrease);
+    bNode.owner!.performAction(bNode.id, SemanticsAction.increase);
+    vNode.owner!.performAction(vNode.id, SemanticsAction.decrease);
     await later(tester);
 
     expect(setBrightness, isNotEmpty);
@@ -452,5 +451,45 @@ void main() {
     expect(setVolume.first, lessThan(0.5));
     await close(tester);
     handle.dispose();
+  });
+
+  testWidgets('late brightness reply after leaving full screen is ignored',
+      (tester) async {
+    final brightnessGate = Completer<double>();
+    final setBrightness = <double>[];
+    var resetCalled = false;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(PlayerControls.channel, (call) async {
+      switch (call.method) {
+        case 'getBrightness':
+          return brightnessGate.future;
+        case 'getVolume':
+          return 0.5;
+        case 'setBrightness':
+          setBrightness
+              .add(((call.arguments as Map)['value'] as num).toDouble());
+        case 'resetBrightness':
+          resetCalled = true;
+      }
+      return null;
+    });
+    addTearDown(
+        () => messenger.setMockMethodCallHandler(PlayerControls.channel, null));
+
+    await goFull(tester, const Size(806, 360));
+    await tester.drag(
+        find.byKey(const Key('brightness_strip')), const Offset(0, -40));
+    await tester.pump();
+
+    await tester.binding.handlePopRoute();
+    turn(tester, const Size(360, 806));
+    await later(tester);
+    expect(resetCalled, isTrue);
+
+    brightnessGate.complete(0.8);
+    await later(tester);
+    expect(setBrightness, isEmpty);
+    await close(tester);
   });
 }
