@@ -82,6 +82,22 @@ class TmdbService {
       LogInterceptor(responseBody: false),
     ]);
 
+  /// Returns true when TMDB responds to a live request; false when unreachable.
+  static Future<bool> isReachable() async {
+    try {
+      await _dio.get(
+        '/configuration',
+        options: Options(
+          extra: const {'noCache': true},
+          validateStatus: (_) => true,
+        ),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Search movies and TV series by title — used in taste profile onboarding.
   /// With [failOnError], a failed request throws; otherwise it reads as no results.
   static Future<List<MediaItem>> searchMulti(String query,
@@ -678,7 +694,7 @@ class _CacheInterceptor extends Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    if (options.method == 'GET') {
+    if (options.method == 'GET' && options.extra['noCache'] != true) {
       final key = options.uri.toString();
       final entry = _cache[key];
       if (entry != null && DateTime.now().difference(entry.timestamp).inMinutes < 5) {
@@ -697,7 +713,9 @@ class _CacheInterceptor extends Interceptor {
 
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
-    if (response.requestOptions.method == 'GET' && response.statusCode == 200) {
+    if (response.requestOptions.method == 'GET' &&
+        response.requestOptions.extra['noCache'] != true &&
+        response.statusCode == 200) {
       final key = response.requestOptions.uri.toString();
       if (_cache.length >= _maxCacheSize) {
         final oldest = _cache.entries.reduce((a, b) =>

@@ -281,7 +281,30 @@ class HiveService {
   }
 
   // ─── Offline Deck Pre-Cache (up to 25 cards) ─────────────────
-  static Future<void> saveCachedDeck(List<MediaItem> items) async {
+  static String deckCacheKey({
+    required String filter,
+    required List<String> moodIds,
+    required List<int> providerIds,
+    required String watchRegion,
+    required bool shortRuntimeOnly,
+    required bool allowOldMovies,
+  }) {
+    final sortedMoods = [...moodIds]..sort();
+    final sortedProviders = [...providerIds]..sort();
+    return jsonEncode({
+      'filter': filter,
+      'moodIds': sortedMoods,
+      'providerIds': sortedProviders,
+      'watchRegion': watchRegion,
+      'shortRuntimeOnly': shortRuntimeOnly,
+      'allowOldMovies': allowOldMovies,
+    });
+  }
+
+  static Future<void> saveCachedDeck(
+    List<MediaItem> items, {
+    String? cacheKey,
+  }) async {
     if (!Hive.isBoxOpen(_prefsBoxName)) return;
     final payload = [
       for (final item in items.take(25))
@@ -298,16 +321,29 @@ class HiveService {
           'year': item.year,
         },
     ];
-    await Hive.box<String>(_prefsBoxName)
-        .put('cachedDeck', jsonEncode(payload));
+    await Hive.box<String>(_prefsBoxName).put(
+      'cachedDeck',
+      jsonEncode({'key': cacheKey, 'items': payload}),
+    );
   }
 
-  static List<MediaItem> getCachedDeck() {
+  static List<MediaItem> getCachedDeck({String? cacheKey}) {
     if (!Hive.isBoxOpen(_prefsBoxName)) return const [];
     final raw = Hive.box<String>(_prefsBoxName).get('cachedDeck');
     if (raw == null || raw.isEmpty) return const [];
     try {
-      final list = jsonDecode(raw) as List;
+      final decoded = jsonDecode(raw);
+      final List list;
+      if (decoded is Map<String, dynamic>) {
+        if (cacheKey != null && decoded['key'] != cacheKey) {
+          return const [];
+        }
+        list = decoded['items'] as List? ?? const [];
+      } else if (decoded is List && cacheKey == null) {
+        list = decoded;
+      } else {
+        return const [];
+      }
       return [
         for (final entry in list)
           if (entry is Map<String, dynamic>)

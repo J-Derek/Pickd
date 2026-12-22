@@ -3,16 +3,22 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:pickd/core/config/app_theme.dart';
 import 'package:pickd/core/models/media_item.dart';
 import 'package:pickd/core/models/movie_model.dart';
 import 'package:pickd/core/models/tv_model.dart';
+import 'package:pickd/core/models/user_profile_model.dart';
+import 'package:pickd/core/services/discovery_service.dart';
 import 'package:pickd/core/services/hive_service.dart';
+import 'package:pickd/core/services/supabase_auth_service.dart';
+import 'package:pickd/core/services/tmdb_service.dart';
 import 'package:pickd/core/services/update_service.dart';
 import 'package:pickd/core/widgets/quick_peek_sheet.dart';
 import 'package:pickd/core/widgets/update_dialog.dart';
+import 'package:pickd/features/swipe/providers/swipe_provider.dart';
 
 class _MockAdapter implements HttpClientAdapter {
   final Map<String, dynamic> body;
@@ -27,6 +33,58 @@ class _MockAdapter implements HttpClientAdapter {
     Stream<List<int>>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    return ResponseBody.fromString(
+      jsonEncode(body),
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['application/json'],
+      },
+    );
+  }
+}
+
+class _FakeTmdbOffline implements HttpClientAdapter {
+  bool offline = false;
+  bool emptyTv = false;
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    if (offline) {
+      throw DioException.connectionError(
+        requestOptions: options,
+        reason: 'offline',
+      );
+    }
+    final path = options.path;
+    final Map<String, dynamic> body;
+    if (path.contains('/tv')) {
+      body = {'results': emptyTv ? const [] : const []};
+    } else if (path == '/configuration') {
+      body = {'images': {}};
+    } else {
+      body = {
+        'results': [
+          for (var i = 1; i <= 5; i++)
+            {
+              'id': i,
+              'title': 'Film $i',
+              'overview': 'Overview $i',
+              'poster_path': '/f$i.jpg',
+              'vote_average': 7.5,
+              'popularity': 10.0,
+              'genre_ids': [53],
+              'release_date': '2024-01-01',
+            },
+        ],
+      };
+    }
     return ResponseBody.fromString(
       jsonEncode(body),
       200,
@@ -178,5 +236,100 @@ void main() {
     expect(find.text('Offline deck and in-app updates.'), findsOneWidget);
     expect(find.text('Later'), findsOneWidget);
     expect(find.text('Update now'), findsOneWidget);
+  });
+
+  group('Offline deck fallback filtering', () {
+    late Directory tempDir;
+    late _FakeTmdbOffline tmdb;
+
+    setUpAll(() {
+      try {
+        Hive.registerAdapter(UserProfileModelAdapter());
+      } catch (_) {}
+    });
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('pickd_offline_deck_');
+      Hive.init(tempDir.path);
+      await Hive.openBox<UserProfileModel>('userProfile');
+      await Hive.openBox<String>('swipeHistoryV2');
+      await Hive.openBox<String>('recentSearches');
+      await Hive.openBox<String>('appPrefs');
+      DiscoveryService.clearCache();
+      tmdb = _FakeTmdbOffline();
+      TmdbService.useClient(Dio()..httpClientAdapter = tmdb);
+    });
+
+    tearDown(() async {
+      await Hive.close();
+      await tempDir.delete(recursive: true);
+    });
+
+    test('online empty TV deck does not fall back to cached movies', () async {
+      final container = ProviderContainer(overrides: [
+        currentUserProvider.overrideWithValue(null),
+      ]);
+      addTearDown(container.dispose);
+
+      // Load All -> caches movies.
+      await container
+          .read(swipeDeckProvider.notifier)
+          .loadDeck(filter: MediaFilter.both);
+      expect(container.read(swipeDeckProvider).deck, isNotEmpty);
+
+      // Switch to TV only while online with empty TV results.
+      tmdb.emptyTv = true;
+      await container
+          .read(swipeDeckProvider.notifier)
+          .loadDeck(filter: MediaFilter.tvOnly);
+      expect(container.read(swipeDeckProvider).deck, isEmpty);
+    });
+
+    test('offline with same choices shows cached deck minus swiped titles',
+        () async {
+      final container = ProviderContainer(overrides: [
+        currentUserProvider.overrideWithValue(null),
+      ]);
+      addTearDown(container.dispose);
+
+      await container
+          .read(swipeDeckProvider.notifier)
+          .loadDeck(filter: MediaFilter.both);
+      final cached = container.read(swipeDeckProvider).deck;
+      expect(cached.length, 5);
+
+      // Mark first movie swiped and go offline.
+      await Hive.box<String>('swipeHistoryV2')
+          .put(cached.first.mediaKey, jsonEncode({'id': cached.first.id}));
+      tmdb.offline = true;
+      DiscoveryService.clearCache();
+
+      await container
+          .read(swipeDeckProvider.notifier)
+          .loadDeck(filter: MediaFilter.both);
+      final offlineDeck = container.read(swipeDeckProvider).deck;
+      expect(offlineDeck.length, 4);
+      expect(offlineDeck.any((m) => m.mediaKey == cached.first.mediaKey),
+          isFalse);
+    });
+
+    test('offline with different choices does not show cached deck', () async {
+      final container = ProviderContainer(overrides: [
+        currentUserProvider.overrideWithValue(null),
+      ]);
+      addTearDown(container.dispose);
+
+      await container
+          .read(swipeDeckProvider.notifier)
+          .loadDeck(filter: MediaFilter.both);
+      expect(container.read(swipeDeckProvider).deck, isNotEmpty);
+
+      tmdb.offline = true;
+      DiscoveryService.clearCache();
+      await container
+          .read(swipeDeckProvider.notifier)
+          .loadDeck(filter: MediaFilter.tvOnly);
+      expect(container.read(swipeDeckProvider).deck, isEmpty);
+    });
   });
 }

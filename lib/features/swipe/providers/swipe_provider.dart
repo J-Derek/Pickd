@@ -6,6 +6,7 @@ import '../../../core/services/discovery_service.dart';
 import '../../../core/services/hive_service.dart';
 import '../../../core/services/supabase_auth_service.dart';
 import '../../../core/services/supabase_db_service.dart';
+import '../../../core/services/tmdb_service.dart';
 import '../../watchlist/providers/watchlist_provider.dart';
 import '../../watchlist/providers/watched_vault_provider.dart';
 
@@ -131,8 +132,17 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
     _loadingMore = false;
     _removed.clear();
     state = state.copyWith(isLoading: true, error: null, filter: activeFilter, deck: const []);
+    String? cacheKey;
     try {
       final profile = HiveService.getProfile();
+      cacheKey = HiveService.deckCacheKey(
+        filter: activeFilter.name,
+        moodIds: profile.selectedMoodIds,
+        providerIds: HiveService.getStreamingProviderIds(),
+        watchRegion: HiveService.getWatchRegion(),
+        shortRuntimeOnly: HiveService.getShortRuntimeOnly(),
+        allowOldMovies: profile.allowOldMovies,
+      );
       final likes = accountLikes();
       final seenKeys = await _seenKeys();
       _accountRows = await likes;
@@ -147,24 +157,28 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
       );
       if (!mounted || load != _load) return;
       if (!gemsMode && deck.isNotEmpty) {
-        HiveService.saveCachedDeck(deck);
+        HiveService.saveCachedDeck(deck, cacheKey: cacheKey);
       }
       if (!gemsMode && deck.isEmpty) {
-        final cached = HiveService.getCachedDeck()
-            .where((m) => !seenKeys.contains(m.mediaKey))
-            .toList();
-        if (cached.isNotEmpty) {
-          state = state.copyWith(deck: cached, isLoading: false);
-          return;
+        final reachable = await TmdbService.isReachable();
+        if (!mounted || load != _load) return;
+        if (!reachable) {
+          final cached = HiveService.getCachedDeck(cacheKey: cacheKey)
+              .where((m) => !seenKeys.contains(m.mediaKey))
+              .toList();
+          if (cached.isNotEmpty) {
+            state = state.copyWith(deck: cached, isLoading: false);
+            return;
+          }
         }
       }
       state = state.copyWith(deck: deck, isLoading: false);
     } catch (e) {
       if (!mounted || load != _load) return;
-      if (!gemsMode) {
+      if (!gemsMode && cacheKey != null) {
         try {
           final seen = HiveService.getSwipedKeys();
-          final cached = HiveService.getCachedDeck()
+          final cached = HiveService.getCachedDeck(cacheKey: cacheKey)
               .where((m) => !seen.contains(m.mediaKey))
               .toList();
           if (cached.isNotEmpty) {
