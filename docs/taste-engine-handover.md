@@ -2,39 +2,51 @@
 
 ## Latest status (22 December): start here
 
-Work stopped mid-task because tokens ran out. Everything is local; nothing below is pushed or merged into `dev`.
+**`feature/trailer-controls` passed review and waits for the real phone test on `TECNO_BG7`. 21 does not have the phone right now.** Nothing below is merged into `dev`. GitHub has this branch up to `5bfe712`; the five newer commits (`b3c92ff` to `c19a882`) are only on this computer.
 
 - **`fix/pre-release` (`eea682f`):** done and reviewed, 113 tests pass. Includes `release/2.0.0`. Not tried on a phone.
 - **`feature/trailer-controls` (from `fix/pre-release`, current branch):**
-  - Shops left out of the services list: committed (`69103f3`), not reviewed.
+  - Shops left out of the services list: committed (`69103f3`) and reviewed.
   - Film info in the full-screen trailer: finished and passing tests (`test/trailer_test.dart`).
   - Brightness and volume slides: finished via `com.pickd.pickd/player_controls` platform channel in `MainActivity.kt` + `lib/core/services/player_controls.dart` (no new package). Left strip controls brightness, right strip controls volume, both stay outside the video `Rect`, and brightness resets to system on fullscreen exit, close, `dispose()`, and app background.
   - GitHub Release update checker & in-app updater: `getAppVersion`, `getCacheDir`, and `installApk` in `MainActivity.kt` + `lib/core/services/update_service.dart` (24h throttle, `.apk` asset URL, dismissible) + auto-check on launch in `MainShell` + in-app `.apk` download with progress bar in `lib/core/widgets/update_dialog.dart` + Android `FileProvider` Package Installer handoff (`REQUEST_INSTALL_PACKAGES` in `AndroidManifest.xml`, `android/app/src/main/res/xml/file_paths.xml`) + `Check for updates` row in Profile.
   - Hold-to-Peek Quick Preview (`#12`): `lib/core/widgets/quick_peek_sheet.dart` on long-press of any card in `MediaDeck` (instant darkroom sheet, zero WebView lag).
   - Offline 25-Card Deck Pre-Cache (`#14`): `HiveService.saveCachedDeck` / `getCachedDeck` (caps at 25, preserves overview/backdrop/genres/popularity) + automatic fallback in `SwipeDeckNotifier.loadDeck`.
-  - `flutter analyze` clean (only the known `anonKey` note); `flutter test` passes **128/128**. Release APK rebuilt and ready for real-phone testing.
-- **Review of `117bf27`, `9f9eba1`, `5bfe712` by Claude Code (22 December):** 128/128 tests pass, nothing tried on a phone. Fix before merging:
+  - `flutter analyze` clean (only the known `anonKey` note); `flutter test` passed **128/128** at `5bfe712`. See the second review below for the current numbers.
+- **Review of `117bf27`, `9f9eba1`, `5bfe712` by Claude Code (22 December):** 128/128 tests pass, nothing tried on a phone. All four findings are now fixed:
   1. **Offline deck shows the wrong films — FIXED.** Added `TmdbService.isReachable()` (`noCache: true` bypassing `_CacheInterceptor`) and `HiveService.deckCacheKey(...)` keying the cached deck by filter, moods, streaming services, country, short runtime, and `allowOldMovies`. `loadDeck` only falls back when TMDB is unreachable and the key matches. Tested in `test/v2_offline_peek_update_test.dart` (failed on old code, passes now).
   2. **"Pickd is up to date" when the check failed — FIXED.** Added `UpdateCheckStatus` / `UpdateCheckResult` and `UpdateService.checkForUpdateResult(...)`. Profile shows `'Could not check for updates. Check your connection and try again.'` on failure and `'Pickd is up to date'` only on a real match; launch auto-check stays silent on failure. Tested in `test/v2_offline_peek_update_test.dart`.
   3. **The update downloads again after the permission step — FIXED.** Added `canRequestPackageInstalls` and `openInstallPermissionSettings` to `MainActivity.kt` + `PlayerControls`. `UpdateDialog` now checks and requests install permission before downloading, cancels in-flight downloads on close/replace so two writes never target `pickd-update.apk` concurrently, and ignores cancel exceptions instead of opening the browser. Tested in `test/v2_offline_peek_update_test.dart`.
   4. Smaller — **FIXED.** Trailer fullscreen now pre-fetches and waits for real brightness/volume before sending the first drag change, keeps the volume slide active beside the film info (strictly outside the video `Rect`), and adds screen reader `Brightness` / `Volume` `Semantics` actions (`increase` / `decrease`). Tested in `test/trailer_test.dart`.
+- **Second review by Claude Code (22 December), `4aa5a58` to `c19a882`: passed, ready for the phone check.** 140/140 tests pass on a rerun, and the tests for fixes 3 and 4 fail when those fixes are broken on purpose. The analyzer shows 3 notes, not 1: the known `anonKey` note plus two in test files (unused `_SlowAdapter` in `v2_offline_peek_update_test.dart`, deprecated `pipelineOwner` in `trailer_test.dart`). Clean those two up before merging. Nothing tried on a phone yet.
+- **Small cleanup before the phone test (not started):**
+  1. Clear the two analyzer notes in the test files named above.
+  2. `update_dialog.dart`: a tap outside the window during a download closes it and cancels the download. Ignore outside taps while downloading, but keep a clear way to cancel.
+  3. `trailer_fullscreen_dialog.dart`: a quick swipe followed by leaving full screen can change the brightness after it was reset. Ignore late replies once full screen is closed. Found by reading the code, not seen happening.
+  - 2 and 3 each need a test that fails on the old code. Then rerun all tests and the analyzer, and rebuild the release APK.
+- **Current APK:** `build/app/outputs/flutter-apk/app-release.apk`, version 2.0.0, 63,230,078 bytes, built 22 December 11:19 from `c19a882`. Not published. It needs a rebuild after the cleanup.
 - **`feature/omdb-ratings` (`2c8cfbc`, from `dev`):** built, waiting for the user to activate the OMDb key. Real scores not seen yet.
-- **Next, one at a time:** review of the three newer commits on `feature/trailer-controls` plus their phone check, then the Pick Together build (`docs/pick-together-plan.md`, reviewed and updated on 22 December; coding waits for the user's go-ahead), Shareable Cinema DNA Card (`#13`), OMDb activation (`feature/omdb-ratings`), and Google Auth (queued for the end).
-- **Phone check to do:** first swipe after the guest prompt, Watchlist, credit on Profile, data kept after a restart, crash log, country picker, trailer controls, sign-in (the user types the email and password). Then clear the test picks from the phone.
+- **Next, one at a time:** the cleanup above, the phone test, merge into `dev`, then the Pick Together build (`docs/pick-together-plan.md` is ready; coding waits for the user's go-ahead), OMDb activation (`feature/omdb-ratings`), Shareable Cinema DNA Card (`#13`), and Google Auth (queued for the end).
+- **Phone check to do:** first swipe after the guest prompt, Watchlist, credit on Profile, data kept after a restart, crash log, country picker, sign-in (the user types the email and password), plus:
+  - Trailer: slides start from the real level, volume works beside the film info, brightness resets on exit. The slides do not appear when the black bars beside the video are very narrow.
+  - Hold-to-Peek on a card.
+  - Offline deck with the same and with changed choices, and how long it takes to load on a weak connection.
+  - "Check for updates" online and offline. Android may close Pickd when the install permission is changed. A full update cannot be tested until a version newer than 2.0.0 is on GitHub.
+  - Afterwards, clear the test picks from the phone.
 - **Then:** merge into `dev`. Publishing 2.0.0 or touching `main` needs the user's own yes. The user should back up the signing key and password.
 - **After every finished task:** update this file and the tasks file.
 
-Updated 21 December 2026, from **Antigravity to Claude Code**. Open work is in [taste-engine-tasks.md](taste-engine-tasks.md). The full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md). UI redesign history is in [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-phone-report.md](ui-redesign-phone-report.md).
+Updated 22 December 2026 by Claude Code. Open work is in [taste-engine-tasks.md](taste-engine-tasks.md). The full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md). UI redesign history is in [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-phone-report.md](ui-redesign-phone-report.md).
 
 ## Where things stand
 
 - **Folder:** `C:\Projects\pickd`
-- **Merged into `dev` (`35c7747`, pushed to `origin/dev`, `main` untouched):**
+- **Merged into `dev` (`origin/dev` is at `6cab9f0`, `main` untouched):**
   - `feature/taste-engine` — Taste Engine v2 (`78ab49d`, `0d5cc8a`), `How Pickd works` sheet + updated `README.md` (`235090a`), YouTube trailer Error 152/153 fix + loading/timeout fallback (`b4fa37a`, `bd4f000`, `756f59a`), external TMDB links on Detail (`63f7028`), and `docs/v2-roadmap-ideas.md` (`e6642f4`).
 - **`feature/v2-quick-wins`** (Phase A) is merged into `dev` after a review by Claude Code. See "Review of Phase A" below.
 - **`release/2.0.0`** (local only) prepares version 2.0.0 with a permanent signing key. It was installed and checked on the phone.
 - **`fix/pre-release`** (local only) starts from `release/2.0.0`. See "Fixes before the release" below.
-- **Checks:** `flutter analyze` shows only the known `anonKey` note. `flutter test` passes 113 of 113.
+- **Checks:** `flutter analyze` shows only the known `anonKey` note. `flutter test` passes 113 of 113 on `fix/pre-release`. For `feature/trailer-controls`, see "Latest status".
 - **Private keys:** new keys go in `scripts/keys.local.json`, which Git ignores. `scripts/run.ps1` is public on GitHub, so never add a key there.
 
 ## Fixes before the release (`fix/pre-release`)
