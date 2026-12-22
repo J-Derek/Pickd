@@ -54,4 +54,24 @@ class PlayerControls {
       return '2.0.0';
     }
   }
+
+  static Future<String?> getCacheDir() async {
+    try {
+      return await channel.invokeMethod<String>('getCacheDir');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<String> installApk(String path) async {
+    try {
+      return await channel.invokeMethod<String>(
+            'installApk',
+            {'path': path},
+          ) ??
+          'error';
+    } catch (_) {
+      return 'error';
+    }
+  }
 }

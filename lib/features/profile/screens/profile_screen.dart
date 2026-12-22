@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/models/media_item.dart';
@@ -17,6 +16,7 @@ import '../../../core/widgets/cinema_surface.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/custom_snackbar.dart';
 import '../../../core/widgets/poster.dart';
+import '../../../core/widgets/update_dialog.dart';
 import '../../swipe/providers/swipe_provider.dart';
 import '../../watchlist/providers/watched_vault_provider.dart';
 import '../../watchlist/providers/watchlist_provider.dart';
@@ -139,37 +139,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           message: 'Pickd is up to date', isSuccess: true);
       return;
     }
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppTheme.bgSurface,
-        title: Text('Update available (${info.version})'),
-        content: Text(
-          info.notes.isEmpty
-              ? 'A newer version of Pickd is available on GitHub.'
-              : info.notes,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              HiveService.setDismissedUpdateVersion(info.version);
-              Navigator.of(dialogContext).pop();
-            },
-            child: const Text('Later'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              launchUrl(
-                Uri.parse(info.downloadUrl),
-                mode: LaunchMode.externalApplication,
-              );
-            },
-            child: const Text('Download update'),
-          ),
-        ],
-      ),
-    );
+    await showUpdateDialog(context, info);
   }
 
   Future<void> _signOut() async {

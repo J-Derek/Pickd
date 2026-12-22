@@ -12,6 +12,7 @@ import 'package:pickd/core/models/tv_model.dart';
 import 'package:pickd/core/services/hive_service.dart';
 import 'package:pickd/core/services/update_service.dart';
 import 'package:pickd/core/widgets/quick_peek_sheet.dart';
+import 'package:pickd/core/widgets/update_dialog.dart';
 
 class _MockAdapter implements HttpClientAdapter {
   final Map<String, dynamic> body;
@@ -157,5 +158,25 @@ void main() {
     expect(find.text('Heat'), findsOneWidget);
     expect(find.text('A sharp thriller overview for Heat.'), findsOneWidget);
     expect(find.text('Open details'), findsOneWidget);
+  });
+
+  testWidgets('UpdateDialog renders version, notes, and actions',
+      (tester) async {
+    const info = AppUpdateInfo(
+      version: '2.1.0',
+      downloadUrl:
+          'https://github.com/J-Derek/Pickd/releases/download/v2.1.0/pickd.apk',
+      notes: 'Offline deck and in-app updates.',
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.theme,
+      home: const Scaffold(body: UpdateDialog(info: info)),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Update available (2.1.0)'), findsOneWidget);
+    expect(find.text('Offline deck and in-app updates.'), findsOneWidget);
+    expect(find.text('Later'), findsOneWidget);
+    expect(find.text('Update now'), findsOneWidget);
   });
 }

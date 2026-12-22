@@ -255,6 +255,8 @@ class HiveService {
   }
 
   // ─── Update Checker Preferences ──────────────────────────────
+  static bool get isPrefsOpen => Hive.isBoxOpen(_prefsBoxName);
+
   static DateTime? getLastUpdateCheckAt() {
     if (!Hive.isBoxOpen(_prefsBoxName)) return null;
     final raw = Hive.box<String>(_prefsBoxName).get('lastUpdateCheckAt');
