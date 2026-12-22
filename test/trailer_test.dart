@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -336,5 +338,119 @@ void main() {
     expect(calls.where((c) => c.method == 'resetBrightness').length,
         greaterThanOrEqualTo(2));
     await close(tester);
+  });
+
+  testWidgets('slides use real device levels before sending first change',
+      (tester) async {
+    final brightnessGate = Completer<double>();
+    final volumeGate = Completer<double>();
+    final setBrightness = <double>[];
+    final setVolume = <double>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(PlayerControls.channel, (call) async {
+      switch (call.method) {
+        case 'getBrightness':
+          return brightnessGate.future;
+        case 'getVolume':
+          return volumeGate.future;
+        case 'setBrightness':
+          setBrightness.add(((call.arguments as Map)['value'] as num).toDouble());
+        case 'setVolume':
+          setVolume.add(((call.arguments as Map)['value'] as num).toDouble());
+      }
+      return null;
+    });
+    addTearDown(
+        () => messenger.setMockMethodCallHandler(PlayerControls.channel, null));
+
+    await goFull(tester, const Size(806, 360));
+    await tester.drag(find.byKey(const Key('brightness_strip')), const Offset(0, -30));
+    await tester.pump();
+    expect(setBrightness, isEmpty);
+    brightnessGate.complete(0.8);
+    await later(tester);
+    expect(setBrightness, isNotEmpty);
+    expect(setBrightness.first, greaterThan(0.8));
+
+    await tester.drag(find.byKey(const Key('volume_strip')), const Offset(0, -30));
+    await tester.pump();
+    expect(setVolume, isEmpty);
+    volumeGate.complete(0.2);
+    await later(tester);
+    expect(setVolume, isNotEmpty);
+    expect(setVolume.first, inInclusiveRange(0.21, 0.45));
+
+    await close(tester);
+  });
+
+  testWidgets('volume works while film info is showing and stays off the video',
+      (tester) async {
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(PlayerControls.channel, (call) async {
+      calls.add(call);
+      if (call.method == 'getBrightness' || call.method == 'getVolume') {
+        return 0.5;
+      }
+      return null;
+    });
+    addTearDown(
+        () => messenger.setMockMethodCallHandler(PlayerControls.channel, null));
+
+    await goFull(tester, const Size(806, 360));
+    await tester.tapAt(const Offset(300, 200));
+    await later(tester);
+    expect(info, findsOneWidget);
+
+    final vStrip = find.byKey(const Key('volume_strip'));
+    expect(vStrip, findsOneWidget);
+    expect(tester.getRect(vStrip).overlaps(video(tester)), isFalse);
+
+    await tester.drag(vStrip, const Offset(0, -60));
+    await later(tester);
+    expect(calls.any((c) => c.method == 'setVolume'), isTrue);
+    await close(tester);
+  });
+
+  testWidgets('brightness and volume expose screen reader actions',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    final setBrightness = <double>[];
+    final setVolume = <double>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(PlayerControls.channel, (call) async {
+      switch (call.method) {
+        case 'getBrightness':
+          return 0.5;
+        case 'getVolume':
+          return 0.5;
+        case 'setBrightness':
+          setBrightness.add(((call.arguments as Map)['value'] as num).toDouble());
+        case 'setVolume':
+          setVolume.add(((call.arguments as Map)['value'] as num).toDouble());
+      }
+      return null;
+    });
+    addTearDown(
+        () => messenger.setMockMethodCallHandler(PlayerControls.channel, null));
+
+    await goFull(tester, const Size(806, 360));
+    final bNode = tester.getSemantics(find.bySemanticsLabel('Brightness'));
+    final vNode = tester.getSemantics(find.bySemanticsLabel('Volume'));
+    final owner = tester.binding.pipelineOwner.semanticsOwner!;
+
+    owner.performAction(bNode.id, SemanticsAction.increase);
+    owner.performAction(vNode.id, SemanticsAction.decrease);
+    await later(tester);
+
+    expect(setBrightness, isNotEmpty);
+    expect(setBrightness.first, greaterThan(0.5));
+    expect(setVolume, isNotEmpty);
+    expect(setVolume.first, lessThan(0.5));
+    await close(tester);
+    handle.dispose();
   });
 }

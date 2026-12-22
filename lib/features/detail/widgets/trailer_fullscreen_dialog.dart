@@ -56,6 +56,11 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
 
   double _brightness = 0.5;
   double _volume = 0.5;
+  bool _brightnessLoaded = false;
+  bool _volumeLoaded = false;
+  double _pendingBrightnessDelta = 0;
+  double _pendingVolumeDelta = 0;
+  double _lastDragHeight = 360;
   bool _showBrightness = false;
   bool _showVolume = false;
   Timer? _meterTimer;
@@ -147,11 +152,42 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
 
+  void _refreshBrightness({bool applyPending = false}) {
+    _brightnessLoaded = false;
+    PlayerControls.getBrightness().then((v) {
+      if (!mounted) return;
+      _brightnessLoaded = true;
+      var next = v;
+      if (applyPending && _pendingBrightnessDelta != 0) {
+        final range = math.max(160.0, _lastDragHeight * 0.65);
+        next = (v - _pendingBrightnessDelta / range).clamp(0.01, 1.0);
+        _pendingBrightnessDelta = 0;
+        PlayerControls.setBrightness(next);
+      }
+      setState(() => _brightness = next);
+    });
+  }
+
+  void _refreshVolume({bool applyPending = false}) {
+    _volumeLoaded = false;
+    PlayerControls.getVolume().then((v) {
+      if (!mounted) return;
+      _volumeLoaded = true;
+      var next = v;
+      if (applyPending && _pendingVolumeDelta != 0) {
+        final range = math.max(160.0, _lastDragHeight * 0.65);
+        next = (v - _pendingVolumeDelta / range).clamp(0.0, 1.0);
+        _pendingVolumeDelta = 0;
+        PlayerControls.setVolume(next);
+      }
+      setState(() => _volume = next);
+    });
+  }
+
   void _onBrightnessDragStart(DragStartDetails _) {
     _meterTimer?.cancel();
-    PlayerControls.getBrightness().then((v) {
-      if (mounted) setState(() => _brightness = v);
-    });
+    _pendingBrightnessDelta = 0;
+    _refreshBrightness(applyPending: true);
     setState(() {
       _showBrightness = true;
       _showVolume = false;
@@ -159,6 +195,11 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
   }
 
   void _onBrightnessDragUpdate(DragUpdateDetails details, double height) {
+    _lastDragHeight = height;
+    if (!_brightnessLoaded) {
+      _pendingBrightnessDelta += details.delta.dy;
+      return;
+    }
     final range = math.max(160.0, height * 0.65);
     final next = (_brightness - details.delta.dy / range).clamp(0.01, 1.0);
     setState(() {
@@ -170,9 +211,8 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
 
   void _onVolumeDragStart(DragStartDetails _) {
     _meterTimer?.cancel();
-    PlayerControls.getVolume().then((v) {
-      if (mounted) setState(() => _volume = v);
-    });
+    _pendingVolumeDelta = 0;
+    _refreshVolume(applyPending: true);
     setState(() {
       _showVolume = true;
       _showBrightness = false;
@@ -180,6 +220,11 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
   }
 
   void _onVolumeDragUpdate(DragUpdateDetails details, double height) {
+    _lastDragHeight = height;
+    if (!_volumeLoaded) {
+      _pendingVolumeDelta += details.delta.dy;
+      return;
+    }
     final range = math.max(160.0, height * 0.65);
     final next = (_volume - details.delta.dy / range).clamp(0.0, 1.0);
     setState(() {
@@ -189,7 +234,40 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
     PlayerControls.setVolume(next);
   }
 
-  void _onMeterDragEnd(DragEndDetails _) {
+  Future<void> _stepBrightness(double delta) async {
+    _meterTimer?.cancel();
+    final base = _brightnessLoaded
+        ? _brightness
+        : await PlayerControls.getBrightness();
+    if (!mounted) return;
+    _brightnessLoaded = true;
+    final next = (base + delta).clamp(0.01, 1.0);
+    setState(() {
+      _brightness = next;
+      _showBrightness = true;
+      _showVolume = false;
+    });
+    await PlayerControls.setBrightness(next);
+    _scheduleHideMeters();
+  }
+
+  Future<void> _stepVolume(double delta) async {
+    _meterTimer?.cancel();
+    final base =
+        _volumeLoaded ? _volume : await PlayerControls.getVolume();
+    if (!mounted) return;
+    _volumeLoaded = true;
+    final next = (base + delta).clamp(0.0, 1.0);
+    setState(() {
+      _volume = next;
+      _showVolume = true;
+      _showBrightness = false;
+    });
+    await PlayerControls.setVolume(next);
+    _scheduleHideMeters();
+  }
+
+  void _scheduleHideMeters() {
     _meterTimer?.cancel();
     _meterTimer = Timer(const Duration(milliseconds: 1200), () {
       if (mounted) {
@@ -201,6 +279,8 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
     });
   }
 
+  void _onMeterDragEnd(DragEndDetails _) => _scheduleHideMeters();
+
   void _onFullscreenChanged(bool on) {
     _infoTimer?.cancel();
     setState(() {
@@ -209,6 +289,8 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
       _info = false;
     });
     if (on) {
+      _refreshBrightness();
+      _refreshVolume();
       SystemChrome.setPreferredOrientations([
         DeviceOrientation.landscapeLeft,
         DeviceOrientation.landscapeRight,
@@ -316,46 +398,91 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
           if (full && video.left - left >= 28)
             Positioned.fromRect(
               rect: Rect.fromLTRB(left, 0, video.left, size.height),
-              child: GestureDetector(
-                key: const Key('brightness_strip'),
-                behavior: HitTestBehavior.opaque,
-                onVerticalDragStart: _onBrightnessDragStart,
-                onVerticalDragUpdate: (d) =>
-                    _onBrightnessDragUpdate(d, size.height),
-                onVerticalDragEnd: _onMeterDragEnd,
-                child: _showBrightness
-                    ? _sideMeter(
-                        icon: LucideIcons.sun,
-                        value: _brightness,
-                      )
-                    : const SizedBox.expand(),
+              child: Semantics(
+                label: 'Brightness',
+                value: '${(_brightness * 100).round()}%',
+                increasedValue:
+                    '${((_brightness + 0.1).clamp(0.01, 1.0) * 100).round()}%',
+                decreasedValue:
+                    '${((_brightness - 0.1).clamp(0.01, 1.0) * 100).round()}%',
+                onIncrease: () => _stepBrightness(0.1),
+                onDecrease: () => _stepBrightness(-0.1),
+                child: GestureDetector(
+                  key: const Key('brightness_strip'),
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragStart: _onBrightnessDragStart,
+                  onVerticalDragUpdate: (d) =>
+                      _onBrightnessDragUpdate(d, size.height),
+                  onVerticalDragEnd: _onMeterDragEnd,
+                  child: _showBrightness
+                      ? _sideMeter(
+                          icon: LucideIcons.sun,
+                          value: _brightness,
+                        )
+                      : const SizedBox.expand(),
+                ),
               ),
             ),
           if (full && !info && size.width - right - video.right >= 28)
             Positioned.fromRect(
               rect: Rect.fromLTRB(video.right, 0, size.width - right, size.height),
-              child: GestureDetector(
-                key: const Key('volume_strip'),
-                behavior: HitTestBehavior.opaque,
-                onVerticalDragStart: _onVolumeDragStart,
-                onVerticalDragUpdate: (d) =>
-                    _onVolumeDragUpdate(d, size.height),
-                onVerticalDragEnd: _onMeterDragEnd,
-                child: _showVolume
-                    ? _sideMeter(
-                        icon: _volume <= 0.01
-                            ? LucideIcons.volumeX
-                            : LucideIcons.volume2,
-                        value: _volume,
-                      )
-                    : const SizedBox.expand(),
+              child: Semantics(
+                label: 'Volume',
+                value: '${(_volume * 100).round()}%',
+                increasedValue:
+                    '${((_volume + 0.1).clamp(0.0, 1.0) * 100).round()}%',
+                decreasedValue:
+                    '${((_volume - 0.1).clamp(0.0, 1.0) * 100).round()}%',
+                onIncrease: () => _stepVolume(0.1),
+                onDecrease: () => _stepVolume(-0.1),
+                child: GestureDetector(
+                  key: const Key('volume_strip'),
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragStart: _onVolumeDragStart,
+                  onVerticalDragUpdate: (d) =>
+                      _onVolumeDragUpdate(d, size.height),
+                  onVerticalDragEnd: _onMeterDragEnd,
+                  child: _showVolume
+                      ? _sideMeter(
+                          icon: _volume <= 0.01
+                              ? LucideIcons.volumeX
+                              : LucideIcons.volume2,
+                          value: _volume,
+                        )
+                      : const SizedBox.expand(),
+                ),
               ),
             ),
           if (info)
             Positioned.fromRect(
               rect: Rect.fromLTRB(
                   video.right + 16, 0, size.width - right, size.height),
-              child: StaggeredReveal(index: 0, child: _filmInfo()),
+              child: Semantics(
+                label: 'Volume',
+                value: '${(_volume * 100).round()}%',
+                increasedValue:
+                    '${((_volume + 0.1).clamp(0.0, 1.0) * 100).round()}%',
+                decreasedValue:
+                    '${((_volume - 0.1).clamp(0.0, 1.0) * 100).round()}%',
+                onIncrease: () => _stepVolume(0.1),
+                onDecrease: () => _stepVolume(-0.1),
+                child: GestureDetector(
+                  key: const Key('volume_strip'),
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragStart: _onVolumeDragStart,
+                  onVerticalDragUpdate: (d) =>
+                      _onVolumeDragUpdate(d, size.height),
+                  onVerticalDragEnd: _onMeterDragEnd,
+                  child: _showVolume
+                      ? _sideMeter(
+                          icon: _volume <= 0.01
+                              ? LucideIcons.volumeX
+                              : LucideIcons.volume2,
+                          value: _volume,
+                        )
+                      : StaggeredReveal(index: 0, child: _filmInfo()),
+                ),
+              ),
             ),
           AnimatedPositioned.fromRect(
             key: const ValueKey('video'),
