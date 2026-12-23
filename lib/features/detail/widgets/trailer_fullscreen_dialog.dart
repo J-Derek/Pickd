@@ -412,7 +412,9 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
 
   Future<void> _popOut() async {
     HapticFeedback.lightImpact();
-    final time = await _controller.currentTime;
+    // Until then there is no position to ask for, and asking can wait for good.
+    final time =
+        _ready ? await _controller.currentTime : widget.startSeconds;
     if (!mounted) return;
     // Or the package still counts a full-screen player, and hides the new one.
     if (_full) _controller.exitFullScreen();

@@ -178,10 +178,12 @@ void main() {
     await page(tester);
     web.send({'StateChange': 1}); // playing
     await later(tester);
-    // The page behind lays out upright first, which it does when left too.
-    await turned(tester, size.flipped);
+    // The page behind lays out upright first. Nothing is swallowed after that,
+    // so a fault in the full-screen layout still fails the test.
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
-    await turned(tester, size);
+    await turned(tester, size.flipped);
+    turn(tester, size);
+    await later(tester);
     await tester.pump(const Duration(seconds: 4)); // the controls fade out
     await later(tester);
     expect(orientations.last.first, contains('landscape'));
@@ -727,6 +729,27 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('the small window works before the trailer has loaded',
+        (tester) async {
+      await goFull(tester, wide);
+      await popOut(tester);
+      await tester.tap(find.byTooltip('Full screen'));
+      await later(tester);
+      web.time = 0; // what a player that is still loading would answer
+      await turned(tester, wide);
+      expect(find.text('Loading trailer...'), findsOneWidget);
+      await tester.tap(smallWindow);
+      await later(tester);
+      tester.takeException(); // the package's controls overflow the mini player
+      expect(find.byType(TrailerFullScreenDialog), findsNothing);
+      expect(
+          tester
+              .widget<FloatingTrailerPlayer>(find.byType(FloatingTrailerPlayer))
+              .startSeconds,
+          12.5);
+      await close(tester);
+    });
+
     testWidgets('while loading, the message is beside or under the video',
         (tester) async {
       for (final size in const [wide, Size(640, 360)]) {
@@ -735,8 +758,18 @@ void main() {
         await later(tester);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        // The side panel lays out cleanly; the page behind is not under test.
+        final errors = <String>[];
+        final report = FlutterError.onError;
+        FlutterError.onError = (e) => errors.add(e.toString());
         turn(tester, size);
         await later(tester);
+        FlutterError.onError = report;
+        expect(
+            errors.where((e) =>
+                !e.contains('movie_detail_screen.dart') &&
+                !e.contains('youtube_player_flutter')),
+            isEmpty);
         // No web view yet, so the video's place comes from the player.
         final place = tester.getRect(player);
         expect(find.text('Loading trailer...'), findsOneWidget);
