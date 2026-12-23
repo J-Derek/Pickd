@@ -21,6 +21,12 @@ class Env {
     defaultValue: '',
   );
 
+  /// Optional. Without it no crash reports are sent.
+  static const sentryDsn = String.fromEnvironment(
+    'SENTRY_DSN',
+    defaultValue: '',
+  );
+
   static const tmdbBaseUrl = 'https://api.themoviedb.org/3';
   static const tmdbImageBaseW185 = 'https://image.tmdb.org/t/p/w185';
   static const tmdbImageBaseW342 = 'https://image.tmdb.org/t/p/w342';

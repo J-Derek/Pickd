@@ -173,7 +173,9 @@ class _PickdAppState extends ConsumerState<PickdApp> {
         if (data.event == AuthChangeEvent.passwordRecovery) {
           _router.go('/reset-password');
         }
-      });
+        // An offline token refresh arrives here; unhandled it would be
+        // reported as a crash.
+      }, onError: (_) {});
     } catch (_) {
       // Supabase uninitialized in test environment — safe to ignore
     }

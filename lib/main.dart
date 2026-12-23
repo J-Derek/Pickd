@@ -9,6 +9,7 @@ import 'core/config/env.dart';
 import 'core/models/movie_model.dart';
 import 'core/models/tv_model.dart';
 import 'core/models/user_profile_model.dart';
+import 'core/services/crash_reporting.dart';
 import 'core/services/hive_service.dart';
 
 Future<void> main() async {
@@ -20,19 +21,10 @@ Future<void> main() async {
     DeviceOrientation.portraitDown,
   ]);
 
-  if (Env.supabaseUrl.isEmpty || Env.supabaseAnonKey.isEmpty) {
-    throw Exception('Missing Supabase credentials in --dart-define. Env.supabaseUrl and Env.supabaseAnonKey must be provided.');
-  }
+  await startUp(_startServices, _runApp);
+}
 
-  // Neither needs the other, so the first frame does not wait for them in turn.
-  await Future.wait([
-    Supabase.initialize(
-      url: Env.supabaseUrl,
-      anonKey: Env.supabaseAnonKey,
-    ),
-    _openStorage(),
-  ]);
-
+void _runApp() {
   // Status bar style — dark cinematic
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -48,6 +40,21 @@ Future<void> main() async {
       child: PickdApp(),
     ),
   );
+}
+
+Future<void> _startServices() async {
+  if (Env.supabaseUrl.isEmpty || Env.supabaseAnonKey.isEmpty) {
+    throw Exception('Missing Supabase credentials in --dart-define. Env.supabaseUrl and Env.supabaseAnonKey must be provided.');
+  }
+
+  // Neither needs the other, so the first frame does not wait for them in turn.
+  await Future.wait([
+    Supabase.initialize(
+      url: Env.supabaseUrl,
+      anonKey: Env.supabaseAnonKey,
+    ),
+    _openStorage(),
+  ]);
 }
 
 Future<void> _openStorage() async {

@@ -1,6 +1,6 @@
 # Taste Engine & V2 Tasks
 
-> **Start with "Latest status" at the top of `taste-engine-handover.md`.** `feature/trailer-controls` and `feature/omdb-ratings` are merged into `dev`. Open now: phone check of swipes on the video, then Pick Together. **165/165** tests pass; `flutter analyze` shows only the 1 known `anonKey` info.
+> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Speed fixes and trailer swipes are merged into `dev`. Open now: review of the crash report branch, then the phone test of build 2.0.0+3. **189/189** tests pass; `flutter analyze` shows only the 1 known `anonKey` info.
 
 Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md).
 
@@ -59,7 +59,7 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [x] (`feature/omdb-ratings`, `2c8cfbc`) Render **IMDb · Rotten Tomatoes · Metacritic** in a `CinemaSurface` strip on `MovieDetailScreen` (hidden gracefully when key is empty).
 - [x] Check real scores: confirmed outside the app on 23 December.
 - [ ] See the scores in the app on a phone.
-- [ ] Merge `feature/omdb-ratings` into `dev`.
+- [x] Merge `feature/omdb-ratings` into `dev`.
 
 ## 4. Phase C — Tier 3 Flagship (`feature/v2-flagship`, after 21's yes)
 
@@ -69,12 +69,19 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [x] (`9f9eba1`, `4aa5a58`) `#14` **Offline Deck Pre-Cache** — Hive snapshot of the latest deck (up to 25 cards, 20 in practice).
   - [ ] Not built: poster warm-up and offline save queue.
 
-## Speed fixes (`claude/fix-app-lag-7facc7`, 23 December)
+## Speed fixes (23 December, pull request 8)
 
 - [x] Glow baked once, images decoded to size, next posters loaded early, fewer rebuilds, faster history reads, parallel start-up, token out of debug logs.
-- [ ] Review and merge, then build for the phone.
+- [x] Review and merge into `dev`.
 - [ ] Phone check on `TECNO_BG7`: smoothness, glow, poster sharpness, start-up and first deck load.
 - [ ] Not built: show the saved deck while a new one loads, and stop one slow request holding up the deck.
+
+## Crash reports (Sentry, 23 December)
+
+- [x] Crash and app-not-responding reports only, cleaned before sending; one test event accepted
+- [ ] Review and merge `claude/sentry-crash-reports-c4bf8a`
+- [ ] On the Sentry site: the test event arrived clean, and IP addresses are not stored
+- [ ] Phone check: the app starts as fast as before, a forced crash arrives, being offline sends nothing
 
 ## 5. Release (only when 21 says so)
 
