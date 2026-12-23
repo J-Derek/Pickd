@@ -1,6 +1,18 @@
 # Taste Engine & V2 Handover
 
-## Latest status (23 December): start here
+## Latest status (24 December, Antigravity takeover): start here
+
+- **Current local branch:** `beta-5-local` (created from `feature/pick-together-groups`, with `origin/dev` and `feature/beta-5-fixes` merged together). Nothing pushed, merged to `dev`/`main`, or published.
+- **Reviewed:**
+  - `feature/beta-5-fixes` (`464932e..3458e9d`): all four approved fixes (`03104f2` Edit favourites picker, `3160ffa` consistent wording, `b2143c0` swipe down does nothing, `5bbae41` legibility min size 12 and 4.5:1 contrast) are focused and covered by their own tests. No code faults found.
+  - `feature/pick-together-groups` (`d9a9262`): clean group matching rule (`full ? 2 : 3` so empty seats still require 3, filled rooms match down to 2, never 1 alone) with unit, session, and widget tests.
+- **Untracked scratch file kept untouched:** `test/zz_dry_test.dart` (from the last Claude worker).
+- **Checks on `beta-5-local`:**
+  - `flutter analyze`: **1 repo issue** (known `anonKey` deprecation in `lib/main.dart:54:7`) plus 1 unused import note in the untracked scratch file `test/zz_dry_test.dart:7:8`.
+  - `flutter test --no-pub`: **400/400 real tests passed**. `test/zz_dry_test.dart` reported 1 failure (`FAIL 4b silent signal loss`).
+- **Not done / waiting for 21:** live room test, pushing, merging into `dev`, building and publishing beta 5, and real-phone testing.
+
+## Previous status (23 December)
 
 **Beta 4 (build 2.0.0+4, branch `claude/beta-4` from `dev` `b10348c`):** pull requests 11 (full-screen trailers), 12 (lag fixes) and 13 (Pick Together for two) are merged into `dev`. The APK is built for the planning session to check and publish. Not tried on a phone. The paragraphs below that call these branches unmerged or unbuilt are older.
 
