@@ -61,3 +61,11 @@ android {
 flutter {
     source = "../.."
 }
+
+// Phones are ARM. The x86_64 copy is about a third of the download and only
+// emulators run it, so the release APK leaves it out. Debug builds keep it.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.addAll("**/x86/**", "**/x86_64/**")
+    }
+}
