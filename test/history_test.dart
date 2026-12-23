@@ -41,4 +41,45 @@ void main() {
     expect(HiveService.isWatchedInHistory('movie_2'), isTrue);
     expect(HiveService.isWatchedInHistory('movie_1'), isFalse);
   });
+
+  Map<String, Map<String, dynamic>> byId() => {
+        for (final r in HiveService.getSwipeHistoryList()) '${r['id']}': r
+      };
+
+  test('an entry that has not changed is not decoded again', () async {
+    await Hive.box<String>('swipeHistoryV2').put(
+        'movie_1',
+        jsonEncode({'id': 1, 'mediaType': 'movie', 'genreIds': [18]}));
+
+    final first = byId()['1']!;
+    final second = byId()['1']!;
+
+    expect(identical(first['genreIds'], second['genreIds']), isTrue);
+    // A row changed by its reader does not change what the next one gets.
+    first['action'] = 'changed';
+    expect(byId()['1']!['action'], isNull);
+  });
+
+  test('the list follows every change to what is stored', () async {
+    await add(1, 'save', '2026-01-01T10:00:00.000');
+    await add(2, 'skip', '2026-01-02T10:00:00.000');
+    expect(byId().keys, ['2', '1']);
+
+    // A later swipe of the same title, as sync and ratings write them.
+    await add(1, 'watched', '2026-01-03T10:00:00.000');
+    expect(byId().keys, ['1', '2']);
+    expect(byId()['1']!['action'], 'watched');
+
+    // Undo, or taking a title off a list.
+    await Hive.box<String>('swipeHistoryV2').delete('movie_1');
+    expect(byId().keys, ['2']);
+
+    // Reset.
+    await HiveService.clearSwipeHistory();
+    expect(HiveService.getSwipeHistoryList(), isEmpty);
+
+    // The next account swipes the same title.
+    await add(2, 'heart', '2026-01-04T10:00:00.000');
+    expect(byId()['2']!['action'], 'heart');
+  });
 }
