@@ -1,6 +1,6 @@
 # Taste Engine & V2 Tasks
 
-> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Open now, in order: real phone test on `feature/trailer-controls` (cleanup done; 21 does not have the phone right now), merge into `dev`, then Pick Together. **142/142** tests pass; `flutter analyze` shows only the 1 known `anonKey` info.
+> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Open now, in order: real phone test on `feature/trailer-controls` (cleanup done; 21 does not have the phone right now), merge into `dev`, then Pick Together. **143/143** tests pass; `flutter analyze` shows only the 1 known `anonKey` info.
 
 Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md).
 
@@ -27,7 +27,7 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [x] Update checker and in-app updater
 - [x] Four review findings fixed (`4aa5a58`, `8a8b74f`, `8dde39b`, `c19a882`) and reviewed again by Claude Code
 - [x] Small cleanup (`f1a4edf`): two analyzer notes, outside tap during a download, late brightness reply. Reviewed by Claude Code
-- [ ] Strengthen the outside-tap test (details in the handover; does not block the phone test)
+- [x] Strengthen the outside-tap test and add a back-button check (143/143 tests pass)
 - [x] Rebuild the release APK after the cleanup
 - [ ] Phone test on `TECNO_BG7` (list in the handover)
 - [ ] Merge into `dev`

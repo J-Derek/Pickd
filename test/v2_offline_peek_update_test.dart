@@ -637,62 +637,72 @@ void main() {
       expect(attempt, 2);
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-    testWidgets(
-        'tapping outside during download does not close dialog, Cancel button cancels and closes',
-        (tester) async {
-      var cancelled = false;
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(PlayerControls.channel, (call) async {
-        if (call.method == 'canRequestPackageInstalls') return true;
-        if (call.method == 'getCacheDir') return tempDir.path;
-        return null;
-      });
+    for (final MapEntry(key: name, value: dismiss)
+        in <String, Future<void> Function(WidgetTester)>{
+      'tapping outside': (tester) => tester.tapAt(const Offset(5, 5)),
+      'back button': (tester) => tester.binding.handlePopRoute(),
+    }.entries) {
+      testWidgets(
+          '$name during download does not close dialog, Cancel button cancels and closes',
+          (tester) async {
+        var cancelled = false;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(PlayerControls.channel, (call) async {
+          if (call.method == 'canRequestPackageInstalls') return true;
+          if (call.method == 'getCacheDir') return tempDir.path;
+          return null;
+        });
 
-      const info = AppUpdateInfo(
-        version: '2.1.0',
-        downloadUrl: 'https://example.com/pickd.apk',
-      );
-      await tester.pumpWidget(MaterialApp(
-        theme: AppTheme.theme,
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => showUpdateDialog(
-                context,
-                info,
-                downloader: (url, savePath, token, onProgress) async {
-                  await token.whenCancel;
-                  cancelled = true;
-                  throw DioException.requestCancelled(
-                    requestOptions: RequestOptions(path: url),
-                    reason: 'cancelled',
-                  );
-                },
+        const info = AppUpdateInfo(
+          version: '2.1.0',
+          downloadUrl: 'https://example.com/pickd.apk',
+        );
+        await tester.pumpWidget(MaterialApp(
+          theme: AppTheme.theme,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showUpdateDialog(
+                  context,
+                  info,
+                  downloader: (url, savePath, token, onProgress) async {
+                    await token.whenCancel;
+                    cancelled = true;
+                    throw DioException.requestCancelled(
+                      requestOptions: RequestOptions(path: url),
+                      reason: 'cancelled',
+                    );
+                  },
+                ),
+                child: const Text('Open update'),
               ),
-              child: const Text('Open update'),
             ),
           ),
-        ),
-      ));
-      await tester.pumpAndSettle();
+        ));
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Open update'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Update now'));
-      await tester.pump();
+        await tester.tap(find.text('Open update'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Update now'));
+        await tester.pump();
+        expect(find.text('Cancel'), findsOneWidget); // download has started
 
-      // Tap outside the dialog: must stay open and not cancel.
-      await tester.tapAt(const Offset(5, 5));
-      await tester.pump();
-      expect(find.byType(UpdateDialog), findsOneWidget);
-      expect(cancelled, isFalse);
+        // Dismiss attempt: must stay open and not cancel.
+        await dismiss(tester);
+        // Run out any closing animation before checking.
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        expect(find.byType(UpdateDialog), findsOneWidget);
+        expect(cancelled, isFalse);
 
-      // Tap Cancel button: must cancel download and close dialog.
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(cancelled, isTrue);
-      expect(find.byType(UpdateDialog), findsNothing);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+        // Tap Cancel button: must cancel download and close dialog.
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(cancelled, isTrue);
+        expect(find.byType(UpdateDialog), findsNothing);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+    }
   });
 }
 
