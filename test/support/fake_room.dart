@@ -3,6 +3,14 @@ import 'dart:convert';
 
 import 'package:pickd/core/services/together_room_service.dart';
 
+Object? _turned(Object? value) => switch (value) {
+      Map<String, dynamic>() => <String, dynamic>{
+          for (final k in value.keys.toList().reversed) k: _turned(value[k]),
+        },
+      List() => [for (final v in value) _turned(v)],
+      _ => value,
+    };
+
 /// Stands in for Realtime. Messages go through JSON, arrive later, never come
 /// back to their sender and are lost on a phone that is not connected.
 class FakeHub {
@@ -10,6 +18,13 @@ class FakeHub {
 
   /// Everything sent, also what nobody received.
   final List<(String, String, Map<String, dynamic>)> sent = [];
+
+  /// Hands every map over with its keys turned round: a server that decodes and
+  /// encodes again owes nobody the order they were sent in.
+  bool reorder = false;
+
+  /// A message one phone never gets, though it stays connected.
+  bool Function(String to, String event, Map<String, dynamic> body)? lose;
 
   RoomChannel connect(String code, String peerId) {
     final channel = FakeRoomChannel(this, code, peerId);
@@ -78,9 +93,11 @@ class FakeRoomChannel implements RoomChannel {
     for (final c in hub.inRoom(code)) {
       if (identical(c, this)) continue;
       scheduleMicrotask(() {
-        if (c.online) {
-          c.onMessage?.call(event, jsonDecode(wire) as Map<String, dynamic>);
-        }
+        if (!c.online) return;
+        var got = jsonDecode(wire) as Map<String, dynamic>;
+        if (hub.lose?.call(c.peerId, event, got) ?? false) return;
+        if (hub.reorder) got = _turned(got) as Map<String, dynamic>;
+        c.onMessage?.call(event, got);
       });
     }
   }

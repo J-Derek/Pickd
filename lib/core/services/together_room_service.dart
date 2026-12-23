@@ -376,15 +376,15 @@ class TogetherRoomSession extends ChangeNotifier {
   /// In a group, how many wanted the title [key] when it matched.
   int? matchedBy(String key) => _groupMatches[key];
 
-  /// In a group, the titles most people want, most wanted first.
-  List<(MediaItem, int)> get closest {
-    final byKey = {for (final c in _deck) c.mediaKey: c};
-    return [
-      for (final entry in _closest.entries)
-        if (byKey[entry.key] != null && !_groupMatches.containsKey(entry.key))
-          (byKey[entry.key]!, entry.value),
-    ]..sort((a, b) => b.$2.compareTo(a.$2));
-  }
+  /// In a group, the titles most people want, most wanted first, then in the
+  /// deck's order: the order a map arrives in differs from phone to phone.
+  List<(MediaItem, int)> get closest => [
+        for (var n = kMaxRoomSize; n > 0; n--)
+          for (final card in _deck)
+            if (_closest[card.mediaKey] == n &&
+                !_groupMatches.containsKey(card.mediaKey))
+              (card, n),
+      ];
 
   /// In a group, how many people the counts are out of.
   int get counted => _counted;
@@ -749,9 +749,11 @@ class TogetherRoomSession extends ChangeNotifier {
       if (of is! int || full == null || near == null) return false;
       _tracker.partnerState(rev, const {}, const {});
       _counted = of;
-      for (final entry in full.entries) {
-        if (_deckKeys.contains(entry.key)) {
-          _groupMatches.putIfAbsent(entry.key, () => entry.value);
+      // The order comes from the list: a map's is lost on the way.
+      for (final key in _parseKeys(body['matches'])!) {
+        final count = full[key];
+        if (count != null && _deckKeys.contains(key)) {
+          _groupMatches.putIfAbsent(key, () => count);
         }
       }
       _closest = near;

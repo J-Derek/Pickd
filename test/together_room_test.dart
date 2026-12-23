@@ -682,6 +682,39 @@ void main() {
       });
     }
 
+    test('every phone lists the closest picks in the same order', () async {
+      hub.reorder = true;
+      final people = await room(6);
+      for (final id in [3, 1, 2]) {
+        for (final p in people.take(4)) {
+          await like(p, id);
+        }
+      }
+      for (final p in people) {
+        expect(keys([for (final c in p.closest) c.$1]),
+            ['movie_1', 'movie_2', 'movie_3']);
+      }
+    });
+
+    test('a phone that returns lists the matches in the order they happened',
+        () async {
+      final people = await room(3);
+      for (final id in [2, 1]) {
+        for (final p in people) {
+          await like(p, id);
+        }
+      }
+      hub.reorder = true;
+      final id = people[2].peerId;
+      people[2].dispose();
+      sessions.remove(people[2]);
+      await Hive.box<String>('appPrefs').clear();
+      await HiveService.setLastRoom('ABCD', id, joined: false);
+      final back = await guest();
+      expect(back.peerId, id);
+      expect(keys(back.matches), ['movie_2', 'movie_1']);
+    });
+
     test('empty places do not block, but two people are not a full match',
         () async {
       final a = await groupHost(6);
