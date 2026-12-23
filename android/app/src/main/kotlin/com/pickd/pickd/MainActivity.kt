@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.core.content.FileProvider
@@ -16,6 +17,13 @@ import kotlin.math.roundToInt
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.pickd.pickd/player_controls"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Sentry labels crash reports with the ID it keeps in this file. One
+        // value for every phone identifies none of them.
+        runCatching { File(filesDir, "INSTALLATION").writeText("anonymous") }
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
