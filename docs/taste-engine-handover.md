@@ -2,6 +2,10 @@
 
 ## Latest status (22 December): start here
 
+**Pick Together is being built on `feature/pick-together` (from `feature/trailer-controls` at `8c7d9aa`), on 21's go-ahead of 23 December, before the phone test.** Local only, not pushed. The APK was not rebuilt, so it still matches `feature/trailer-controls`.
+
+- **Step 1 done:** `DiscoveryService.buildDeck` takes optional `history`, `providerIds`, `watchRegion` and `shortRuntimeOnly` (favourites were already arguments); left out, the deck is the same as before. A build with its own `history` does not clear Discover's "Because you liked" reasons. The card save/load code is now `HiveService.cardToJson` / `cardFromJson`. `allowOldMovies` still comes from the phone's profile (the plan does not mention it). Tests: `test/room_deck_test.dart`; **151/151** pass.
+
 **`feature/trailer-controls` passed review and waits for the real phone test on `TECNO_BG7`. 21 does not have the phone right now.** Nothing below is merged into `dev`. GitHub has this branch up to `5bfe712`; the newer commits (from `b3c92ff` on) are only on this computer.
 
 - **`fix/pre-release` (`eea682f`):** done and reviewed, 113 tests pass. Includes `release/2.0.0`. Not tried on a phone.

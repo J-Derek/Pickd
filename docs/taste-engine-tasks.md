@@ -59,7 +59,7 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 ## 4. Phase C — Tier 3 Flagship (`feature/v2-flagship`, after 21's yes)
 
-- [ ] `#11` **"Pick Together" Live Match Rooms** — Supabase Realtime Broadcast + Presence (0 new Postgres tables, 4-char code, guest-friendly). Plan reviewed and updated: `docs/pick-together-plan.md`. Not started; waits for the phone test and merge above, then the user's go-ahead.
+- [ ] `#11` **"Pick Together" Live Match Rooms** — Supabase Realtime Broadcast + Presence (0 new Postgres tables, 4-char code, guest-friendly). Plan reviewed and updated: `docs/pick-together-plan.md`. Started 23 December on `feature/pick-together` (user's go-ahead, before the phone test). Step 1 of 5 done (151/151 tests).
 - [ ] `#13` **Shareable 9:16 Cinema DNA Card** — `RepaintBoundary.toImage` (ask 21 before adding `share_plus` + `path_provider`).
 - [x] (`9f9eba1`) `#12` **Hold-to-Peek Quick Preview** — instant darkroom preview sheet (backdrop, 2-line hook, streaming badges, runtime/commitment badge, 1-tap `Play trailer`) instead of WebView-in-swiper.
 - [x] (`9f9eba1`, `4aa5a58`) `#14` **Offline Deck Pre-Cache** — Hive snapshot of the latest deck (up to 25 cards, 20 in practice).

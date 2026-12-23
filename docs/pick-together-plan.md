@@ -1,7 +1,7 @@
 # Pick Together: 2-Person Live Match Room Plan
 
-Status: **Reviewed by Claude Code on 22 December and updated. Not started: coding waits for 21's go-ahead.**
-Branch: new branch from `dev`, once `feature/trailer-controls` is reviewed, checked on a phone and merged
+Status: **Reviewed by Claude Code on 22 December. Building since 23 December on 21's go-ahead: step 1 of section 10 is done.**
+Branch: `feature/pick-together`, on top of `feature/trailer-controls` (`8c7d9aa`), which is reviewed but not yet checked on a phone or merged. 21 asked to start before that.
 Dependencies added: **None** (reuses `supabase_flutter: ^2.16.0`)
 Database changes: **None** (0 Postgres tables; Supabase Realtime Broadcast + Presence)
 
