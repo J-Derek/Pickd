@@ -7,6 +7,7 @@ import '../../../core/models/tv_season_model.dart';
 import '../../../core/services/tmdb_service.dart';
 import '../../../core/widgets/cinema_surface.dart';
 import '../../../core/widgets/motion.dart';
+import '../../../core/widgets/poster.dart';
 import '../../../core/widgets/state_message.dart';
 
 class TvSeasonsScreen extends StatefulWidget {
@@ -195,6 +196,7 @@ class _Episode extends StatelessWidget {
                           ? blank
                           : CachedNetworkImage(
                               imageUrl: episode.stillUrl,
+                              memCacheWidth: pixelsFor(context, 121),
                               fit: BoxFit.cover,
                               placeholder: (_, __) => const ColoredBox(
                                   color: AppTheme.bgElevated),

@@ -1,6 +1,6 @@
 # Taste Engine & V2 Tasks
 
-> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Open now: 21 tests the `v2.0.0-beta.2` pre-release (`feature/trailer-controls`, already merged into `dev`) on the phone. Pick Together steps 1 to 4 are done on `feature/pick-together`; next is the two-phone test. **220/220** tests pass there; `flutter analyze` shows only the 1 known `anonKey` info.
+> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Speed fixes, trailer swipes, ratings and crash reports are merged into `dev` (`9cf9e06`); beta 3 (`v2.0.0-beta.3`) is published and its phone test is open. Pick Together steps 1 to 4 are done on `feature/pick-together`, with `dev` merged in; next is the two-phone test. **267/267** tests pass there; `flutter analyze` shows only the 1 known `anonKey` info.
 
 Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md).
 
@@ -21,9 +21,11 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
   - [x] `#7` "Watchable Tonight" Filter (`My Services` + `< 95m`)
   - [x] `#10` "Spin a Deck From This Film" (`MicroDeckScreen`)
 
-## 0. Now: `feature/trailer-controls`
+## 0. `feature/trailer-controls` and trailer swipes
 
 - [x] Film info, brightness and volume slides in the full-screen trailer
+- [x] Swipes on the video itself: left half brightness, right half volume (165/165 tests). A grey area in YouTube's rule on touch events (Required Minimum Functionality, "Mouseovers"), chosen knowingly by the user
+- [ ] Phone check of swipes on the video (list in the handover)
 - [x] Update checker and in-app updater
 - [x] Four review findings fixed (`4aa5a58`, `8a8b74f`, `8dde39b`, `c19a882`) and reviewed again by Claude Code
 - [x] Small cleanup (`f1a4edf`): two analyzer notes, outside tap during a download, late brightness reply. Reviewed by Claude Code
@@ -52,11 +54,12 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 ## 3. Phase B — OMDb Multi-Source Ratings (`#1`)
 
-- [x] OMDb key activated; it returns real scores (checked outside the app). It is kept in `scripts/keys.local.json` (ignored by Git, as `run.ps1` is public).
+- [x] 21 opens the activation link in the OMDb email (key activated). The key is kept in `scripts/keys.local.json` (ignored by Git, as `run.ps1` is public).
 - [x] (`feature/omdb-ratings`, `2c8cfbc`) Look up the IMDb ID through TMDB (`tmdb_service.dart`) + cached `lib/core/services/omdb_service.dart`.
 - [x] (`feature/omdb-ratings`, `2c8cfbc`) Render **IMDb · Rotten Tomatoes · Metacritic** in a `CinemaSurface` strip on `MovieDetailScreen` (hidden gracefully when key is empty).
-- [x] `feature/omdb-ratings` merged into `dev` (pull request 7, `e7c1fcd`)
-- [ ] Check real scores in the app
+- [x] Check real scores: confirmed outside the app on 23 December.
+- [ ] See the scores in the app on a phone.
+- [x] Merge `feature/omdb-ratings` into `dev` (pull request 7, `e7c1fcd`).
 
 ## 4. Phase C — Tier 3 Flagship (`feature/v2-flagship`, after 21's yes)
 
@@ -65,6 +68,22 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [x] (`9f9eba1`) `#12` **Hold-to-Peek Quick Preview** — instant darkroom preview sheet (backdrop, 2-line hook, streaming badges, runtime/commitment badge, 1-tap `Play trailer`) instead of WebView-in-swiper.
 - [x] (`9f9eba1`, `4aa5a58`) `#14` **Offline Deck Pre-Cache** — Hive snapshot of the latest deck (up to 25 cards, 20 in practice).
   - [ ] Not built: poster warm-up and offline save queue.
+
+## Speed fixes (23 December, pull request 8)
+
+- [x] Glow baked once, images decoded to size, next posters loaded early, fewer rebuilds, faster history reads, parallel start-up, token out of debug logs.
+- [x] Review and merge into `dev`.
+- [ ] Phone check on `TECNO_BG7`: smoothness, glow, poster sharpness, start-up and first deck load.
+- [ ] Not built: show the saved deck while a new one loads, and stop one slow request holding up the deck.
+
+## Crash reports (Sentry, 23 December)
+
+- [x] Crash and app-not-responding reports only, cleaned before sending; one test event accepted
+- [x] Review and merge `claude/sentry-crash-reports-c4bf8a` (pull request 10, `9cf9e06`)
+- [x] Beta 3 (`v2.0.0-beta.3`, build 2.0.0+3) published as a pre-release; download checked
+- [x] On the Sentry site: the test event arrived clean
+- [ ] On the Sentry site: turn on "Prevent Storing of IP Addresses" (still off, the user decides)
+- [ ] Phone check: the app starts as fast as before, a forced crash arrives, being offline sends nothing
 
 ## 5. Release (only when 21 says so)
 

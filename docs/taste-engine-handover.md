@@ -2,7 +2,7 @@
 
 ## Latest status (23 December): start here
 
-**Pick Together is being built on `feature/pick-together` (from `feature/trailer-controls` at `8c7d9aa`), on 21's go-ahead of 23 December, before the phone test.** Local only, not pushed. No new APK was built for it.
+**Pick Together is being built on `feature/pick-together` (from `feature/trailer-controls` at `8c7d9aa`), on 21's go-ahead of 23 December, before the phone test.** Local only, not pushed. No new APK was built for it. `origin/dev` (`9cf9e06`) is merged into it: speed fixes, trailer swipes, ratings and crash reports; **267/267** tests pass, only the `anonKey` note. Crash reports replace a `pickd-room:CODE` channel name with `pickd-room:[code]`.
 
 - **Step 1 done:** `DiscoveryService.buildDeck` takes optional `history`, `providerIds`, `watchRegion` and `shortRuntimeOnly` (favourites were already arguments); left out, the deck is the same as before. A build with its own `history` does not clear Discover's "Because you liked" reasons. The card save/load code is now `HiveService.cardToJson` / `cardFromJson`. `allowOldMovies` still comes from the phone's profile (the plan does not mention it). Tests: `test/room_deck_test.dart`; 151/151 passed.
 - **Step 2 done:** `lib/core/services/together_room_service.dart` (room code, `TogetherMatchTracker`, `TogetherRoomSession`, and `RoomChannel` with its Supabase version) and the last guest room in `HiveService`. Tests on a fake channel: `test/together_room_test.dart`; **177/177** pass. `SupabaseRoomChannel` has never run against Supabase.
@@ -10,7 +10,20 @@
 - **Step 4 done:** Discover has a 48px `Pick together` button that opens `/together`. The planning session chose the layout (not 21; easy to undo): the slider icon is gone from the mood pill, which keeps a border and the screen-reader label `Change mood, <mood>`. The All/Movies/TV pill is 156 wide below 460 and 184 from 460 up. Rendered with the real fonts at 360, 381, 412 and 430 wide, 1.0x and 1.3x text: no label that fits without the button is cut, and "Movies" is whole. Some long mood labels are still cut, never worse than before. Test: `test/discover_top_bar_test.dart`; **220/220** pass. Not tried on a phone.
 - **Wrong code fixed:** a guest's new room is kept apart until the films arrive, so a wrong code no longer replaces the saved room (`test/together_room_test.dart`).
 
-**`feature/trailer-controls` is merged into `dev` (pull request 6, `5f5c9c5`) and pushed.** Its APK is the GitHub pre-release `v2.0.0-beta.2`; 21 will test it on `TECNO_BG7` from that download. `main` is untouched. Supabase Realtime public channel access is confirmed on.
+**23 December, crash reports (Sentry), build 2.0.0+3:** merged into `dev` (pull request 10, `9cf9e06`), after the speed fixes (pull request 8) and the trailer swipes (pull request 9). Beta 3 (`v2.0.0-beta.3`, build 2.0.0+3) is published as a pre-release and its download was checked. The phone test of beta 3 is still open. With this, `sentry_flutter` 10 sends crash and app-not-responding reports from release builds that have `SENTRY_DSN` (in `scripts/keys.local.json`, Sentry project in the EU region). Without the address, or in a debug build, the app starts as before. If Sentry fails or takes over 2 seconds, the app starts anyway. 189/189 tests, only the `anonKey` note. **Not tried on a phone: no crash has been sent from Android.**
+
+- **Sent, app (Dart) errors:** error type and message, stack trace, app and build number, phone model, Android version, memory, storage, battery, screen, language, time zone, and the names of the packages in the app. Code: `lib/core/services/crash_reporting.dart`.
+- **Removed from app errors before sending:** everything from `?` or `#` on in any address, request headers and cookies, the user and the device ID, emails and account IDs in text. If this cleaning fails, the report is dropped. Offline and timeout errors are not sent.
+- **Native (Java, C++, app not responding) reports skip that cleaning.** They hold the error message as Java wrote it (it could contain an address or other text), stack traces of the threads, the same phone and app details, the app's permissions and where it was installed from. The user and device ID is the word `anonymous` for everyone (`MainActivity.onCreate` writes the file Sentry reads it from; recheck this when upgrading Sentry).
+- **Turned off:** personal data, tracing, profiling, session replay, screenshots, view hierarchy, logs, metrics, session tracking, breadcrumbs, client reports.
+- **On the Sentry site:** "Prevent Storing of IP Addresses" is still **OFF**, waiting for the user's decision (the app sends no address of its own, the server sees the connection).
+- **Test event:** one `Pickd setup test` (environment `setup-test`) was accepted on 23 December. It was sent from the computer through the same options and cleaning, not through Android. It was sent before a fix to the cleaning, so its release reads `[email]+3`; later reports keep the real release name. The Sentry test event arrived clean.
+- **Updater:** it compares only `2.0.0`, not the build number or `-beta.3`, and GitHub's "latest release" skips pre-releases. Beta users are not offered beta 3, and would not be offered a final `2.0.0` either; give the final release a higher version such as `2.0.1`, or tell testers to install it by hand.
+- **Building in a fresh worktree:** also copy `android/app/src/main/res/mipmap-*/launcher_icon.png` from the main folder; `*.png` is ignored by Git, so the build fails without them.
+
+**Earlier, 23 December, trailer swipes on the video (from `dev` `e7c1fcd`, 165/165 tests, only the `anonKey` note, not tried on a phone):** in full screen an up or down swipe on the left half of the video, or the bar beside it, changes brightness; the right half changes volume. The app only watches the pointer (parent `Listener`); nothing is drawn in front of the player, and the meter stays in the black bar. With no bar (under 28 px) the swipe works and no meter shows. Watching swipes on the player is a grey area in YouTube's rule on touch events (Required Minimum Functionality, "Mouseovers"); the user chose this knowingly. The package's own swipe-to-full-screen is off, because a quick swipe down on the video left full screen; a detector behind the player keeps swipe up to enter it when upright, and stops the package's sideways seek from taking vertical swipes. Phone check: slow and quick swipes on both halves, slanted swipes (no jump in the video), taps and sideways seeking as before, notification shade and home swipes change nothing, swipe up when upright.
+
+**`feature/trailer-controls` and `feature/omdb-ratings` are merged into `dev`.** The notes below about them being unmerged are older history. Supabase Realtime public channel access is confirmed on.
 
 - **`fix/pre-release` (`eea682f`):** done and reviewed, 113 tests pass. Includes `release/2.0.0`. Not tried on a phone.
 - **`feature/trailer-controls` (from `fix/pre-release`, merged into `dev`):**
@@ -33,11 +46,11 @@
   3. `trailer_fullscreen_dialog.dart`: added `_fullscreenEpoch` guard so late `getBrightness()` / `getVolume()` replies after leaving fullscreen are ignored and cannot change brightness after reset. Tested in `test/trailer_test.dart` (failed on old code, passes now).
 - **Third review by Claude Code (23 December), `f1a4edf`: passed, ready for the phone test.** 142/142 tests pass on a rerun and the analyzer shows only the `anonKey` note. The late brightness test fails on the old code, as it should. The update window does stay open on an outside tap and on the back button during a download, but its new test does not prove that: it still passes with the protection removed.
   - [x] Test only, does not block the phone test: in `test/v2_offline_peek_update_test.dart`, after `tapAt`, call `pump()`, `pump(const Duration(seconds: 1))`, `pump()` before the checks, and add the same check for the back button. **Done (23 December):** two tests, outside tap and back button (simulated with `handlePopRoute`); both fail with the protection removed and pass with it. 143/143 tests pass; no app code changed, APK not rebuilt.
-- **Current test build:** the GitHub pre-release `v2.0.0-beta.2`, from `feature/trailer-controls`. Not yet tried on a phone.
-- **`feature/omdb-ratings`:** merged into `dev` (pull request 7, `e7c1fcd`). The OMDb key returns real scores (checked outside the app); not yet seen in the app. `feature/pick-together` does not have these commits, and merging `dev` will conflict in this file and the tasks file only.
-- **Next, one at a time:** the phone test of `v2.0.0-beta.2`; the two-phone test of Pick Together (step 5 of `docs/pick-together-plan.md`, on `feature/pick-together`), Shareable Cinema DNA Card (`#13`), and Google Auth (queued for the end).
+- **Published test builds:** `v2.0.0-beta.1`, `v2.0.0-beta.2` and `v2.0.0-beta.3` (build 2.0.0+3), all GitHub pre-releases.
+- **OMDb ratings (merged):** OMDb key activated; real scores confirmed outside the app on 23 December, not yet seen in the app on a phone.
+- **Next, one at a time:** the phone test of `v2.0.0-beta.3` (including the OMDb scores), the two-phone test of Pick Together (step 5 of `docs/pick-together-plan.md`, on `feature/pick-together`), Shareable Cinema DNA Card (`#13`), and Google Auth (queued for the end).
 - **Phone check to do:** first swipe after the guest prompt, Watchlist, credit on Profile, data kept after a restart, crash log, country picker, sign-in (the user types the email and password), plus:
-  - Trailer: slides start from the real level, volume works beside the film info, brightness resets on exit. The slides do not appear when the black bars beside the video are very narrow.
+  - Trailer: slides start from the real level, volume works beside the film info, brightness resets on exit. Swipes also work on the video itself (see the 23 December note at the top); no meter shows when the black bars are very narrow.
   - Hold-to-Peek on a card.
   - Offline deck with the same and with changed choices, and how long it takes to load on a weak connection.
   - "Check for updates" online and offline. Android may close Pickd when the install permission is changed. A full update cannot be tested until a version newer than 2.0.0 is on GitHub.
@@ -47,10 +60,26 @@
 
 Updated 23 December 2026 by Claude Code. Open work is in [taste-engine-tasks.md](taste-engine-tasks.md). The full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md). UI redesign history is in [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-phone-report.md](ui-redesign-phone-report.md).
 
+## Speed fixes (23 December, merged into `dev`, pull request 8)
+
+21 reported that the 2.0.0 pre-release is very laggy on `TECNO_BG7`. Fixed one commit each. **No phone was connected: no frame rate or start time was measured, so whether the lag is gone is unknown.**
+
+- **Glow behind the deck and details page:** the blur is now made once per poster, not on every frame. In test renders the blur and mask layers are gone and the picture differs from the old one by at most 3 levels of 255. A new glow now waits for its picture before fading in over the old one.
+- **Images:** decoded no bigger than shown (posters under 400px; detail stills, quick peek, episode stills, trailer thumbnails). Poster grids ask TMDB for w342 when it is enough, and wide pictures for w780 or w1280 instead of the original. A grid poster cached only at the old size is downloaded again, which matters offline. The next three deck posters load early.
+- **Swipes:** Discover no longer rebuilds its screen and header, a drag no longer rebuilds the posters, and reading 1,000 swipes of history went from about 500ms to 45ms in a debug test run.
+- **Loading placeholders:** the shimmer is painted directly, not through a mask layer per card. The `shimmer` package is removed.
+- **App-wide check:** hidden tabs are offstage with animations paused (go_router), the tab bar watches no providers, the lists build lazily and the details scroll does not rebuild the page. Still layers, not changed: the details wide picture, the card stamp while dragging, and the fade-in of search, mood and trailer items.
+- **Impeller, not changed:** a release build of Flutter 3.47.5 can still turn it off with `<meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false" />` inside `<application>` (the engine warns that the opt-out is deprecated). If the lag stays, compare two builds on the phone.
+- **Start-up:** Supabase and Hive open together. The splash screen still waits a fixed 520ms, and up to 4s for a new guest sign-in.
+- **Logging:** release builds already logged nothing from dio. Debug builds no longer print the access token.
+- **First deck load, not changed:** `loadDeck` waits for the account lists, then for every TMDB request of the deck (limits: 10s to connect, 15s to answer), so one slow request holds up the whole deck, and the fill-in requests after it run in turn. Showing the saved deck first is more than a small change: its key leaves out the favourite films and the account, so it could show the wrong picks, and the new deck would have to be added without replacing the cards on screen.
+- **Still costs something:** the details page's wide picture has its own `ShaderMask` while scrolling.
+- **Phone check, still to do:** swipe and scroll smoothness, the glow on the real screen (banding, the fade between posters), poster sharpness, start-up time, and first deck load on mobile data.
+
 ## Where things stand
 
 - **Folder:** `C:\Projects\pickd`
-- **Merged into `dev` (`origin/dev` is at `e7c1fcd` on 23 December, `main` untouched):** pull requests 6 and 7 (above), and before them:
+- **Merged into `dev` (`origin/dev` is at `9cf9e06` on 23 December, `main` untouched):** pull requests 6 to 10 (above), and before them:
   - `feature/taste-engine` — Taste Engine v2 (`78ab49d`, `0d5cc8a`), `How Pickd works` sheet + updated `README.md` (`235090a`), YouTube trailer Error 152/153 fix + loading/timeout fallback (`b4fa37a`, `bd4f000`, `756f59a`), external TMDB links on Detail (`63f7028`), and `docs/v2-roadmap-ideas.md` (`e6642f4`).
 - **`feature/v2-quick-wins`** (Phase A) is merged into `dev` after a review by Claude Code. See "Review of Phase A" below.
 - **`release/2.0.0`** (in `dev`; the branch itself is not on GitHub) prepares version 2.0.0 with a permanent signing key. It was installed and checked on the phone.
@@ -137,7 +166,8 @@ Known limit: TMDB's running-time filter lets a few films through up to 99 minute
 
 ## Known gotchas & notes
 
-- **OMDb key:** it is in `scripts/keys.local.json` on 21's computer. It is activated and returns real scores.
+- **OMDb key:** it is in `scripts/keys.local.json` on 21's computer. It is activated: real scores confirmed outside the app on 23 December, not yet seen in the app on a phone.
+- **Building with OMDb:** add `--dart-define-from-file=scripts/keys.local.json` to the build command. `scripts/run.ps1` does this by itself. Without it the scores are simply left out.
 - **OMDb licence:** its content is CC BY-NC 4.0, so non-commercial use only.
 - **Gradle warnings (non-blocking):** Flutter will soon drop AGP `8.11.1` (wants `>= 9.0.1`) and Kotlin `2.2.20` (wants `>= 2.3.20`).
 

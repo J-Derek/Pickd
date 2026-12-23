@@ -37,6 +37,9 @@
                     android:host="reset-password" />
             </intent-filter>
         </activity>
+        <!-- Sentry starts from Dart only, without a trail of network changes. -->
+        <meta-data android:name="io.sentry.auto-init" android:value="false" />
+        <meta-data android:name="io.sentry.breadcrumbs.network-events" android:value="false" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

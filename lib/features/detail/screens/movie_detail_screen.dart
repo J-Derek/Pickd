@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
@@ -10,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/config/app_theme.dart';
 import '../../../core/models/media_item.dart';
 import '../../../core/services/hive_service.dart';
+import '../../../core/services/omdb_service.dart';
 import '../../../core/services/tmdb_service.dart';
 import '../../../core/utils/tv_commitment.dart';
 import '../../../core/widgets/ambient_backdrop.dart';
@@ -91,6 +94,39 @@ class _ProviderChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scores from other sites, side by side.
+class OutsideRatings extends StatelessWidget {
+  final List<OutsideRating> ratings;
+
+  const OutsideRatings(this.ratings, {super.key});
+
+  @override
+  Widget build(BuildContext context) => CinemaSurface(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            for (final r in ratings)
+              Expanded(
+                child: MergeSemantics(
+                  child: Column(
+                    children: [
+                      Text(r.score, maxLines: 1, style: AppTheme.title(22)),
+                      const SizedBox(height: 4),
+                      Text(
+                        r.source,
+                        textAlign: TextAlign.center,
+                        style:
+                            AppTheme.text(12, color: AppTheme.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
 }
 
 /// Seen it, or Watched once marked. Watches the vault itself, so the page does
@@ -184,6 +220,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   Map<String, List<String>> _watchProviders = {};
   List<MediaItem> _relatedItems = [];
   MediaCredits _credits = const MediaCredits();
+  List<OutsideRating> _ratings = const [];
   bool _showFloatingTrailer = false;
   bool _expandedOverview = false;
 
@@ -212,6 +249,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     _fetchWatchProviders();
     _fetchRelated();
     _fetchCredits();
+    _fetchRatings();
   }
 
   @override
@@ -278,6 +316,11 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   Future<void> _fetchCredits() async {
     final credits = await TmdbService.getCredits(widget.movieId, isTv: _isTv);
     if (mounted) setState(() => _credits = credits);
+  }
+
+  Future<void> _fetchRatings() async {
+    final ratings = await OmdbService.ratings(widget.movieId, isTv: _isTv);
+    if (mounted) setState(() => _ratings = ratings);
   }
 
   Future<void> _openTrailer({String? videoId, double startSeconds = 0}) async {
@@ -484,6 +527,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                     _fetchWatchProviders();
                     _fetchRelated();
                     _fetchCredits();
+                    _fetchRatings();
                   },
                 )
               else
@@ -634,6 +678,10 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                                 _expandedOverview ? 'Show less' : 'Read more'),
                           ),
                       ],
+                      if (_ratings.isNotEmpty) ...[
+                        const SizedBox(height: 20),
+                        OutsideRatings(_ratings),
+                      ],
                       if (item.isTv)
                         ..._seriesInfo(item)
                       else if (_credits.director case final director?) ...[
@@ -672,6 +720,9 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     if (item.backdropPath == null) {
       return SizedBox(height: MediaQuery.paddingOf(context).top + 72);
     }
+    // The 16:9 picture is cropped at the sides when the box is taller.
+    final pixels = pixelsFor(context,
+        math.max(MediaQuery.sizeOf(context).width, height * 16 / 9));
     return ExcludeSemantics(
       child: ShaderMask(
         blendMode: BlendMode.dstIn,
@@ -682,7 +733,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
           colors: [Colors.white, Colors.transparent],
         ).createShader(rect),
         child: CachedNetworkImage(
-          imageUrl: item.backdropUrl,
+          imageUrl: sizedBackdrop(item.backdropUrl, pixels),
+          memCacheWidth: pixels,
           height: height,
           width: double.infinity,
           fit: BoxFit.cover,
@@ -1118,6 +1170,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                           children: [
                             CachedNetworkImage(
                               imageUrl: v.thumbnailUrl,
+                              memCacheWidth: pixelsFor(context, 196),
                               fit: BoxFit.cover,
                               placeholder: (_, __) =>
                                   const ColoredBox(color: AppTheme.bgSurface),

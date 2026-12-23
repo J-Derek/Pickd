@@ -79,8 +79,13 @@ class TmdbService {
     ),
   )..interceptors.addAll([
       _CacheInterceptor(),
-      LogInterceptor(responseBody: false),
+      // Debug builds only, and never the headers: they hold the access token.
+      if (kDebugMode)
+        LogInterceptor(requestHeader: false, responseBody: false),
     ]);
+
+  @visibleForTesting
+  static Dio get client => _dio;
 
   /// Returns true when TMDB responds to a live request; false when unreachable.
   static Future<bool> isReachable() async {
@@ -274,6 +279,18 @@ class TmdbService {
           .toList();
     } catch (e) {
       return [];
+    }
+  }
+
+  /// The title's IMDb id, or null when it has none or the call fails.
+  static Future<String?> getImdbId(int id, {required bool isTv}) async {
+    try {
+      final response =
+          await _dio.get('/${isTv ? 'tv' : 'movie'}/$id/external_ids');
+      final imdbId = response.data['imdb_id'] as String?;
+      return imdbId == null || imdbId.isEmpty ? null : imdbId;
+    } catch (_) {
+      return null;
     }
   }
 

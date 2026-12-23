@@ -268,8 +268,9 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Loads the watched list before a room is made or joined.
-    ref.watch(watchedVaultProvider);
+    // Loads the watched list before a room is made or joined, without
+    // rebuilding the screen when it changes.
+    ref.watch(watchedVaultProvider.select((_) => null));
     // Reading the route rebuilds this screen when it comes back to the top.
     ModalRoute.of(context);
     WidgetsBinding.instance.addPostFrameCallback((_) => _showNextMatch());

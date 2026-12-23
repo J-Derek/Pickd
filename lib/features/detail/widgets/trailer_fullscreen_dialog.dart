@@ -51,8 +51,13 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
   bool _full = false;
   bool _info = false;
   Timer? _infoTimer;
-  // The finger that may turn out to be a tap.
+  // Fingers are only watched, never taken from the player.
+  final Set<int> _fingers = {};
+  // The single finger that may turn out to be a tap or a swipe.
   PointerDownEvent? _down;
+  bool _moved = false;
+  // Set while that finger is changing a level: true for brightness.
+  bool? _swipeLeft;
 
   int _fullscreenEpoch = 0;
   double _brightness = 0.5;
@@ -139,6 +144,7 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
+      _cancelSwipe();
       PlayerControls.resetBrightness();
     }
   }
@@ -187,7 +193,7 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
     });
   }
 
-  void _onBrightnessDragStart(DragStartDetails _) {
+  void _onBrightnessDragStart() {
     _meterTimer?.cancel();
     _pendingBrightnessDelta = 0;
     _refreshBrightness(applyPending: true);
@@ -197,14 +203,14 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
     });
   }
 
-  void _onBrightnessDragUpdate(DragUpdateDetails details, double height) {
+  void _onBrightnessDragUpdate(double dy, double height) {
     _lastDragHeight = height;
     if (!_brightnessLoaded) {
-      _pendingBrightnessDelta += details.delta.dy;
+      _pendingBrightnessDelta += dy;
       return;
     }
     final range = math.max(160.0, height * 0.65);
-    final next = (_brightness - details.delta.dy / range).clamp(0.01, 1.0);
+    final next = (_brightness - dy / range).clamp(0.01, 1.0);
     setState(() {
       _brightness = next;
       _showBrightness = true;
@@ -212,7 +218,7 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
     PlayerControls.setBrightness(next);
   }
 
-  void _onVolumeDragStart(DragStartDetails _) {
+  void _onVolumeDragStart() {
     _meterTimer?.cancel();
     _pendingVolumeDelta = 0;
     _refreshVolume(applyPending: true);
@@ -222,14 +228,14 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
     });
   }
 
-  void _onVolumeDragUpdate(DragUpdateDetails details, double height) {
+  void _onVolumeDragUpdate(double dy, double height) {
     _lastDragHeight = height;
     if (!_volumeLoaded) {
-      _pendingVolumeDelta += details.delta.dy;
+      _pendingVolumeDelta += dy;
       return;
     }
     final range = math.max(160.0, height * 0.65);
-    final next = (_volume - details.delta.dy / range).clamp(0.0, 1.0);
+    final next = (_volume - dy / range).clamp(0.0, 1.0);
     setState(() {
       _volume = next;
       _showVolume = true;
@@ -284,8 +290,6 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
     });
   }
 
-  void _onMeterDragEnd(DragEndDetails _) => _scheduleHideMeters();
-
   void _onFullscreenChanged(bool on) {
     _infoTimer?.cancel();
     _fullscreenEpoch++;
@@ -313,18 +317,73 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
     }
   }
 
-  // Taps are only watched, not taken, so the player's controls get them too.
-  void _onPointerUp(PointerUpEvent up) {
+  void _onPointerDown(PointerDownEvent down) {
+    _fingers.add(down.pointer);
+    if (_fingers.length > 1) {
+      _cancelSwipe();
+    } else {
+      _down = down;
+      _moved = false;
+    }
+  }
+
+  // The phone's own, as the player's gestures use: much less than kTouchSlop.
+  double get _slop =>
+      MediaQuery.gestureSettingsOf(context).touchSlop ?? kTouchSlop;
+
+  /// A swipe starts once it is clearly up or down, then follows the finger.
+  /// [area] is where one may start, and [middle] parts the two levels.
+  void _onPointerMove(
+      PointerMoveEvent move, Rect area, double middle, double height) {
     final down = _down;
-    _down = null;
-    if (!_full ||
-        down?.pointer != up.pointer ||
-        (up.position - down!.position).distance > kTouchSlop ||
-        up.timeStamp - down.timeStamp > kLongPressTimeout) {
+    if (!_full || down == null || down.pointer != move.pointer) return;
+    final left = _swipeLeft;
+    if (left != null) {
+      left
+          ? _onBrightnessDragUpdate(move.delta.dy, height)
+          : _onVolumeDragUpdate(move.delta.dy, height);
       return;
     }
-    setState(() => _info = !_info);
-    _hideInfoLater();
+    final by = move.localPosition - down.localPosition;
+    final slop = _slop;
+    if (math.max(by.dx.abs(), by.dy.abs()) <= slop) return;
+    _moved = true;
+    // Past the slop sideways, the player's seek has the finger.
+    if (by.dx.abs() > slop || !area.contains(down.localPosition)) {
+      _down = null;
+      return;
+    }
+    // Still slanted: it may yet straighten out.
+    if (by.dy.abs() < 2 * by.dx.abs()) return;
+    _swipeLeft = down.localPosition.dx < middle;
+    _swipeLeft! ? _onBrightnessDragStart() : _onVolumeDragStart();
+  }
+
+  void _onPointerUp(PointerUpEvent up) {
+    _fingers.remove(up.pointer);
+    final down = _down;
+    if (down?.pointer != up.pointer) return;
+    _down = null;
+    if (_swipeLeft != null) {
+      _swipeLeft = null;
+      _scheduleHideMeters();
+    } else if (_full &&
+        !_moved &&
+        (up.position - down!.position).distance <= _slop &&
+        up.timeStamp - down.timeStamp <= kLongPressTimeout) {
+      setState(() => _info = !_info);
+      _hideInfoLater();
+    }
+  }
+
+  /// Gives up the finger in hand, and any change still waiting on a level.
+  void _cancelSwipe() {
+    _down = null;
+    if (_swipeLeft == null) return;
+    _swipeLeft = null;
+    _pendingBrightnessDelta = 0;
+    _pendingVolumeDelta = 0;
+    _scheduleHideMeters();
   }
 
   void _hideInfoLater() {
@@ -356,6 +415,9 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
         [24.0, camera, gesture].reduce(math.max);
     final left = edge(media.padding.left, media.systemGestureInsets.left);
     final right = edge(media.padding.right, media.systemGestureInsets.right);
+    // Swipes from the top and bottom belong to the system.
+    final top = edge(media.padding.top, media.systemGestureInsets.top);
+    final bottom = edge(media.padding.bottom, media.systemGestureInsets.bottom);
 
     return Scaffold(
       backgroundColor: AppTheme.bgPrimary,
@@ -371,8 +433,8 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
               child: failed
                   ? Center(child: _errorFallback())
                   : LayoutBuilder(
-                      builder: (_, box) =>
-                          _stage(box.biggest, full, left, right)),
+                      builder: (_, box) => _stage(box.biggest, full,
+                          EdgeInsets.fromLTRB(left, top, right, bottom))),
             ),
           ],
         ),
@@ -381,7 +443,8 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
   }
 
   /// The video in [size], with the film info beside it when that is showing.
-  Widget _stage(Size size, bool full, double left, double right) {
+  Widget _stage(Size size, bool full, EdgeInsets edges) {
+    final left = edges.left, right = edges.right;
     var video = Alignment.center.inscribe(
         applyBoxFit(BoxFit.contain, const Size(16, 9), size).destination,
         Offset.zero & size);
@@ -400,9 +463,14 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
 
     return Listener(
       behavior: HitTestBehavior.opaque,
-      onPointerDown: (down) => _down = _down == null ? down : null,
+      onPointerDown: _onPointerDown,
+      onPointerMove: (move) => _onPointerMove(move,
+          edges.deflateRect(Offset.zero & size), video.center.dx, size.height),
       onPointerUp: _onPointerUp,
-      onPointerCancel: (_) => _down = null,
+      onPointerCancel: (cancel) {
+        _fingers.remove(cancel.pointer);
+        if (_down?.pointer == cancel.pointer) _cancelSwipe();
+      },
       child: Stack(
         children: [
           // Everything else comes before the video, so nothing can cover it.
@@ -419,13 +487,9 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
                     '${((_brightness - 0.1).clamp(0.01, 1.0) * 100).round()}%',
                 onIncrease: () => _stepBrightness(0.1),
                 onDecrease: () => _stepBrightness(-0.1),
-                child: GestureDetector(
+                child: MetaData(
                   key: const Key('brightness_strip'),
                   behavior: HitTestBehavior.opaque,
-                  onVerticalDragStart: _onBrightnessDragStart,
-                  onVerticalDragUpdate: (d) =>
-                      _onBrightnessDragUpdate(d, size.height),
-                  onVerticalDragEnd: _onMeterDragEnd,
                   child: _showBrightness
                       ? _sideMeter(
                           icon: LucideIcons.sun,
@@ -447,13 +511,9 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
                     '${((_volume - 0.1).clamp(0.0, 1.0) * 100).round()}%',
                 onIncrease: () => _stepVolume(0.1),
                 onDecrease: () => _stepVolume(-0.1),
-                child: GestureDetector(
+                child: MetaData(
                   key: const Key('volume_strip'),
                   behavior: HitTestBehavior.opaque,
-                  onVerticalDragStart: _onVolumeDragStart,
-                  onVerticalDragUpdate: (d) =>
-                      _onVolumeDragUpdate(d, size.height),
-                  onVerticalDragEnd: _onMeterDragEnd,
                   child: _showVolume
                       ? _sideMeter(
                           icon: _volume <= 0.01
@@ -478,13 +538,9 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
                     '${((_volume - 0.1).clamp(0.0, 1.0) * 100).round()}%',
                 onIncrease: () => _stepVolume(0.1),
                 onDecrease: () => _stepVolume(-0.1),
-                child: GestureDetector(
+                child: MetaData(
                   key: const Key('volume_strip'),
                   behavior: HitTestBehavior.opaque,
-                  onVerticalDragStart: _onVolumeDragStart,
-                  onVerticalDragUpdate: (d) =>
-                      _onVolumeDragUpdate(d, size.height),
-                  onVerticalDragEnd: _onMeterDragEnd,
                   child: _showVolume
                       ? _sideMeter(
                           icon: _volume <= 0.01
@@ -502,19 +558,32 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
             // As long as the package's own move inside, so they go together.
             duration: Duration(milliseconds: full ? 300 : 0),
             curve: Curves.easeInOut,
-            child: MediaQuery(
-              // In full screen the package fills the size it reads here.
-              data: MediaQuery.of(context).copyWith(
-                size: video.size,
-                padding: EdgeInsets.zero,
-                viewPadding: EdgeInsets.zero,
-              ),
-              child: Overlay.wrap(
-                child: YoutubePlayer(
-                  controller: _controller,
-                  aspectRatio: 16 / 9,
-                  // Our listener owns the orientation; no auto-enter on rotation.
-                  autoFullScreen: false,
+            // Behind the player, and outside the overlay it draws in. Unopposed,
+            // its sideways seek would take an up or down swipe too.
+            child: GestureDetector(
+              // Upright, a quick swipe up still enters full screen.
+              onVerticalDragEnd: (drag) {
+                if (!full && drag.primaryVelocity! < -300) {
+                  _controller.enterFullScreen();
+                }
+              },
+              excludeFromSemantics: true,
+              child: MediaQuery(
+                // In full screen the package fills the size it reads here.
+                data: MediaQuery.of(context).copyWith(
+                  size: video.size,
+                  padding: EdgeInsets.zero,
+                  viewPadding: EdgeInsets.zero,
+                ),
+                child: Overlay.wrap(
+                  child: YoutubePlayer(
+                    controller: _controller,
+                    aspectRatio: 16 / 9,
+                    // Our listener owns the orientation; no auto-enter on rotation.
+                    autoFullScreen: false,
+                    // Or a quick swipe down on the video leaves full screen.
+                    enableFullScreenOnVerticalDrag: false,
+                  ),
                 ),
               ),
             ),
