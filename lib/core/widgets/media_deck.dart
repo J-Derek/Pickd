@@ -74,7 +74,7 @@ class _MediaDeckState extends State<MediaDeck> {
   Timer? _stuck;
   int _frontX = 0, _frontY = 0;
   int _undoable = 0;
-  // Set while an undone card is on its way back, then once it has been seen away.
+  // Set while a card is coming back, then once it has been seen away.
   bool _returning = false, _away = false;
 
   void _move(CardSwiperDirection? direction) {
@@ -104,7 +104,10 @@ class _MediaDeckState extends State<MediaDeck> {
     _returning = false;
     if (!mounted) return;
     _flying.value = false;
-    if (_waiting.isNotEmpty) _move(_waiting.removeFirst());
+    // A move can be refused (nothing to undo), so carry on until one takes off.
+    while (!_flying.value && _waiting.isNotEmpty) {
+      _move(_waiting.removeFirst());
+    }
   }
 
   void _onPointerUp(PointerUpEvent event) {
@@ -125,13 +128,16 @@ class _MediaDeckState extends State<MediaDeck> {
       }
       return;
     }
-    // The swiper has this one. Once it has acted, see whether the card left.
+    // The swiper has this one. Once it has acted, see whether the card moves.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // x and y are percentages of the swipe threshold.
-      if (mounted && !_flying.value &&
-          (_frontX.abs() > 100 || _frontY.abs() > 100)) {
-        _takeOff();
+      if (!mounted || _flying.value || (_frontX == 0 && _frontY == 0)) return;
+      // Short of the threshold, the card is on its way back to its place.
+      if (_frontX.abs() <= 100 && _frontY.abs() <= 100) {
+        _returning = true;
+        _away = true;
       }
+      _takeOff();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -173,6 +179,10 @@ class _MediaDeckState extends State<MediaDeck> {
   Widget build(BuildContext context) {
     final items = widget.items;
     if (_index >= items.length) {
+      // The swiper goes with its cards, and its undo history with it.
+      _undoable = 0;
+      _frontX = _frontY = 0;
+      _waiting.clear();
       return SafeArea(
         child: Column(children: [widget.header, Expanded(child: widget.end)]),
       );
@@ -319,7 +329,7 @@ class _MediaDeckState extends State<MediaDeck> {
                       if (index == _index) {
                         _frontX = x;
                         _frontY = y;
-                        // An undo reports no end: it is over when the card,
+                        // Coming back reports no end: it is over when the card,
                         // having been away, is back in its place.
                         if (_returning && (x != 0 || y != 0)) {
                           _away = true;

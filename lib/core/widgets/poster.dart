@@ -6,8 +6,8 @@ import '../config/env.dart';
 import '../models/media_item.dart';
 import 'motion.dart';
 
-/// How a picture that has to load comes in. The placeholder holds on while it
-/// does (ease in), so the page never shows through between them.
+/// How a picture that has to load comes in. The placeholder eases out slowly at
+/// first, so it still covers most of the page while the picture arrives.
 const kPictureFade = Duration(milliseconds: 150);
 
 /// Screen pixels across [width], so a picture is decoded no bigger than shown.

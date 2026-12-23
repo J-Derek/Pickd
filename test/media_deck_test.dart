@@ -37,6 +37,12 @@ class _DeckHostState extends State<_DeckHost> {
 
   List<String> get log => widget.log;
 
+  /// The next page of cards arriving.
+  void addCards(int to) => setState(() => items = [
+        ...items,
+        for (var i = items.length + 1; i <= to; i++) _movie(i)
+      ]);
+
   /// Seen it or Save on the details page.
   void removeMedia(String mediaKey) =>
       setState(() => items = deckWithoutAhead(items, swiped, mediaKey));
@@ -227,6 +233,49 @@ void main() {
       expect(log, ['swipe 1 right']);
       expect(find.text('The end'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a refused Undo does not hold back the press after it',
+        (tester) async {
+      await pumpDeck(tester, count: 5);
+      for (final label in ['Save', 'Undo', 'Undo', 'Skip']) {
+        await tester.tap(find.bySemanticsLabel(label));
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      await tester.pumpAndSettle();
+      expect(log, ['swipe 1 right', 'undo 1 right', 'swipe 1 left']);
+      await tap(tester, 'Save');
+      expect(log, hasLength(4));
+      expect(log.last, 'swipe 2 right');
+    });
+
+    testWidgets('Undo after the deck ran out and refilled locks nothing',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 806);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final key = GlobalKey<_DeckHostState>();
+      final seen = <String>[];
+      await tester.pumpWidget(_DeckHost(key: key, log: seen, count: 1));
+      await tester.pumpAndSettle();
+      await tap(tester, 'Save');
+      key.currentState!.addCards(3);
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Undo'));
+      await tester.pump(const Duration(milliseconds: 16));
+      await flick(tester, const Offset(200, 0));
+      await tester.pumpAndSettle();
+      expect(seen, ['swipe 1 right', 'swipe 2 right']);
+    });
+
+    testWidgets('a swipe made while a card settles back counts',
+        (tester) async {
+      await pumpDeck(tester);
+      await flick(tester, const Offset(70, 0));
+      expect(log, isEmpty);
+      await flick(tester, const Offset(-200, 0));
+      await tester.pumpAndSettle();
+      expect(log, ['swipe 1 left']);
     });
 
     testWidgets('gems still ignore a quick swipe upwards', (tester) async {
