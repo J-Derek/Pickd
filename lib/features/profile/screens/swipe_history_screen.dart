@@ -37,7 +37,7 @@ class _SwipeHistoryScreenState extends ConsumerState<SwipeHistoryScreen> {
       body: _history.isEmpty
           ? StateMessage(
               title: 'No swipes yet',
-              message: 'Titles you save, skip or mark as seen show up here.',
+              message: 'Titles you save, skip or tap Seen it on show up here.',
               actionLabel: 'Start swiping',
               onAction: () => context.go('/swipe'),
             )

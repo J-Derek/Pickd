@@ -142,7 +142,7 @@ class _SeenItButton extends ConsumerWidget {
     final isWatched =
         ref.watch(watchedVaultProvider).any((w) => w.mediaKey == item.mediaKey);
     final isSaved = ref.watch(isInWatchlistProvider(item.mediaKey));
-    final label = isWatched ? 'Marked as watched' : 'Seen it';
+    final label = isWatched ? 'Watched' : 'Seen it';
     void tap() => onToggle(isWatched, isSaved);
     return Semantics(
       button: true,
@@ -390,7 +390,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     if (!mounted) return;
     showCustomSnackBar(
       context,
-      message: isWatched ? 'Removed from Watched' : 'Marked as watched',
+      message: isWatched ? 'Removed from Watched' : 'Added to Watched',
       isSuccess: true,
     );
   }
@@ -1272,7 +1272,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                             size: 13, color: AppTheme.pick),
                         const SizedBox(width: 6),
                         Text(
-                          'Spin deck',
+                          'Swipe these',
                           style: AppTheme.text(12,
                               weight: 600, color: AppTheme.pick),
                         ),

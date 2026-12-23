@@ -822,7 +822,7 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
           // With no video there is nothing to turn the phone for.
           if (!failed) ...[
             _headerOrb(
-              tooltip: 'Fullscreen',
+              tooltip: 'Full screen',
               icon: Icons.fullscreen_rounded,
               onTap: () => _controller.enterFullScreen(),
             ),

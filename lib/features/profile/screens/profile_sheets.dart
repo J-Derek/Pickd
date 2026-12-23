@@ -266,12 +266,12 @@ class HowToUseSheet extends StatelessWidget {
     (
       LucideIcons.eye,
       'Seen it',
-      'Marks a title as watched so it moves to your Watched vault and stays out of your deck.',
+      'Moves a title to your Watched list and keeps it out of your deck.',
     ),
     (
       LucideIcons.undo2,
       'Undo',
-      'Brings back the last card you swiped or marked seen.',
+      'Brings back the last card, also one you tapped Seen it on.',
     ),
     (
       LucideIcons.slidersHorizontal,

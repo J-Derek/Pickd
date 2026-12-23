@@ -679,7 +679,7 @@ void main() {
         expect(orientations, isEmpty);
         expect(closeButton, findsOneWidget);
         expect(web.loads, 1);
-        await tester.tap(find.byTooltip('Fullscreen'));
+        await tester.tap(find.byTooltip('Full screen'));
         await later(tester);
         expect(orientations.last.first, contains('landscape'));
         await close(tester);
@@ -692,7 +692,7 @@ void main() {
       expect(orientations.last.first, contains('portrait'));
       expect(find.text(message), findsOneWidget);
       expect(inYoutube.hitTestable(), findsOneWidget);
-      expect(find.byTooltip('Fullscreen'), findsNothing);
+      expect(find.byTooltip('Full screen'), findsNothing);
       expect(closeButton.hitTestable(), findsOneWidget);
     }
 

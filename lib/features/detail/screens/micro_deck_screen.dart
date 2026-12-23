@@ -107,7 +107,7 @@ class _MicroDeckScreenState extends ConsumerState<MicroDeckScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('MORE LIKE', style: AppTheme.kicker(AppTheme.pick)),
+                Text('MORE LIKE THIS', style: AppTheme.kicker(AppTheme.pick)),
                 Text(
                   widget.seed.title,
                   maxLines: 1,
@@ -154,7 +154,7 @@ class _MicroDeckScreenState extends ConsumerState<MicroDeckScreen> {
                       : 'No similar picks found',
                   message: _failed
                       ? 'Check your connection and try again.'
-                      : 'Try spinning a deck from another title.',
+                      : 'Try More like this on another title.',
                   actionLabel: _failed ? 'Try again' : 'Go back',
                   onAction: _failed
                       ? _load
