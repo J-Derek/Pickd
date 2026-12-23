@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:pickd/core/models/user_profile_model.dart';
 import 'package:pickd/core/services/discovery_service.dart';
 import 'package:pickd/core/services/hive_service.dart';
 import 'package:pickd/core/services/tmdb_service.dart';
+import 'package:pickd/features/together/screens/together_screen.dart';
 
 import 'support/fake_tmdb.dart';
 
@@ -249,4 +251,99 @@ void main() {
       });
     }
   });
+
+  group('the room screen\'s deck builder', () {
+    const choices = (
+      filter: MediaFilter.moviesOnly,
+      moodIds: <String>[],
+      providerIds: <int>[],
+      watchRegion: 'US',
+      shortRuntimeOnly: false,
+    );
+
+    Future<List<String>> build(RoomChoices c,
+        {Set<String> watched = const {}, Set<String> shown = const {}}) async {
+      DiscoveryService.clearCache();
+      tmdb.discovers.clear();
+      final cards = await roomDeckBuilder(c, () => watched)(shown);
+      return [for (final card in cards) card.mediaKey];
+    }
+
+    test('ignores the host\'s swipes and saved filters', () async {
+      final fresh = await build(choices);
+      expect(fresh, isNotEmpty);
+      await usePhone();
+      expect(await build(choices), fresh);
+      expect(tmdb.discovers.map((d) => d['with_watch_providers']),
+          everyElement(isNull));
+    });
+
+    test('sends the room\'s filters and leaves out watched titles', () async {
+      final all = await build(choices);
+      final left = await build(choices, watched: {all.first});
+      expect(left, isNot(contains(all.first)));
+      await build((
+        filter: MediaFilter.moviesOnly,
+        moodIds: <String>[],
+        providerIds: <int>[337],
+        watchRegion: 'KE',
+        shortRuntimeOnly: true,
+      ));
+      expect(tmdb.discovers.first['with_watch_providers'], '337');
+      expect(tmdb.discovers.first['watch_region'], 'KE');
+    });
+
+    test('tries later pages before saying there is nothing more', () async {
+      TmdbService.useClient(
+          Dio()..httpClientAdapter = _EmptyFirstPage(tmdb));
+      expect(await build(choices), isNotEmpty);
+    });
+
+    test('an empty list only when TMDB answers, a throw when it does not',
+        () async {
+      final everything = {for (final f in catalog.films) 'movie_${f.id}'};
+      expect(await build(choices, shown: everything), isEmpty);
+
+      TmdbService.useClient(Dio()..httpClientAdapter = _Offline());
+      final builder = roomDeckBuilder(choices, () => const {});
+      DiscoveryService.clearCache();
+      await expectLater(builder(const {}), throwsStateError);
+      // Back online, the same builder starts where it was: nothing was skipped.
+      TmdbService.useClient(Dio()..httpClientAdapter = tmdb);
+      tmdb.discovers.clear();
+      expect(await builder(const {}), isNotEmpty);
+      expect(tmdb.discovers.map((d) => d['page']), contains(1));
+    });
+  });
+}
+
+class _Offline implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(RequestOptions options,
+          Stream<Uint8List>? requestStream, Future<void>? cancelFuture) =>
+      throw const SocketException('offline');
+
+  @override
+  void close({bool force = false}) {}
+}
+
+/// Page 1 has nothing anywhere.
+class _EmptyFirstPage implements HttpClientAdapter {
+  final FakeTmdbAdapter inner;
+
+  _EmptyFirstPage(this.inner);
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options,
+      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    if ((options.queryParameters['page'] ?? 1) == 1) {
+      return ResponseBody.fromString('{"page":1,"results":[]}', 200, headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType]
+      });
+    }
+    return inner.fetch(options, requestStream, cancelFuture);
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

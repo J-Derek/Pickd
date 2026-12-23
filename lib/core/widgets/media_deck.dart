@@ -16,7 +16,7 @@ import 'quick_peek_sheet.dart';
 typedef DeckCallback = void Function(
     MediaItem item, CardSwiperDirection direction);
 
-/// The swipe deck used by Discover and Hidden gems.
+/// The swipe deck used by Discover, Hidden gems and Pick Together.
 class MediaDeck extends StatefulWidget {
   final Widget header;
   final List<MediaItem> items;
@@ -35,6 +35,9 @@ class MediaDeck extends StatefulWidget {
   /// Card to start on, so a rebuilt screen resumes where the deck left off.
   final int startIndex;
 
+  /// A right swipe reads "Like", not "Save": in a room nothing is saved.
+  final bool likeWording;
+
   const MediaDeck({
     super.key,
     required this.header,
@@ -45,6 +48,7 @@ class MediaDeck extends StatefulWidget {
     this.allDirections = false,
     this.hint,
     this.startIndex = 0,
+    this.likeWording = false,
   });
 
   @override
@@ -207,6 +211,7 @@ class _MediaDeckState extends State<MediaDeck> {
                 dragY: widget.allDirections
                     ? (y / 100).clamp(-1.0, 1.0).toDouble()
                     : 0,
+                likeWording: widget.likeWording,
               ),
             ),
           ),
@@ -238,6 +243,7 @@ class _MediaDeckState extends State<MediaDeck> {
             ),
             const SizedBox(width: 8),
             _RailSavePill(
+              likeWording: widget.likeWording,
               onPressed: () => _controller.swipe(CardSwiperDirection.right),
             ),
             if (widget.allDirections) ...[
@@ -260,12 +266,14 @@ class _DeckCard extends StatelessWidget {
   final bool isFront;
   final double dragX;
   final double dragY;
+  final bool likeWording;
 
   const _DeckCard({
     required this.item,
     required this.isFront,
     required this.dragX,
     required this.dragY,
+    required this.likeWording,
   });
 
   @override
@@ -274,7 +282,9 @@ class _DeckCard extends StatelessWidget {
     final strength = horizontal ? dragX.abs() : dragY.abs();
     final (label, icon, stampColor) = horizontal
         ? (dragX > 0
-            ? ('SAVED', Icons.bookmark_rounded, AppTheme.pick)
+            ? (likeWording
+                ? ('LIKED', Icons.favorite_rounded, AppTheme.pick)
+                : ('SAVED', Icons.bookmark_rounded, AppTheme.pick))
             : ('SKIP', LucideIcons.x, AppTheme.error))
         : (dragY < 0
             ? ('SEEN IT', LucideIcons.eye, AppTheme.textPrimary)
@@ -441,14 +451,16 @@ class _RailSquareAction extends StatelessWidget {
 
 class _RailSavePill extends StatelessWidget {
   final VoidCallback onPressed;
+  final bool likeWording;
 
-  const _RailSavePill({required this.onPressed});
+  const _RailSavePill({required this.onPressed, required this.likeWording});
 
   @override
   Widget build(BuildContext context) {
+    final label = likeWording ? 'Like' : 'Save';
     return Semantics(
       button: true,
-      label: 'Save',
+      label: label,
       onTap: onPressed,
       excludeSemantics: true,
       child: BouncyTap(
@@ -464,11 +476,15 @@ class _RailSavePill extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.bookmark_rounded,
-                  size: 19, color: AppTheme.bgPrimary),
+              Icon(
+                  likeWording
+                      ? Icons.favorite_rounded
+                      : Icons.bookmark_rounded,
+                  size: 19,
+                  color: AppTheme.bgPrimary),
               const SizedBox(width: 7),
               Text(
-                'Save',
+                label,
                 style: AppTheme.text(15,
                     weight: 700, color: AppTheme.bgPrimary),
               ),

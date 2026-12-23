@@ -1,0 +1,676 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_card_swiper/flutter_card_swiper.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../core/config/app_theme.dart';
+import '../../../core/config/mood_config.dart';
+import '../../../core/models/media_item.dart';
+import '../../../core/services/discovery_service.dart';
+import '../../../core/services/hive_service.dart';
+import '../../../core/services/tmdb_service.dart';
+import '../../../core/services/together_room_service.dart';
+import '../../../core/widgets/cinema_surface.dart';
+import '../../../core/widgets/confirm_dialog.dart';
+import '../../../core/widgets/custom_snackbar.dart';
+import '../../../core/widgets/media_deck.dart';
+import '../../../core/widgets/motion.dart';
+import '../../../core/widgets/state_message.dart';
+import '../../watchlist/providers/watched_vault_provider.dart';
+import '../widgets/together_match_sheet.dart';
+
+/// What the host picked in the lobby.
+typedef RoomChoices = ({
+  MediaFilter filter,
+  List<String> moodIds,
+  List<int> providerIds,
+  String watchRegion,
+  bool shortRuntimeOnly,
+});
+
+/// The host's deck: only the room's choices, never this phone's swipes,
+/// favourites or saved filters. [watched] titles are left out.
+RoomDeckBuilder roomDeckBuilder(
+    RoomChoices choices, Set<String> Function() watched) {
+  var page = 1;
+  return (shownKeys) async {
+    final seen = watched();
+    // As Discover's loadMore: an empty page is not yet the end.
+    while (page <= 10) {
+      final cards = await DiscoveryService.buildDeck(
+        tasteSeedMovieIds: const [],
+        tasteSeedTvIds: const [],
+        moodIds: choices.moodIds,
+        filter: choices.filter,
+        page: page,
+        seenKeys: seen,
+        excludeKeys: shownKeys,
+        history: const [],
+        providerIds: choices.providerIds,
+        watchRegion: choices.watchRegion,
+        shortRuntimeOnly: choices.shortRuntimeOnly,
+      );
+      final fresh =
+          cards.where((c) => !shownKeys.contains(c.mediaKey)).toList();
+      // An empty list ends the room, so a lost connection must not look like one.
+      if (fresh.isEmpty && !await TmdbService.isReachable()) {
+        throw StateError('TMDB cannot be reached');
+      }
+      page++;
+      if (fresh.isNotEmpty) return fresh;
+    }
+    return const [];
+  };
+}
+
+final roomChannelProvider = Provider<RoomChannelFactory>((ref) =>
+    (code, peerId) =>
+        SupabaseRoomChannel(Supabase.instance.client, code, peerId));
+
+final roomDeckProvider = Provider((ref) => roomDeckBuilder);
+
+/// How long a guest waits before being told that nobody is in the room.
+const kRoomSearchTime = Duration(seconds: 10);
+
+/// Pick Together: one screen from lobby to deck, so the connection never moves.
+class TogetherScreen extends ConsumerStatefulWidget {
+  const TogetherScreen({super.key});
+
+  @override
+  ConsumerState<TogetherScreen> createState() => _TogetherScreenState();
+}
+
+class _TogetherScreenState extends ConsumerState<TogetherScreen> {
+  TogetherRoomSession? _room;
+
+  // The lobby. Choices start from this phone's, and are never written back.
+  bool _joining = false;
+  MediaFilter _filter = MediaFilter.both;
+  late final Set<String> _moods = {
+    for (final genre in kGenres)
+      if (HiveService.getProfile().selectedMoodIds.contains('${genre.id}'))
+        '${genre.id}',
+  };
+  late final List<int> _providers = HiveService.getStreamingProviderIds();
+  late bool _myServices = _providers.isNotEmpty;
+  late bool _shortOnly = HiveService.getShortRuntimeOnly();
+  final String _region = HiveService.getWatchRegion();
+  final _code = TextEditingController();
+  String? _codeError;
+
+  Timer? _searchTimer;
+  bool _searchedLong = false;
+
+  int _shownMatches = 0;
+  bool _sheetOpen = false;
+
+  @override
+  void dispose() {
+    _searchTimer?.cancel();
+    _room?.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
+  // ─── Room ────────────────────────────────────────────────────
+
+  Set<String> _watched() => {
+        for (final item in ref.read(watchedVaultProvider)) item.mediaKey,
+        for (final row in HiveService.getSwipeHistoryList())
+          if (row['action'] == 'watched') '${row['mediaType']}_${row['id']}',
+      };
+
+  String _label() {
+    return [
+      switch (_filter) {
+        MediaFilter.both => 'Films and TV',
+        MediaFilter.moviesOnly => 'Movies',
+        MediaFilter.tvOnly => 'TV',
+      },
+      if (_moods.isNotEmpty)
+        _moods.map((id) => kGenreLabels[int.parse(id)]).join(', '),
+      if (_shortOnly) '~90 min',
+      if (_myServices) 'My services',
+    ].join(' · ');
+  }
+
+  void _create() {
+    final choices = (
+      filter: _filter,
+      moodIds: _moods.toList(),
+      providerIds: _myServices ? _providers : const <int>[],
+      watchRegion: _region,
+      shortRuntimeOnly: _shortOnly,
+    );
+    _enter(TogetherRoomSession.host(
+      connect: ref.read(roomChannelProvider),
+      buildDeck: ref.read(roomDeckProvider)(choices, _watched),
+      label: _label(),
+    ));
+  }
+
+  void _join() {
+    final code = parseRoomCode(_code.text);
+    if (code == null) {
+      setState(() => _codeError = 'A room code is 4 letters or numbers.');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    _codeError = null;
+    _searchTimer = Timer(
+        kRoomSearchTime, () => setState(() => _searchedLong = true));
+    _enter(TogetherRoomSession.guest(
+      connect: ref.read(roomChannelProvider),
+      code: code,
+      hidden: _watched(),
+    ));
+  }
+
+  void _enter(TogetherRoomSession room) {
+    room.addListener(() => setState(() {}));
+    setState(() => _room = room);
+    unawaited(room.start());
+  }
+
+  void _leaveRoom() {
+    _searchTimer?.cancel();
+    _room?.dispose();
+    setState(() {
+      _room = null;
+      _searchedLong = false;
+      _shownMatches = 0;
+    });
+  }
+
+  bool get _notFound {
+    final room = _room!;
+    return !room.isHost && _searchedLong && !room.hasDeck && !room.hostHere;
+  }
+
+  /// Whether Back has a room to lose.
+  bool get _inRoom => _room != null && !_room!.isFull && !_notFound;
+
+  Future<void> _askToLeave() async {
+    final room = _room!;
+    final leave = await confirm(
+      context,
+      title: 'Leave the room?',
+      message: room.isHost
+          ? 'The room ends and its matches are cleared.'
+          : 'You can come back with the same code.',
+      action: 'Leave',
+    );
+    if (leave && mounted && identical(room, _room)) _leaveRoom();
+  }
+
+  void _back() {
+    if (_inRoom) {
+      _askToLeave();
+    } else if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/swipe');
+    }
+  }
+
+  // ─── Matches ─────────────────────────────────────────────────
+
+  /// Shows the next match, one at a time, and only while the deck is on top:
+  /// details, Peek and dialogs hold it until they close.
+  Future<void> _showNextMatch() async {
+    final room = _room;
+    if (!mounted ||
+        room == null ||
+        _sheetOpen ||
+        !(ModalRoute.of(context)?.isCurrent ?? true) ||
+        _shownMatches >= room.matches.length) {
+      return;
+    }
+    HapticFeedback.heavyImpact();
+    await _duringSheet(() => _openMatch(room.matches[_shownMatches++]));
+  }
+
+  Future<void> _duringSheet(Future<void> Function() show) async {
+    _sheetOpen = true;
+    await show();
+    _sheetOpen = false;
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openMatch(MediaItem item) async {
+    final details = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => TogetherMatchSheet(item: item),
+    );
+    if (details == true && mounted) {
+      await context.push('/movie/${item.id}', extra: item);
+    }
+  }
+
+  Future<void> _openMatches() => _duringSheet(() async {
+        final item = await showModalBottomSheet<MediaItem>(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          builder: (_) => TogetherMatchesSheet(matches: _room!.matches),
+        );
+        if (item != null && mounted) await _openMatch(item);
+      });
+
+  // ─── Screens ─────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext context) {
+    // Loads the watched list before a room is made or joined.
+    ref.watch(watchedVaultProvider);
+    // Reading the route rebuilds this screen when it comes back to the top.
+    ModalRoute.of(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showNextMatch());
+    return PopScope(
+      canPop: !_inRoom,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _askToLeave();
+      },
+      child: Scaffold(body: _body()),
+    );
+  }
+
+  Widget _body() {
+    final room = _room;
+    if (room == null) return _page(_lobby());
+    if (room.isFull) {
+      return _page(StateMessage(
+        title: 'Room is full (2/2)',
+        message: 'Two people are already in room ${room.code}.',
+        actionLabel: 'Back to lobby',
+        onAction: _leaveRoom,
+      ));
+    }
+    if (_notFound) {
+      return _page(StateMessage(
+        title: room.connected ? 'No room found' : 'Could not connect',
+        message: room.connected
+            ? 'Nobody is in room ${room.code}. Check the code with your friend.'
+            : 'Check your connection and try again.',
+        actionLabel: 'Try again',
+        onAction: _leaveRoom,
+      ));
+    }
+    if (!room.hasDeck && room.buildFailed) {
+      return _page(StateMessage(
+        title: 'Films did not load',
+        message: 'Check your connection and try again.',
+        actionLabel: 'Try again',
+        onAction: room.retry,
+      ));
+    }
+    if (room.atEnd && room.cards.isEmpty) {
+      return _page(StateMessage(
+        title: 'No films to show',
+        message: 'Nothing new fits these choices. Try a room with others.',
+        actionLabel: 'Back to lobby',
+        onAction: _leaveRoom,
+      ));
+    }
+    if (room.isHost && !room.hasPartner) return _page(_waiting(room));
+    if (!room.hasDeck) {
+      return _page(room.hostHere
+          ? const StateMessage(
+              title: 'Getting your films ready',
+              message: 'You are in. This takes a few seconds.',
+            )
+          : StateMessage(
+              title: 'Looking for the room',
+              message: 'Joining room ${room.code}.',
+            ));
+    }
+    return MediaDeck(
+      header: _deckHeader(room),
+      items: room.cards,
+      startIndex: room.cards.length - room.left,
+      likeWording: true,
+      hint: 'Swipe right to like, left to skip. Tap for details.',
+      onSwipe: (item, direction) =>
+          room.swipe(item, liked: direction == CardSwiperDirection.right),
+      onUndo: (item, _) => room.undo(item),
+      end: _deckEnd(room),
+    );
+  }
+
+  Widget _deckEnd(TogetherRoomSession room) {
+    if (room.buildFailed) {
+      return StateMessage(
+        title: 'Could not get more films',
+        message: 'Check your connection and try again.',
+        actionLabel: 'Try again',
+        onAction: room.retry,
+      );
+    }
+    if (!room.atEnd) {
+      return StateMessage(
+        title: 'Getting more films',
+        message: room.partnerHere || room.isHost
+            ? 'Hang on a moment.'
+            : "They come from your friend's phone, which is away.",
+      );
+    }
+    final found = room.matches.length;
+    return StateMessage(
+      title: 'No more films',
+      message: found == 0
+          ? 'No match so far. A new room with other choices may find one.'
+          : 'You matched on $found.',
+      actionLabel: found == 0 ? 'Leave room' : 'See matches',
+      onAction: found == 0 ? _askToLeave : _openMatches,
+    );
+  }
+
+  Widget _backButton() {
+    final label = _inRoom ? 'Leave room' : 'Back';
+    return Semantics(
+      button: true,
+      label: label,
+      onTap: _back,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        child: BouncyTap(
+          onTap: _back,
+          child: const CinemaSurface(
+            radius: AppTheme.radiusSmall,
+            child: SizedBox(
+              width: 46,
+              height: 46,
+              child: Icon(LucideIcons.chevronLeft, size: 20),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Every state but the deck: a title row above [child].
+  Widget _page(Widget child) {
+    return SafeArea(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+                AppTheme.gutter, 8, AppTheme.gutter, 6),
+            child: Row(
+              children: [
+                _backButton(),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text('Pick together', style: AppTheme.title(30)),
+                ),
+              ],
+            ),
+          ),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+
+  Widget _lobby() {
+    // A watched list still loading would let watched titles into the deck.
+    final ready = !ref.watch(isWatchedLoadingProvider);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+          child: SlidingSegmentedPill<bool>(
+            items: const [(false, 'Create'), (true, 'Join')],
+            selected: _joining,
+            onSelected: (v) => setState(() => _joining = v),
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(AppTheme.gutter),
+            children: _joining ? _joinForm(ready) : _createForm(),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+              AppTheme.gutter, 8, AppTheme.gutter, 16),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: !ready
+                  ? null
+                  : _joining
+                      ? _join
+                      : _create,
+              child: Text(_joining ? 'Join room' : 'Create room'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _createForm() {
+    Widget kicker(String text) => Padding(
+          padding: const EdgeInsets.only(top: 20, bottom: 8),
+          child: Text(text, style: AppTheme.kicker()),
+        );
+    return [
+      Text(
+        'Two phones, one deck. When you both like a title, that is the pick.',
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
+      kicker('SHOW'),
+      SlidingSegmentedPill<MediaFilter>(
+        items: const [
+          (MediaFilter.both, 'All'),
+          (MediaFilter.moviesOnly, 'Movies'),
+          (MediaFilter.tvOnly, 'TV'),
+        ],
+        selected: _filter,
+        onSelected: (v) => setState(() => _filter = v),
+      ),
+      kicker('WATCHABLE TONIGHT'),
+      Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          FilterChip(
+            label: const Text('~90 min or less'),
+            selected: _shortOnly,
+            onSelected: (v) => setState(() => _shortOnly = v),
+          ),
+          if (_providers.isNotEmpty)
+            FilterChip(
+              label: Text('My services (${_providers.length})'),
+              selected: _myServices,
+              onSelected: (v) => setState(() => _myServices = v),
+            ),
+        ],
+      ),
+      const SizedBox(height: 6),
+      Text(
+        'Follows your country ($_region), also for your friend.',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+      kicker('MOOD'),
+      Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final genre in kGenres)
+            FilterChip(
+              label: Text(genre.label),
+              selected: _moods.contains('${genre.id}'),
+              onSelected: (v) => setState(() => v
+                  ? _moods.add('${genre.id}')
+                  : _moods.remove('${genre.id}')),
+            ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _joinForm(bool ready) {
+    return [
+      Text(
+        'Type the code from your friend.',
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
+      const SizedBox(height: 16),
+      TextField(
+        controller: _code,
+        textCapitalization: TextCapitalization.characters,
+        autocorrect: false,
+        textAlign: TextAlign.center,
+        style: AppTheme.title(40),
+        inputFormatters: [LengthLimitingTextInputFormatter(kRoomCodeLength)],
+        decoration: InputDecoration(
+          labelText: 'Room code',
+          errorText: _codeError,
+          errorMaxLines: 2,
+        ),
+        onSubmitted: ready ? (_) => _join() : null,
+      ),
+    ];
+  }
+
+  Widget _waiting(TogetherRoomSession room) {
+    final body = Theme.of(context).textTheme.bodyMedium;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppTheme.gutter),
+        child: Column(
+          children: [
+            CinemaSurface(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 32, vertical: 20),
+              child: Column(
+                children: [
+                  Text('ROOM CODE', style: AppTheme.kicker()),
+                  const SizedBox(height: 8),
+                  Text(
+                    room.code,
+                    semanticsLabel: 'Room code ${room.code.split('').join(' ')}',
+                    style: AppTheme.title(72, color: AppTheme.pick),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(
+                    text: 'Pick a film with me on Pickd. Open Pick together '
+                        'and join room ${room.code}.'));
+                if (mounted) {
+                  showCustomSnackBar(context,
+                      message: 'Invite copied', isSuccess: true);
+                }
+              },
+              icon: const Icon(LucideIcons.copy, size: 16),
+              label: const Text('Copy invite'),
+            ),
+            const SizedBox(height: 24),
+            Semantics(
+              liveRegion: true,
+              child: Column(
+                children: [
+                  Text(
+                    room.connected ? 'Waiting for friend…' : 'Connecting…',
+                    textAlign: TextAlign.center,
+                    style: AppTheme.title(30),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    room.hasDeck
+                        ? 'Your films are ready.'
+                        : 'Getting your films ready.',
+                    textAlign: TextAlign.center,
+                    style: body,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(room.label, textAlign: TextAlign.center, style: body),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _deckHeader(TogetherRoomSession room) {
+    // Our own connection first: without it we cannot know about the friend.
+    final (status, color) = !room.connected
+        ? ('Reconnecting…', AppTheme.textMuted)
+        : room.partnerHere
+            ? ('2 in room', AppTheme.pick)
+            : room.hasPartner
+                ? ('Partner disconnected', AppTheme.love)
+                : ('Waiting for friend…', AppTheme.textMuted);
+    final count = room.matches.length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          AppTheme.gutter, 8, AppTheme.gutter, 0),
+      child: Row(
+        children: [
+          _backButton(),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('ROOM ${room.code}', style: AppTheme.kicker()),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      Icon(Icons.circle, size: 8, color: color),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          status,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.text(13, weight: 600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          BouncyTap(
+            onTap: _openMatches,
+            child: CinemaSurface(
+              radius: 24,
+              borderColor: count > 0 ? AppTheme.pick : AppTheme.line,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: SizedBox(
+                height: 46,
+                child: Center(
+                  widthFactor: 1,
+                  child: Text('Matches ($count)',
+                      style: AppTheme.text(13, weight: 700)),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

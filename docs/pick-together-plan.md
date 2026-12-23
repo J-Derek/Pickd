@@ -1,6 +1,6 @@
 # Pick Together: 2-Person Live Match Room Plan
 
-Status: **Reviewed by Claude Code on 22 December. Building since 23 December on 21's go-ahead: steps 1 and 2 of section 10 are done.**
+Status: **Reviewed by Claude Code on 22 December. Building since 23 December on 21's go-ahead: steps 1 to 3 of section 10 are done. Step 4 waits for 21: see section 7.**
 Branch: `feature/pick-together`, on top of `feature/trailer-controls` (`8c7d9aa`), which is merged into `dev` (`5f5c9c5`) but not yet checked on a phone. 21 asked to start before that.
 Dependencies added: **None** (reuses `supabase_flutter: ^2.16.0`)
 Database changes: **None** (0 Postgres tables; Supabase Realtime Broadcast + Presence)
@@ -93,6 +93,8 @@ Broadcast reaches only phones that are connected at that moment, and `supabase_f
 ## 7. Top Bar at 360dp
 
 With 20dp margins there are 320dp. At `184` for All/Movies/TV plus the 48dp button, the Mood pill keeps only about 26dp for text, so "Crime +1" is cut off. Start with about **156** on screens up to 380dp wide, which leaves Mood about 54dp. These are calculations, so check them at 360x800 with normal and 1.3x text. If "Movies" or the mood is cut off, ask 21 before changing the layout.
+
+Measured on 23 December with the real fonts, at 360 wide, 156 for the pill: "Movies" fits; the mood text gets 54px, so "Crime +1" (67.5px) and "Tonight" (57px) are cut at 1.3x, and longer labels also at 1.0x. Today's layout (204, no button) gives 62px and already cuts "Crime +1" at 1.3x. **Not built until 21 decides.**
 
 ---
 

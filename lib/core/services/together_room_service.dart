@@ -257,6 +257,9 @@ class TogetherRoomSession extends ChangeNotifier {
   bool get isFull => _full;
 
   bool get hasPartner => _partnerId != null;
+
+  /// A host is in the room, though its films may not be here yet.
+  bool get hostHere => _roles.containsValue('host');
   bool get partnerHere => _roles.containsKey(_partnerId);
 
   /// The cards for this phone. The list only ever grows at the end.

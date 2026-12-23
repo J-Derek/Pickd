@@ -1,0 +1,618 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_card_swiper/flutter_card_swiper.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:hive/hive.dart';
+import 'package:pickd/core/config/app_theme.dart';
+import 'package:pickd/core/models/media_item.dart';
+import 'package:pickd/core/models/movie_model.dart';
+import 'package:pickd/core/models/user_profile_model.dart';
+import 'package:pickd/core/services/hive_service.dart';
+import 'package:pickd/core/services/supabase_auth_service.dart';
+import 'package:pickd/core/services/together_room_service.dart';
+import 'package:pickd/core/widgets/quick_peek_sheet.dart';
+import 'package:pickd/features/together/screens/together_screen.dart';
+import 'package:pickd/features/together/widgets/together_match_sheet.dart';
+import 'package:pickd/features/watchlist/providers/watched_vault_provider.dart';
+import 'package:pickd/features/watchlist/providers/watchlist_provider.dart';
+
+import 'support/fake_room.dart';
+import 'support/real_fonts.dart';
+
+// No poster paths, so nothing is loaded from the network.
+MediaItem _film(int id) => MediaItem.movie(MovieModel(
+      id: id,
+      title: 'Film $id',
+      overview: 'About film $id.',
+      voteAverage: 7.4,
+      popularity: 1,
+      genreIds: const [18],
+      releaseDate: '2021-01-01',
+    ));
+
+/// Answers with the queued batches, then with nothing.
+class _Films {
+  final List<List<MediaItem>> batches;
+  bool fail = false;
+  int? failFrom; // the first call that fails
+  int calls = 0;
+  Set<String> Function()? watched;
+  RoomChoices? choices;
+
+  _Films([List<List<MediaItem>>? batches])
+      : batches = batches ??
+            [
+              [for (var id = 1; id <= 8; id++) _film(id)]
+            ];
+
+  RoomDeckBuilder make(RoomChoices c, Set<String> Function() w) {
+    choices = c;
+    watched = w;
+    return (shown) async {
+      calls++;
+      if (fail || (failFrom != null && calls >= failFrom!)) {
+        throw StateError('offline');
+      }
+      return batches.isEmpty ? [] : batches.removeAt(0);
+    };
+  }
+}
+
+/// The lists, recording what a room did to them.
+class _Watchlist extends WatchlistNotifier {
+  final List<String> log;
+  _Watchlist(super.ref, this.log);
+
+  @override
+  Future<void> addMedia(MediaItem item) async {
+    log.add('save ${item.id}');
+    state = [item, ...state];
+  }
+}
+
+class _Vault extends WatchedVaultNotifier {
+  final List<String> log;
+  _Vault(super.ref, this.log, List<MediaItem> items) {
+    state = items;
+  }
+
+  @override
+  Future<void> remove(String mediaKey) async {
+    log.add('unwatch $mediaKey');
+    state = state.where((i) => i.mediaKey != mediaKey).toList();
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late FakeHub hub;
+  late List<String> log;
+  String? copied;
+
+  setUpAll(() async {
+    await loadRealFonts();
+    // Boxes in memory: a write to disk would never finish in a widget test.
+    Hive.registerAdapter(UserProfileModelAdapter());
+    await Hive.openBox<UserProfileModel>('userProfile', bytes: Uint8List(0));
+    for (final name in ['swipeHistoryV2', 'recentSearches', 'appPrefs']) {
+      await Hive.openBox<String>(name, bytes: Uint8List(0));
+    }
+    await Hive.box<UserProfileModel>('userProfile')
+        .put('profile', UserProfileModel());
+  });
+  tearDownAll(Hive.close);
+
+  setUp(() {
+    hub = FakeHub();
+    log = [];
+    copied = null;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+  });
+
+  /// One phone: the app around the screen, with stubs for where it can go.
+  Widget phone(_Films films, {Key? key, List<MediaItem> watched = const []}) {
+    return ProviderScope(
+      key: key,
+      overrides: [
+        currentUserProvider.overrideWithValue(null),
+        roomChannelProvider.overrideWithValue(hub.connect),
+        roomDeckProvider.overrideWithValue(films.make),
+        watchlistProvider.overrideWith((ref) => _Watchlist(ref, log)),
+        watchedVaultProvider
+            .overrideWith((ref) => _Vault(ref, log, [...watched])),
+      ],
+      child: MaterialApp.router(
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.theme,
+        routerConfig: GoRouter(initialLocation: '/together', routes: [
+          GoRoute(
+              path: '/together', builder: (_, __) => const TogetherScreen()),
+          GoRoute(
+              path: '/swipe',
+              builder: (_, __) => const Scaffold(body: Text('Discover'))),
+          GoRoute(
+              path: '/movie/:id',
+              builder: (_, state) => Scaffold(
+                  appBar: AppBar(),
+                  body: Text('Details of ${state.pathParameters['id']}'))),
+        ]),
+      ),
+    );
+  }
+
+  void smallPhone(WidgetTester tester,
+      {double scale = 1, Size size = const Size(360, 800)}) {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = scale;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  }
+
+  /// Lets messages arrive and sheets or pages finish moving.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+  }
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.tap(finder);
+    await settle(tester);
+  }
+
+  Finder label(String text) => find.bySemanticsLabel(text);
+
+  /// The other phone, without a screen.
+  Future<TogetherRoomSession> friend(WidgetTester tester,
+      {required String code}) async {
+    final session =
+        TogetherRoomSession.guest(connect: hub.connect, code: code);
+    addTearDown(session.dispose);
+    await session.start();
+    await settle(tester);
+    return session;
+  }
+
+  /// Creates a room on the screen and returns its code.
+  Future<String> create(WidgetTester tester, _Films films,
+      {List<MediaItem> watched = const []}) async {
+    await tester.pumpWidget(phone(films, watched: watched));
+    await settle(tester);
+    await tap(tester, find.text('Create room'));
+    return hub.channels.last.code;
+  }
+
+  /// A host deck on screen with a friend in the room.
+  Future<TogetherRoomSession> inRoom(WidgetTester tester, _Films films,
+      {List<MediaItem> watched = const []}) async {
+    final code = await create(tester, films, watched: watched);
+    return friend(tester, code: code);
+  }
+
+  Future<void> join(WidgetTester tester, String code) async {
+    await tap(tester, find.text('Join'));
+    await tester.enterText(find.byType(TextField), code);
+    await tap(tester, find.text('Join room'));
+  }
+
+  Future<void> friendLikes(
+      WidgetTester tester, TogetherRoomSession other, int id) async {
+    other.swipe(_film(id), liked: true);
+    await settle(tester);
+  }
+
+  /// Leaves the screen, so its timers and channel end with the test.
+  Future<void> close(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester);
+  }
+
+  for (final scale in [1.0, 1.3]) {
+    group('at 360x800 with ${scale}x text', () {
+      testWidgets('lobby', (tester) async {
+        smallPhone(tester, scale: scale);
+        await tester.pumpWidget(phone(_Films()));
+        await settle(tester);
+        expect(find.text('Create room'), findsOneWidget);
+        expect(find.text('~90 min or less'), findsOneWidget);
+        expect(label('Back'), findsOneWidget);
+
+        await tap(tester, find.text('Join'));
+        await tester.enterText(find.byType(TextField), 'O0');
+        await tap(tester, find.text('Join room'));
+        expect(find.text('A room code is 4 letters or numbers.'),
+            findsOneWidget);
+        expect(hub.channels, isEmpty);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('waiting room, deck, match sheet and matches list',
+          (tester) async {
+        smallPhone(tester, scale: scale);
+        final films = _Films();
+        final code = await create(tester, films);
+        expect(find.text(code), findsOneWidget);
+        expect(find.text('Waiting for friend…'), findsOneWidget);
+        expect(find.text('Your films are ready.'), findsOneWidget);
+        await tap(tester, find.text('Copy invite'));
+        expect(copied, contains(code));
+        await tester.pump(const Duration(seconds: 4)); // the snack bar goes
+        expect(tester.takeException(), isNull);
+
+        final other = await friend(tester, code: code);
+        expect(find.text('2 in room'), findsOneWidget);
+        expect(find.text('ROOM $code'), findsOneWidget);
+        expect(label('Like'), findsOneWidget);
+        expect(label('Leave room'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await friendLikes(tester, other, 1);
+        await tap(tester, label('Like'));
+        expect(find.byType(TogetherMatchSheet), findsOneWidget);
+        for (final text in [
+          "TONIGHT'S PICK",
+          'View details',
+          'Save to Watchlist',
+          'Keep swiping',
+        ]) {
+          expect(find.text(text).hitTestable(), findsOneWidget, reason: text);
+        }
+        await tap(tester, find.text('Keep swiping'));
+        await tap(tester, find.text('Matches (1)'));
+        expect(find.byType(TogetherMatchesSheet), findsOneWidget);
+        expect(find.text('Film 1'), findsWidgets);
+        // A tapped match opens its sheet again.
+        await tap(tester, find.text('Film 1').last);
+        expect(find.byType(TogetherMatchSheet), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await close(tester);
+      });
+
+      testWidgets('joining states', (tester) async {
+        smallPhone(tester, scale: scale);
+        await tester.pumpWidget(phone(_Films()));
+        await settle(tester);
+        await join(tester, 'wxyz');
+        expect(find.text('Looking for the room'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pump(kRoomSearchTime);
+        expect(find.text('No room found'), findsOneWidget);
+        expect(find.textContaining('WXYZ'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Back to the lobby with the code still there, to try again.
+        await tap(tester, find.text('Try again'));
+        expect(hub.channels.single.closed, isTrue);
+        expect(find.text('wxyz'), findsOneWidget);
+        await tap(tester, find.text('Join room'));
+        hub.channels.last.disconnect();
+        await tester.pump(kRoomSearchTime);
+        await settle(tester);
+        expect(find.text('Could not connect'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await close(tester);
+      });
+
+      testWidgets('room states', (tester) async {
+        smallPhone(tester, scale: scale);
+        await inRoom(tester, _Films());
+        final mine = hub.channels.first;
+
+        await hub.channels.last.close(); // the friend goes
+        await settle(tester);
+        expect(find.text('Partner disconnected'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        mine.disconnect();
+        await settle(tester);
+        expect(find.text('Reconnecting…'), findsOneWidget);
+        expect(find.text('Partner disconnected'), findsNothing);
+        expect(tester.takeException(), isNull);
+        mine.reconnect();
+        await settle(tester);
+
+        for (var i = 0; i < 8; i++) {
+          await tap(tester, label('Skip'));
+        }
+        expect(find.text('No more films'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await close(tester);
+      });
+
+      testWidgets('full room, failed build and no films', (tester) async {
+        smallPhone(tester, scale: scale);
+        final host = TogetherRoomSession.host(
+            connect: hub.connect,
+            buildDeck: (_) async => [_film(1)],
+            code: 'ABCD');
+        addTearDown(host.dispose);
+        await host.start();
+        await settle(tester);
+        await friend(tester, code: 'ABCD');
+        // A third phone has no seat saved for it.
+        await HiveService.setLastRoom('ZZZZ', 'someoneelse');
+        await tester.pumpWidget(phone(_Films()));
+        await settle(tester);
+        await join(tester, 'ABCD');
+        expect(find.text('Room is full (2/2)'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tap(tester, find.text('Back to lobby'));
+        expect(find.text('Join room'), findsOneWidget);
+        await close(tester);
+
+        final films = _Films()..fail = true;
+        await create(tester, films);
+        expect(find.text('Films did not load'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        films.fail = false;
+        await tap(tester, find.text('Try again'));
+        expect(find.text('Your films are ready.'), findsOneWidget);
+        await close(tester);
+
+        await create(tester, _Films([]));
+        expect(find.text('No films to show'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await close(tester);
+      });
+    });
+  }
+
+  testWidgets('a guest sees the films being made while the host builds',
+      (tester) async {
+    smallPhone(tester);
+    final host = TogetherRoomSession.host(
+        connect: hub.connect,
+        buildDeck: (_) => Completer<List<MediaItem>>().future,
+        code: 'ABCD');
+    addTearDown(host.dispose);
+    unawaited(host.start());
+    await settle(tester);
+    await tester.pumpWidget(phone(_Films()));
+    await settle(tester);
+    await join(tester, 'ABCD');
+    await tester.pump(kRoomSearchTime);
+    expect(find.text('Getting your films ready'), findsOneWidget);
+    expect(find.text('No room found'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a failed later build can be retried from the end of the deck',
+      (tester) async {
+    smallPhone(tester);
+    final films = _Films([
+      [_film(1)]
+    ]);
+    films.failFrom = 2; // the next batch, asked for straight away
+    await inRoom(tester, films);
+    await tap(tester, label('Skip'));
+    expect(find.text('Could not get more films'), findsOneWidget);
+    films
+      ..failFrom = null
+      ..batches.add([_film(2)]);
+    await tap(tester, find.text('Try again'));
+    expect(find.text('Film 2'), findsWidgets);
+    await close(tester);
+  });
+
+  testWidgets('the lobby passes its choices and the watched titles on',
+      (tester) async {
+    smallPhone(tester);
+    final films = _Films();
+    await tester.pumpWidget(phone(films, watched: [_film(9)]));
+    await settle(tester);
+    await tap(tester, find.text('Movies'));
+    await tap(tester, find.text('~90 min or less'));
+    await tap(tester, find.text('Comedy'));
+    await tap(tester, find.text('Create room'));
+    expect(films.choices!.moodIds, ['35']);
+    expect(films.choices!.shortRuntimeOnly, isTrue);
+    expect(films.choices!.providerIds, isEmpty);
+    expect(films.watched!(), {'movie_9'});
+    expect(find.text('Movies · Comedy · ~90 min'), findsOneWidget);
+    // None of it becomes this phone's own setting.
+    expect(HiveService.getShortRuntimeOnly(), isFalse);
+    expect(HiveService.getProfile().selectedMoodIds, isEmpty);
+    await close(tester);
+  });
+
+  testWidgets('a guest hides what they have watched', (tester) async {
+    smallPhone(tester);
+    final host = TogetherRoomSession.host(
+        connect: hub.connect,
+        buildDeck: (_) async => [_film(1), _film(2)],
+        code: 'ABCD');
+    addTearDown(host.dispose);
+    await host.start();
+    await settle(tester);
+    await tester.pumpWidget(phone(_Films(), watched: [_film(1)]));
+    await settle(tester);
+    await join(tester, 'ABCD');
+    expect(find.text('Film 2'), findsWidgets);
+    expect(find.text('Film 1'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('Back asks before leaving, and closing the screen ends the room',
+      (tester) async {
+    smallPhone(tester);
+    await create(tester, _Films());
+    final channel = hub.channels.single;
+
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text('Leave the room?'), findsOneWidget);
+    await tap(tester, find.text('Cancel'));
+    expect(channel.closed, isFalse);
+
+    await tap(tester, label('Leave room'));
+    await tap(tester, find.text('Leave'));
+    expect(channel.closed, isTrue);
+    expect(find.text('Create room'), findsOneWidget);
+    // With no room to lose, Back goes straight out.
+    await tap(tester, label('Back'));
+    expect(find.text('Discover'), findsOneWidget);
+
+    await close(tester);
+    await create(tester, _Films());
+    await close(tester);
+    expect(hub.channels.last.closed, isTrue);
+  });
+
+  testWidgets('matches wait for details and Peek, and show one at a time',
+      (tester) async {
+    smallPhone(tester);
+    final other = await inRoom(tester, _Films());
+    Finder sheetFor(int id) => find.descendant(
+        of: find.byType(TogetherMatchSheet), matching: find.text('Film $id'));
+    await friendLikes(tester, other, 1);
+    await tap(tester, label('Like'));
+    expect(sheetFor(1), findsWidgets);
+    await tap(tester, find.text('Keep swiping'));
+    // The card after the one just swiped, as before the sheet.
+    expect(label('Open Film 2'), findsOneWidget);
+
+    // The friend likes film 2 while we are on the details of film 3.
+    await tap(tester, label('Like'));
+    await tap(tester, label('Open Film 3'));
+    expect(find.text('Details of 3'), findsOneWidget);
+    await friendLikes(tester, other, 2);
+    expect(find.byType(TogetherMatchSheet), findsNothing);
+    await tap(tester, find.byType(BackButton));
+    expect(sheetFor(2), findsWidgets);
+    await tap(tester, find.text('Keep swiping'));
+    expect(label('Open Film 3'), findsOneWidget);
+
+    // And film 3 while Peek covers the deck.
+    await tap(tester, label('Like'));
+    await tester.longPress(find.byType(CardSwiper));
+    await settle(tester);
+    expect(find.byType(QuickPeekSheet), findsOneWidget);
+    await friendLikes(tester, other, 3);
+    expect(find.byType(TogetherMatchSheet), findsNothing);
+    Navigator.of(tester.element(find.byType(QuickPeekSheet))).pop();
+    await settle(tester);
+    expect(sheetFor(3), findsWidgets);
+    await tap(tester, find.text('Keep swiping'));
+
+    // Two while away: one sheet each.
+    await tap(tester, label('Like'));
+    await tap(tester, label('Like'));
+    await tap(tester, label('Open Film 6'));
+    await friendLikes(tester, other, 4);
+    await friendLikes(tester, other, 5);
+    await tap(tester, find.byType(BackButton));
+    expect(find.byType(TogetherMatchSheet), findsOneWidget);
+    expect(sheetFor(4), findsWidgets);
+
+    // View details, and the second follows on return.
+    await tap(tester, find.text('View details'));
+    expect(find.text('Details of 4'), findsOneWidget);
+    expect(find.byType(TogetherMatchSheet), findsNothing);
+    await tap(tester, find.byType(BackButton));
+    expect(find.byType(TogetherMatchSheet), findsOneWidget);
+    expect(sheetFor(5), findsWidgets);
+    await tap(tester, find.text('Keep swiping'));
+    expect(find.byType(TogetherMatchSheet), findsNothing);
+    expect(label('Open Film 6'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('a dropped connection keeps the deck, and Undo still works',
+      (tester) async {
+    smallPhone(tester);
+    await inRoom(tester, _Films());
+    await tap(tester, label('Skip'));
+    await hub.channels.last.close(); // the friend goes
+    await settle(tester);
+    hub.channels.first.disconnect();
+    await settle(tester);
+    hub.channels.first.reconnect();
+    await settle(tester);
+    await tap(tester, label('Undo'));
+    expect(label('Open Film 1'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('only Save to Watchlist touches the lists, out of Watched first',
+      (tester) async {
+    smallPhone(tester);
+    await HiveService.clearSwipeHistory();
+    // The host may watch a title after the deck was built.
+    final other = await inRoom(tester, _Films(), watched: [_film(1)]);
+    await friendLikes(tester, other, 1);
+    await tap(tester, label('Like'));
+    await tap(tester, find.text('Keep swiping'));
+    await tap(tester, label('Skip'));
+    await tap(tester, label('Undo'));
+    expect(log, isEmpty);
+    expect(HiveService.getSwipedKeys(), isEmpty);
+
+    await tap(tester, find.text('Matches (1)'));
+    await tap(tester, find.text('Film 1').last);
+    await tap(tester, find.text('Save to Watchlist'));
+    expect(log, ['unwatch movie_1', 'save 1']);
+    expect(find.text('In your Watchlist'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('two phones: create, join, swipe and match', (tester) async {
+    smallPhone(tester, size: const Size(720, 800));
+    const hostKey = Key('host');
+    const guestKey = Key('guest');
+    Widget half(Widget child) => Expanded(
+          child: MediaQuery(
+            data: const MediaQueryData(size: Size(360, 800)),
+            child: ClipRect(child: child),
+          ),
+        );
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: Row(children: [
+        half(phone(_Films(), key: hostKey)),
+        half(phone(_Films(), key: guestKey)),
+      ]),
+    ));
+    await settle(tester);
+    Finder host(Finder f) =>
+        find.descendant(of: find.byKey(hostKey), matching: f);
+    Finder guest(Finder f) =>
+        find.descendant(of: find.byKey(guestKey), matching: f);
+
+    await tap(tester, host(find.text('Create room')));
+    final code = hub.channels.single.code;
+    await tap(tester, guest(find.text('Join')));
+    await tester.enterText(guest(find.byType(TextField)), code.toLowerCase());
+    await tap(tester, guest(find.text('Join room')));
+    expect(host(find.text('2 in room')), findsOneWidget);
+    expect(guest(find.text('2 in room')), findsOneWidget);
+
+    // By their text: with two apps side by side, one's route barrier hides the
+    // other's semantics.
+    await tap(tester, host(find.text('Like')));
+    await tap(tester, guest(find.text('Skip')));
+    await tap(tester, guest(find.text('Undo')));
+    expect(find.byType(TogetherMatchSheet), findsNothing);
+    await tap(tester, guest(find.text('Like')));
+    expect(host(find.byType(TogetherMatchSheet)), findsOneWidget);
+    expect(guest(find.byType(TogetherMatchSheet)), findsOneWidget);
+    await tap(tester, host(find.text('Keep swiping')));
+    await tap(tester, guest(find.text('Keep swiping')));
+    expect(host(find.text('Matches (1)')), findsOneWidget);
+    expect(guest(find.text('Matches (1)')), findsOneWidget);
+    expect(host(find.text('Film 2')), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await close(tester);
+  });
+}
