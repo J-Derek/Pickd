@@ -94,6 +94,12 @@ void main() {
             tester.element(find.byType(ProfileScreen)))
         .read(swipeDeckProvider.notifier);
 
+    // A deck change that alters nothing Profile shows.
+    expect(
+        await rebuilds<ProfileScreen>(
+            tester, () async => notifier.resetSwipeGate()),
+        0);
+
     final count = await rebuilds<ProfileScreen>(
         tester, () => notifier.onSwiped(_film(1), SwipeAction.skip));
 
