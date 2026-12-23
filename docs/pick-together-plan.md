@@ -138,7 +138,7 @@ One commit per step, each with updated handoff and tasks documents. Built in a w
 
 ## Groups (beta 5)
 
-Beta 4 stays two people. This is the plan for groups; none of it is built.
+Beta 4 stays two people. Groups are built on `feature/pick-together-groups` (build order 1 to 4, with the recommended answers below) and tested on the fake channel only. Step 5, the live checks and real phones, is open.
 
 ### Decided (user, 23 December)
 
@@ -151,9 +151,11 @@ Beta 4 stays two people. This is the plan for groups; none of it is built.
 ### How it would work
 
 - **Seats:** only the host gives them out, in the order it gets each `hello`. Every `deck` names the size and the seated peer IDs. A seat is kept until the room ends.
+- **A phone that starts again:** it begins the deck at card 1, and its new likes replace the old ones, as in a room of two. A match already shown stays.
+- **Creator gone:** guests see "Creator disconnected", since a creator who left and one who lost signal look the same.
 - **Results:** each phone sends its likes as now. Only the host works out matches, closest picks and who counts, and sends them in its `state`, so all phones agree.
 
-### What assumes one partner today
+### What assumed one partner before groups
 
 - **Messages:** `deck` names one `guestId`; `hello` has no app version; one `state` is held until the first deck arrives.
 - **Matching:** `TogetherMatchTracker` has one set of partner likes, partner matches and `rev`.
