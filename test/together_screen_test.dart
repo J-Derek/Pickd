@@ -40,6 +40,7 @@ class _Films {
   bool fail = false;
   int? failFrom; // the first call that fails
   int calls = 0;
+  Completer<void>? gate; // holds every build after the first
   Set<String> Function()? watched;
   RoomChoices? choices;
 
@@ -54,6 +55,7 @@ class _Films {
     watched = w;
     return (shown) async {
       calls++;
+      if (calls > 1) await gate?.future;
       if (fail || (failFrom != null && calls >= failFrom!)) {
         throw StateError('offline');
       }
@@ -680,5 +682,95 @@ void main() {
     expect(host(find.text('Film 2')), findsWidgets);
     expect(tester.takeException(), isNull);
     await close(tester);
+  });
+
+  group('held swipes in a room', () {
+    /// What this phone last told the room it likes, in order.
+    List<String> liked() => [
+          for (final (peer, event, body) in hub.sent)
+            if (event == 'state' && peer == hub.channels.first.peerId)
+              (body['likes'] as List).join(' '),
+        ].last.split(' ').where((k) => k.isNotEmpty).toList();
+
+    /// A press that does not wait for the card to land.
+    Future<void> press(WidgetTester tester, String name) async {
+      await tester.tap(label(name));
+      await tester.pump(const Duration(milliseconds: 30));
+    }
+
+    /// Held presses take off one after another, each needing its own frames.
+    Future<void> land(WidgetTester tester) async {
+      await tester.pumpAndSettle();
+      await settle(tester);
+    }
+
+    testWidgets('two quick swipes send two likes in order', (tester) async {
+      smallPhone(tester);
+      await inRoom(tester, _Films());
+      for (var i = 0; i < 2; i++) {
+        final finger = await tester
+            .startGesture(tester.getCenter(find.byType(CardSwiper)));
+        for (var step = 0; step < 4; step++) {
+          await finger.moveBy(const Offset(50, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await finger.up();
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await land(tester);
+      expect(liked(), ['movie_1', 'movie_2']);
+      await close(tester);
+    });
+
+    testWidgets('Undo straight after a swipe takes back that film',
+        (tester) async {
+      smallPhone(tester);
+      await inRoom(tester, _Films());
+      await press(tester, 'Like');
+      await settle(tester);
+      await press(tester, 'Like');
+      await press(tester, 'Undo');
+      await land(tester);
+      expect(liked(), ['movie_1']);
+      expect(find.byKey(const ValueKey('movie_2')), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('a deck that grows while a card is moving stays in step',
+        (tester) async {
+      smallPhone(tester);
+      final films = _Films([
+        [_film(1), _film(2)],
+        [_film(3), _film(4)],
+      ])
+        ..gate = Completer<void>();
+      await inRoom(tester, films);
+      await press(tester, 'Like');
+      films.gate!.complete();
+      await press(tester, 'Like');
+      await press(tester, 'Like');
+      await land(tester);
+      expect(liked(), ['movie_1', 'movie_2', 'movie_3']);
+      expect(find.byKey(const ValueKey('movie_4')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+
+    testWidgets('the last card still ends the deck once', (tester) async {
+      smallPhone(tester);
+      await inRoom(
+          tester,
+          _Films([
+            [_film(1), _film(2)]
+          ]));
+      await press(tester, 'Like');
+      await press(tester, 'Like');
+      await press(tester, 'Like');
+      await land(tester);
+      expect(liked(), ['movie_1', 'movie_2']);
+      expect(find.text('No more films'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
   });
 }

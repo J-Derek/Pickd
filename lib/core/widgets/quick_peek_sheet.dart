@@ -37,6 +37,9 @@ class QuickPeekSheet extends StatelessWidget {
                 child: AspectRatio(
                   aspectRatio: 16 / 9,
                   child: CachedNetworkImage(
+                    fadeInDuration: kPictureFade,
+                    fadeOutDuration: kPictureFade,
+                    fadeOutCurve: Curves.easeIn,
                     imageUrl: sizedBackdrop(item.backdropUrl, pixels),
                     memCacheWidth: pixels,
                     fit: BoxFit.cover,

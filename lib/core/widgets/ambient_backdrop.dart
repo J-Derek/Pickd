@@ -32,6 +32,19 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
   ImageStreamListener? _listener;
 
   @override
+  void initState() {
+    super.initState();
+    // Once the change is over, the old glow would only be drawn for nothing.
+    _fade.addStatusListener((status) {
+      if (status != AnimationStatus.completed || _leaving == null) return;
+      setState(() {
+        _leaving!.dispose();
+        _leaving = null;
+      });
+    });
+  }
+
+  @override
   void dispose() {
     _stopListening();
     _fade.dispose();

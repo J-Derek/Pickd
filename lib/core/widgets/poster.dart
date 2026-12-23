@@ -6,6 +6,10 @@ import '../config/env.dart';
 import '../models/media_item.dart';
 import 'motion.dart';
 
+/// How a picture that has to load comes in. The placeholder eases out slowly at
+/// first, so it still covers most of the page while the picture arrives.
+const kPictureFade = Duration(milliseconds: 150);
+
 /// Screen pixels across [width], so a picture is decoded no bigger than shown.
 int pixelsFor(BuildContext context, double width) =>
     (width * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(1, 4096);
@@ -117,6 +121,9 @@ class Poster extends StatelessWidget {
                 : LayoutBuilder(builder: (context, box) {
                     final pixels = pixelsFor(context, box.maxWidth);
                     return CachedNetworkImage(
+                      fadeInDuration: kPictureFade,
+                      fadeOutDuration: kPictureFade,
+                      fadeOutCurve: Curves.easeIn,
                       imageUrl: compact && pixels <= 342
                           ? '${Env.tmdbImageBaseW342}${item.posterPath}'
                           : item.posterUrl,

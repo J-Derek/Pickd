@@ -5,6 +5,7 @@ import 'package:pickd/core/config/app_theme.dart';
 import 'package:pickd/core/models/media_item.dart';
 import 'package:pickd/core/models/movie_model.dart';
 import 'package:pickd/core/widgets/media_deck.dart';
+import 'package:pickd/core/widgets/poster.dart';
 import 'package:pickd/core/models/stored_media.dart';
 import 'package:pickd/features/swipe/providers/swipe_provider.dart';
 
@@ -38,6 +39,12 @@ class _DeckHostState extends State<_DeckHost> {
 
   /// The next batch of a room, at the end of the same list.
   void add(List<MediaItem> more) => setState(() => items = [...items, ...more]);
+
+  /// The next page of cards arriving.
+  void addCards(int to) => setState(() => items = [
+        ...items,
+        for (var i = items.length + 1; i <= to; i++) _movie(i)
+      ]);
 
   /// Seen it or Save on the details page.
   void removeMedia(String mediaKey) =>
@@ -167,6 +174,120 @@ void main() {
   testWidgets('fits a small phone with large text', (tester) async {
     await pumpDeck(tester, size: const Size(360, 568), textScale: 1.3);
     expect(tester.takeException(), isNull);
+  });
+
+  group('at speed', () {
+    /// A finger that needs a few frames to cross the card, then lifts.
+    Future<void> flick(WidgetTester tester, Offset by) async {
+      final finger = await tester
+          .startGesture(tester.getCenter(find.byType(CardSwiper)));
+      for (var i = 0; i < 4; i++) {
+        await finger.moveBy(by / 4);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await finger.up();
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    for (final gap in [0, 40, 100]) {
+      // flick() draws one more frame after lifting, so 0 is one frame.
+      testWidgets('a second swipe a frame and $gap ms after the first counts',
+          (tester) async {
+        await pumpDeck(tester, count: 4);
+        await flick(tester, const Offset(200, 0));
+        await tester.pump(Duration(milliseconds: gap));
+        await flick(tester, const Offset(-200, 0));
+        await tester.pumpAndSettle();
+        expect(log, ['swipe 1 right', 'swipe 2 left']);
+        expect(find.byKey(const ValueKey('movie_3')), findsOneWidget);
+      });
+    }
+
+    testWidgets('the card leaves the way it was swiped', (tester) async {
+      await pumpDeck(tester);
+      final card = find.byWidgetPredicate(
+          (w) => w is Poster && w.item.mediaKey == 'movie_1');
+      final start = tester.getCenter(card).dx;
+      await flick(tester, const Offset(200, 0));
+      final released = tester.getCenter(card).dx;
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(released, greaterThan(start));
+      expect(tester.getCenter(card).dx, greaterThan(released + 40));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('buttons pressed in a row all count', (tester) async {
+      await pumpDeck(tester, count: 5);
+      for (final label in ['Save', 'Skip', 'Undo', 'Seen it']) {
+        await tester.tap(find.bySemanticsLabel(label));
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      await tester.pumpAndSettle();
+      expect(log,
+          ['swipe 1 right', 'swipe 2 left', 'undo 2 left', 'swipe 2 top']);
+    });
+
+    testWidgets('a second swipe on the last card ends the deck once',
+        (tester) async {
+      await pumpDeck(tester, count: 1);
+      await flick(tester, const Offset(200, 0));
+      await flick(tester, const Offset(200, 0));
+      await tester.pumpAndSettle();
+      expect(log, ['swipe 1 right']);
+      expect(find.text('The end'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a refused Undo does not hold back the press after it',
+        (tester) async {
+      await pumpDeck(tester, count: 5);
+      for (final label in ['Save', 'Undo', 'Undo', 'Skip']) {
+        await tester.tap(find.bySemanticsLabel(label));
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      await tester.pumpAndSettle();
+      expect(log, ['swipe 1 right', 'undo 1 right', 'swipe 1 left']);
+      await tap(tester, 'Save');
+      expect(log, hasLength(4));
+      expect(log.last, 'swipe 2 right');
+    });
+
+    testWidgets('Undo after the deck ran out and refilled locks nothing',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 806);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final key = GlobalKey<_DeckHostState>();
+      final seen = <String>[];
+      await tester.pumpWidget(_DeckHost(key: key, log: seen, count: 1));
+      await tester.pumpAndSettle();
+      await tap(tester, 'Save');
+      key.currentState!.addCards(3);
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Undo'));
+      await tester.pump(const Duration(milliseconds: 16));
+      await flick(tester, const Offset(200, 0));
+      await tester.pumpAndSettle();
+      expect(seen, ['swipe 1 right', 'swipe 2 right']);
+    });
+
+    testWidgets('a swipe made while a card settles back counts',
+        (tester) async {
+      await pumpDeck(tester);
+      await flick(tester, const Offset(70, 0));
+      expect(log, isEmpty);
+      await flick(tester, const Offset(-200, 0));
+      await tester.pumpAndSettle();
+      expect(log, ['swipe 1 left']);
+    });
+
+    testWidgets('gems still ignore a quick swipe upwards', (tester) async {
+      await pumpDeck(tester, allDirections: false);
+      await flick(tester, const Offset(200, 0));
+      await flick(tester, const Offset(0, -200));
+      await tester.pumpAndSettle();
+      expect(log, ['swipe 1 right']);
+    });
   });
 
   group('titles taken out from their details page', () {
