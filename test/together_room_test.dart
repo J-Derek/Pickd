@@ -497,4 +497,55 @@ void main() {
       expect(keys(g.matches), ['movie_1']);
     });
   });
+
+  group('the room a guest keeps', () {
+    Future<TogetherRoomSession> join(String code) async {
+      final s = TogetherRoomSession.guest(connect: hub.connect, code: code);
+      sessions.add(s);
+      await s.start();
+      await settle();
+      return s;
+    }
+
+    Future<void> leave(TogetherRoomSession s) async {
+      sessions.remove(s);
+      s.dispose();
+      await settle();
+    }
+
+    test('a wrong code does not replace the room that worked', () async {
+      await host();
+      final first = await join('ABCD');
+      final id = first.peerId;
+      await leave(first);
+
+      await leave(await join('WXYZ')); // nobody there
+      expect(HiveService.getLastRoom(), (code: 'ABCD', peerId: id));
+
+      final back = await join('ABCD');
+      expect(back.peerId, id);
+      expect(back.isFull, isFalse);
+      expect(back.hasDeck, isTrue);
+    });
+
+    test('leaving before the films arrive still keeps the seat', () async {
+      final films = Completer<List<MediaItem>>();
+      final s = TogetherRoomSession.host(
+          connect: hub.connect, buildDeck: (_) => films.future, code: 'ABCD');
+      sessions.add(s);
+      unawaited(s.start());
+      await settle();
+      final early = await join('ABCD');
+      final id = early.peerId;
+      expect(HiveService.getLastRoom(), isNull);
+      await leave(early);
+
+      films.complete([_card(1)]);
+      await settle();
+      final back = await join('ABCD');
+      expect(back.peerId, id);
+      expect(back.isFull, isFalse);
+      expect(HiveService.getLastRoom(), (code: 'ABCD', peerId: id));
+    });
+  });
 }

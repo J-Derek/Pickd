@@ -1,6 +1,6 @@
 # Taste Engine & V2 Tasks
 
-> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Open now: 21 tests the `v2.0.0-beta.2` pre-release (`feature/trailer-controls`, already merged into `dev`) on the phone. Pick Together steps 1 to 3 are done on `feature/pick-together`; the Discover button (step 4) waits for 21 (top bar too narrow at 1.3x text, see the handover). **205/205** tests pass there; `flutter analyze` shows only the 1 known `anonKey` info.
+> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Open now: 21 tests the `v2.0.0-beta.2` pre-release (`feature/trailer-controls`, already merged into `dev`) on the phone. Pick Together steps 1 to 4 are done on `feature/pick-together`; next is the two-phone test. **220/220** tests pass there; `flutter analyze` shows only the 1 known `anonKey` info.
 
 Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md).
 
@@ -60,7 +60,7 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 ## 4. Phase C — Tier 3 Flagship (`feature/v2-flagship`, after 21's yes)
 
-- [ ] `#11` **"Pick Together" Live Match Rooms** — Supabase Realtime Broadcast + Presence (0 new Postgres tables, 4-char code, guest-friendly). Plan reviewed and updated: `docs/pick-together-plan.md`. Started 23 December on `feature/pick-together` (user's go-ahead, before the phone test). Steps 1 to 3 of 5 done (205/205 tests); the Discover button waits for 21, then the two-phone check.
+- [ ] `#11` **"Pick Together" Live Match Rooms** — Supabase Realtime Broadcast + Presence (0 new Postgres tables, 4-char code, guest-friendly). Plan reviewed and updated: `docs/pick-together-plan.md`. Started 23 December on `feature/pick-together` (user's go-ahead, before the phone test). Steps 1 to 4 of 5 done (220/220 tests); the two-phone check is left.
 - [ ] `#13` **Shareable 9:16 Cinema DNA Card** — `RepaintBoundary.toImage` (ask 21 before adding `share_plus` + `path_provider`).
 - [x] (`9f9eba1`) `#12` **Hold-to-Peek Quick Preview** — instant darkroom preview sheet (backdrop, 2-line hook, streaming badges, runtime/commitment badge, 1-tap `Play trailer`) instead of WebView-in-swiper.
 - [x] (`9f9eba1`, `4aa5a58`) `#14` **Offline Deck Pre-Cache** — Hive snapshot of the latest deck (up to 25 cards, 20 in practice).

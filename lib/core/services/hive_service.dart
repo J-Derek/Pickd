@@ -256,19 +256,24 @@ class HiveService {
 
   // ─── Pick Together ───────────────────────────────────────────
   /// The last room joined as a guest, so a return is as the same person.
-  static ({String code, String peerId})? getLastRoom() {
+  /// With [joined] false, the room a guest is still trying to get into. It is
+  /// kept apart so a wrong code never replaces the room that worked.
+  static ({String code, String peerId})? getLastRoom({bool joined = true}) {
     if (!Hive.isBoxOpen(_prefsBoxName)) return null;
     final box = Hive.box<String>(_prefsBoxName);
-    final code = box.get('lastRoomCode');
-    final peerId = box.get('lastRoomPeerId');
+    final slot = joined ? 'lastRoom' : 'pendingRoom';
+    final code = box.get('${slot}Code');
+    final peerId = box.get('${slot}PeerId');
     if (code == null || peerId == null) return null;
     return (code: code, peerId: peerId);
   }
 
-  static Future<void> setLastRoom(String code, String peerId) async {
+  static Future<void> setLastRoom(String code, String peerId,
+      {bool joined = true}) async {
     if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    final slot = joined ? 'lastRoom' : 'pendingRoom';
     await Hive.box<String>(_prefsBoxName)
-        .putAll({'lastRoomCode': code, 'lastRoomPeerId': peerId});
+        .putAll({'${slot}Code': code, '${slot}PeerId': peerId});
   }
 
   // ─── Update Checker Preferences ──────────────────────────────

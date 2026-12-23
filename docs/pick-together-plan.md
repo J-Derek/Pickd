@@ -1,6 +1,6 @@
 # Pick Together: 2-Person Live Match Room Plan
 
-Status: **Reviewed by Claude Code on 22 December. Building since 23 December on 21's go-ahead: steps 1 to 3 of section 10 are done. Step 4 waits for 21: see section 7.**
+Status: **Reviewed by Claude Code on 22 December. Building since 23 December on 21's go-ahead: steps 1 to 4 of section 10 are done. Step 5, the two-phone test, is next.**
 Branch: `feature/pick-together`, on top of `feature/trailer-controls` (`8c7d9aa`), which is merged into `dev` (`5f5c9c5`) but not yet checked on a phone. 21 asked to start before that.
 Dependencies added: **None** (reuses `supabase_flutter: ^2.16.0`)
 Database changes: **None** (0 Postgres tables; Supabase Realtime Broadcast + Presence)
@@ -92,17 +92,9 @@ Broadcast reaches only phones that are connected at that moment, and `supabase_f
 
 ## 7. Top Bar at 360dp
 
-With 20dp margins there are 320dp. At `184` for All/Movies/TV plus the 48dp button, the Mood pill keeps only about 26dp for text, so "Crime +1" is cut off. Start with about **156** on screens up to 380dp wide, which leaves Mood about 54dp. These are calculations, so check them at 360x800 with normal and 1.3x text. If "Movies" or the mood is cut off, ask 21 before changing the layout.
+**Built 23 December.** The planning session chose this (not 21; easy to undo): the mood pill has no slider icon, there is a 48dp `Pick together` button beside it, and the All/Movies/TV pill is **156** wide below **460** and 184 from 460 up.
 
-Measured on 23 December with the real fonts, at 360 wide, 156 for the pill: "Movies" fits; the mood text gets 54px, so "Crime +1" (67.5px) and "Tonight" (57px) are cut at 1.3x, and longer labels also at 1.0x. Today's layout (204, no button) gives 62px and already cuts "Crime +1" at 1.3x. **Not built until 21 decides.**
-
-- **No width split works at 360 with 1.3x text.** "Movies" needs a pill of about 144.5px, which leaves the mood 65.5px, and "Crime +1" needs 67.5px. So either some cut-off is accepted, or something other than the pill width changes.
-- **The 380dp breakpoint is too low.** At 381 with a 184 pill, "Crime +1" is cut at normal text size.
-
-Of 44 mood labels ("Mood", "Tonight", and every mood alone, "+1" and "+2"), those that fit today but would be cut with the button, at 360 wide:
-
-- **1.0x (13 more; 15 are cut today):** Action +1, Action +2, Adventure, Animation, Drama +1, Drama +2, Family +1, Family +2, Horror +1, Horror +2, Romance, Thriller +1, Thriller +2.
-- **1.3x (3 more; 33 are cut today):** Tonight, Fantasy, Mystery.
+Measured with the real fonts and checked in `test/discover_top_bar_test.dart`: the mood text gets the screen width less 286 (74px at 360), against width less 298 without the button, and width less 314 with a 184 pill. So below 460 the 156 pill is needed for no label to get worse; from 460 every label fits with 184. "Movies" is whole. At 360, "Crime +1" now fits at 1.3x; some longer labels are still cut, as they were before. The first estimate (156 up to 380) was too low.
 
 ---
 

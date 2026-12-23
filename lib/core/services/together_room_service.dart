@@ -2,6 +2,7 @@
 /// The protocol is described in docs/pick-together-plan.md, sections 2 to 5.
 library;
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -236,8 +237,11 @@ class TogetherRoomSession extends ChangeNotifier {
         peerId = _returningPeerId(code) ?? _randomText(16);
 
   static String? _returningPeerId(String code) {
-    final last = HiveService.getLastRoom();
-    return last?.code == code ? last!.peerId : null;
+    for (final joined in [true, false]) {
+      final room = HiveService.getLastRoom(joined: joined);
+      if (room?.code == code) return room!.peerId;
+    }
+    return null;
   }
 
   bool get isHost => _buildDeck != null;
@@ -278,8 +282,8 @@ class TogetherRoomSession extends ChangeNotifier {
     if (isHost) {
       await _build();
     } else {
-      // Kept from the start: the host gives the seat on the first hello.
-      await HiveService.setLastRoom(_code, peerId);
+      // Noted from the start: the host gives the seat on the first hello.
+      await HiveService.setLastRoom(_code, peerId, joined: false);
     }
   }
 
@@ -472,6 +476,8 @@ class TogetherRoomSession extends ChangeNotifier {
     _partnerId = from;
     label = newLabel;
     final first = !_hasDeck;
+    // Only now has joining succeeded.
+    if (first) unawaited(HiveService.setLastRoom(_code, peerId));
     final added = _addCards(list.map(_parseCard).whereType<MediaItem>());
     _hasDeck = true;
     _end = end;

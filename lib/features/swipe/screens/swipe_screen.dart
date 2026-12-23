@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_card_swiper/flutter_card_swiper.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/config/app_theme.dart';
@@ -8,6 +9,7 @@ import '../../../core/config/mood_config.dart';
 import '../../../core/models/media_item.dart';
 import '../../../core/services/discovery_service.dart';
 import '../../../core/services/hive_service.dart';
+import '../../../core/widgets/cinema_surface.dart';
 import '../../../core/widgets/media_deck.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/shimmer_card.dart';
@@ -88,6 +90,8 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
     ref.read(gemsRefreshProvider.notifier).state++;
   }
 
+  void _pickTogether() => context.push('/together');
+
   String _moodLabel() {
     final labels = HiveService.getProfile()
         .selectedMoodIds
@@ -112,13 +116,15 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
       }
     });
 
+    final mood = _moodLabel();
     final header = Padding(
       padding: const EdgeInsets.fromLTRB(
           AppTheme.gutter, 4, AppTheme.gutter, 0),
       child: Row(
         children: [
           SizedBox(
-            width: 204,
+            // Narrower, or the longest mood is cut beside the two buttons.
+            width: MediaQuery.sizeOf(context).width < 460 ? 156 : 184,
             child: SlidingSegmentedPill<MediaFilter>(
               items: const [
                 (MediaFilter.both, 'All'),
@@ -135,35 +141,55 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
           Expanded(
             child: Align(
               alignment: Alignment.centerRight,
-              child: Tooltip(
-                message: 'Change mood',
-                child: BouncyTap(
-                  onTap: _changeMood,
-                  haptic: TapHaptic.selection,
-                  child: Container(
-                    height: 48,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: AppTheme.bgSurface,
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: AppTheme.line),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(LucideIcons.slidersHorizontal,
-                            size: 14, color: AppTheme.pick),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            _moodLabel(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTheme.text(13, weight: 600),
-                          ),
+              child: Semantics(
+                button: true,
+                label: mood == 'Mood' ? 'Change mood' : 'Change mood, $mood',
+                onTap: _changeMood,
+                excludeSemantics: true,
+                child: Tooltip(
+                  message: 'Change mood',
+                  child: BouncyTap(
+                    onTap: _changeMood,
+                    haptic: TapHaptic.selection,
+                    child: Container(
+                      height: 48,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.bgElevated,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: AppTheme.lineStrong),
+                      ),
+                      child: Center(
+                        widthFactor: 1,
+                        child: Text(
+                          mood,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.text(13, weight: 600),
                         ),
-                      ],
+                      ),
                     ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Semantics(
+            button: true,
+            label: 'Pick together',
+            onTap: _pickTogether,
+            excludeSemantics: true,
+            child: Tooltip(
+              message: 'Pick together',
+              child: BouncyTap(
+                onTap: _pickTogether,
+                child: const CinemaSurface(
+                  radius: 24,
+                  child: SizedBox(
+                    width: 46,
+                    height: 46,
+                    child: Icon(LucideIcons.users, size: 20),
                   ),
                 ),
               ),

@@ -342,7 +342,9 @@ void main() {
         await settle(tester);
         await friend(tester, code: 'ABCD');
         // A third phone has no seat saved for it.
-        await HiveService.setLastRoom('ZZZZ', 'someoneelse');
+        for (final joined in [true, false]) {
+          await HiveService.setLastRoom('ZZZZ', 'someoneelse', joined: joined);
+        }
         await tester.pumpWidget(phone(_Films()));
         await settle(tester);
         await join(tester, 'ABCD');
