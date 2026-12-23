@@ -1,7 +1,7 @@
 name: pickd
 description: Stop scrolling. Start watching. Mood-based movie discovery.
 publish_to: none
-version: 2.0.0+2
+version: 2.0.0+3
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -37,6 +37,7 @@ dependencies:
   lucide_icons_flutter: 4.0.5
   supabase_flutter: ^2.16.0
   youtube_player_flutter: ^10.0.1
+  sentry_flutter: 10.4.0
 
 dev_dependencies:
   flutter_test:
