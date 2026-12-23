@@ -2,6 +2,8 @@
 
 ## Latest status (22 December): start here
 
+**23 December, trailer swipes on the video (from `dev` `e7c1fcd`, 164/164 tests, only the `anonKey` note, not tried on a phone):** in full screen an up or down swipe on the left half of the video, or the bar beside it, changes brightness; the right half changes volume. The app only watches the pointer (parent `Listener`); nothing is drawn in front of the player, and the meter stays in the black bar. With no bar (under 28 px) the swipe works and no meter shows. Watching swipes on the player is a grey area in YouTube's rule on touch events (Required Minimum Functionality, "Mouseovers"); the user chose this knowingly. The package's own swipe-to-full-screen is off, because a quick swipe down on the video left full screen; a detector behind the player keeps swipe up to enter it when upright, and stops the package's sideways seek from taking vertical swipes. Phone check: slow and quick swipes on both halves, slanted swipes (no jump in the video), taps and sideways seeking as before, notification shade and home swipes change nothing, swipe up when upright.
+
 **`feature/trailer-controls` passed review and waits for the real phone test on `TECNO_BG7`. 21 does not have the phone right now.** Nothing below is merged into `dev`. GitHub has this branch up to `5bfe712`; the newer commits (from `b3c92ff` on) are only on this computer.
 
 - **`fix/pre-release` (`eea682f`):** done and reviewed, 113 tests pass. Includes `release/2.0.0`. Not tried on a phone.
@@ -29,7 +31,7 @@
 - **`feature/omdb-ratings` (`2c8cfbc`, from `dev`):** built. OMDb key activated; real scores confirmed outside the app on 23 December, not yet seen in the app on a phone.
 - **Next, one at a time:** the phone test, merge into `dev`, then the Pick Together build (`docs/pick-together-plan.md` is ready; coding waits for the user's go-ahead), OMDb scores phone check (`feature/omdb-ratings`), Shareable Cinema DNA Card (`#13`), and Google Auth (queued for the end).
 - **Phone check to do:** first swipe after the guest prompt, Watchlist, credit on Profile, data kept after a restart, crash log, country picker, sign-in (the user types the email and password), plus:
-  - Trailer: slides start from the real level, volume works beside the film info, brightness resets on exit. The slides do not appear when the black bars beside the video are very narrow.
+  - Trailer: slides start from the real level, volume works beside the film info, brightness resets on exit. Swipes also work on the video itself (see the 23 December note at the top); no meter shows when the black bars are very narrow.
   - Hold-to-Peek on a card.
   - Offline deck with the same and with changed choices, and how long it takes to load on a weak connection.
   - "Check for updates" online and offline. Android may close Pickd when the install permission is changed. A full update cannot be tested until a version newer than 2.0.0 is on GitHub.

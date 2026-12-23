@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:pickd/core/config/app_theme.dart';
 import 'package:pickd/core/models/media_item.dart';
 import 'package:pickd/core/models/movie_model.dart';
@@ -491,5 +492,272 @@ void main() {
     await later(tester);
     expect(setBrightness, isEmpty);
     await close(tester);
+  });
+
+  group('swipes in full screen', () {
+    /// Every level sent to the phone, with both starting at half.
+    List<(String, double)> levels([Future<double>? brightness]) {
+      final sent = <(String, double)>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(PlayerControls.channel, (call) async {
+        if (call.method == 'getBrightness') return await (brightness ?? Future.value(0.5));
+        if (call.method == 'getVolume') return 0.5;
+        if (call.method.startsWith('set')) {
+          sent.add((
+            call.method,
+            ((call.arguments as Map)['value'] as num).toDouble()
+          ));
+        }
+        return null;
+      });
+      addTearDown(() =>
+          messenger.setMockMethodCallHandler(PlayerControls.channel, null));
+      return sent;
+    }
+
+    // The video is 83..723 wide and the whole 360 high.
+    const onLeft = Offset(250, 250), onRight = Offset(550, 250);
+
+    Future<void> swipe(WidgetTester tester, Offset from, Offset by) async {
+      await tester.dragFrom(from, by);
+      await later(tester);
+    }
+
+    bool sought() => web.scripts.any((s) => s.contains('seekTo'));
+
+    Iterable<Rect> meters(WidgetTester tester) => [
+          for (final icon in [LucideIcons.sun, LucideIcons.volume2])
+            for (final e in find.byIcon(icon).evaluate())
+              tester.getRect(find.byWidget(e.widget)),
+        ];
+
+    testWidgets('each half of the video has its level, shown beside it',
+        (tester) async {
+      final sent = levels();
+      await goFull(tester, const Size(806, 360));
+      final v = video(tester);
+      for (final (from, method, icon) in [
+        (onLeft, 'setBrightness', LucideIcons.sun),
+        (onRight, 'setVolume', LucideIcons.volume2),
+      ]) {
+        sent.clear();
+        web.scripts.clear();
+        // 20 to get going, then 117 of the 234 that make the whole range.
+        final finger = await tester.startGesture(from);
+        await finger.moveBy(const Offset(3, -20));
+        await finger.moveBy(const Offset(4, -117));
+        await later(tester);
+        expect(sent.single.$1, method);
+        expect(sent.single.$2, closeTo(1, 0.001));
+        expect(find.byIcon(icon), findsOneWidget);
+        expect(meters(tester).single.overlaps(v), isFalse);
+        await finger.up();
+        await later(tester);
+        expect(info, findsNothing);
+        expect(video(tester), v);
+        expect(sought(), isFalse, reason: 'a swipe must not seek');
+        await tester.pump(const Duration(seconds: 2));
+      }
+      await close(tester);
+    });
+
+    testWidgets('with the film info open, swipes on the video still work',
+        (tester) async {
+      final sent = levels();
+      await goFull(tester, const Size(806, 360));
+      await tester.tapAt(onLeft);
+      await later(tester);
+      final v = video(tester);
+      final finger = await tester.startGesture(v.center + const Offset(60, 40));
+      await finger.moveBy(const Offset(0, -20));
+      await finger.moveBy(const Offset(0, -40));
+      await later(tester);
+      expect(sent.single.$1, 'setVolume');
+      expect(meters(tester).single.overlaps(v), isFalse);
+      await finger.up();
+      // The meter takes the info's place for a moment.
+      await later(tester);
+      await later(tester);
+      expect(info, findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('a swipe in a black bar changes its level once',
+        (tester) async {
+      final sent = levels();
+      await goFull(tester, const Size(806, 360));
+      for (final (x, method) in [(50.0, 'setBrightness'), (750.0, 'setVolume')]) {
+        sent.clear();
+        final finger = await tester.startGesture(Offset(x, 250));
+        await finger.moveBy(const Offset(0, -20));
+        await finger.moveBy(const Offset(0, -39));
+        await finger.up();
+        await later(tester);
+        expect(sent.single.$1, method);
+        expect(sent.single.$2, closeTo(0.5 + 39 / 234, 0.001));
+      }
+      await close(tester);
+    });
+
+    testWidgets('sideways drags seek and change no level', (tester) async {
+      final sent = levels();
+      await goFull(tester, const Size(806, 360));
+      for (final by in const [Offset(120, 0), Offset(100, -80), Offset(-90, 120)]) {
+        web.scripts.clear();
+        await swipe(tester, onLeft, by);
+        expect(sent, isEmpty, reason: '$by');
+      }
+      // Sideways first, then up: still a sideways drag.
+      web.scripts.clear();
+      final finger = await tester.startGesture(onRight);
+      await finger.moveBy(const Offset(40, 0));
+      await finger.moveBy(const Offset(0, -120));
+      await finger.up();
+      await later(tester);
+      expect(sent, isEmpty);
+      expect(sought(), isTrue);
+      await close(tester);
+    });
+
+    testWidgets('a drag out and back again is not a tap', (tester) async {
+      levels();
+      await goFull(tester, const Size(806, 360));
+      for (final out in const [Offset(0, -60), Offset(60, 0)]) {
+        final finger = await tester.startGesture(onLeft);
+        await finger.moveBy(out);
+        await finger.moveBy(-out);
+        await finger.up();
+        await later(tester);
+        expect(info, findsNothing, reason: '$out');
+      }
+      await close(tester);
+    });
+
+    testWidgets('a quick swipe down on the video stays in full screen',
+        (tester) async {
+      final sent = levels();
+      await goFull(tester, const Size(806, 360));
+      await tester.flingFrom(const Offset(550, 100), const Offset(0, 150), 1500);
+      await later(tester);
+      expect(find.byTooltip('Close trailer'), findsNothing);
+      expect(orientations.last.first, contains('landscape'));
+      expect(sent.last.$2, lessThan(0.5));
+      await close(tester);
+    });
+
+    testWidgets('upright, a quick swipe up on the video enters full screen',
+        (tester) async {
+      levels();
+      await goFull(tester, const Size(806, 360));
+      await tester.binding.handlePopRoute();
+      turn(tester, const Size(360, 806));
+      await later(tester);
+      expect(orientations.last.first, contains('portrait'));
+      await tester.flingFrom(
+          video(tester).center + const Offset(0, 40), const Offset(0, -90), 1500);
+      turn(tester, const Size(806, 360));
+      await later(tester);
+      expect(orientations.last.first, contains('landscape'));
+      await close(tester);
+    });
+
+    testWidgets('swipes from the top and bottom edges change nothing',
+        (tester) async {
+      final sent = levels();
+      await goFull(tester, const Size(806, 360));
+      await swipe(tester, const Offset(250, 10), const Offset(0, 150));
+      await swipe(tester, const Offset(550, 350), const Offset(0, -150));
+      await swipe(tester, const Offset(50, 350), const Offset(0, -150));
+      expect(sent, isEmpty);
+      expect(info, findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('a second finger ends the swipe', (tester) async {
+      final gate = Completer<double>();
+      final sent = levels(gate.future);
+      await goFull(tester, const Size(806, 360));
+      // Before the level is known, so nothing is left waiting either.
+      final first = await tester.startGesture(onLeft, pointer: 1);
+      await first.moveBy(const Offset(0, -60));
+      await first.moveBy(const Offset(0, -30));
+      final second = await tester.startGesture(onRight, pointer: 2);
+      await second.moveBy(const Offset(0, -80));
+      await first.moveBy(const Offset(0, -80));
+      gate.complete(0.5);
+      await later(tester);
+      // A third finger starts nothing while the others are down.
+      final third = await tester.startGesture(onLeft, pointer: 3);
+      await third.moveBy(const Offset(0, -60));
+      await third.moveBy(const Offset(0, -60));
+      await third.up();
+      await second.up();
+      await first.up();
+      await later(tester);
+      expect(sent, isEmpty);
+      expect(info, findsNothing);
+      // The next single finger works again.
+      await swipe(tester, onLeft, const Offset(0, -80));
+      expect(sent, isNotEmpty);
+      await close(tester);
+    });
+
+    testWidgets('with no room for a bar, swipes work and show nothing',
+        (tester) async {
+      final sent = levels();
+      await goFull(tester, const Size(640, 360));
+      expect(video(tester).width, 640);
+      for (final (from, method) in [
+        (onLeft, 'setBrightness'),
+        (const Offset(450, 250), 'setVolume'),
+      ]) {
+        sent.clear();
+        final finger = await tester.startGesture(from);
+        await finger.moveBy(const Offset(0, -20));
+        await finger.moveBy(const Offset(0, -40));
+        await later(tester);
+        expect(sent.single.$1, method);
+        expect(meters(tester), isEmpty);
+        await finger.up();
+        await later(tester);
+      }
+      await close(tester);
+    });
+
+    testWidgets('a swipe ends when the trailer leaves full screen',
+        (tester) async {
+      final sent = levels();
+      await goFull(tester, const Size(806, 360));
+      final finger = await tester.startGesture(onLeft);
+      await finger.moveBy(const Offset(0, -20));
+      await finger.moveBy(const Offset(0, -40));
+      await later(tester);
+      expect(sent, hasLength(1));
+      await tester.binding.handlePopRoute();
+      turn(tester, const Size(360, 806));
+      await later(tester);
+      await finger.moveBy(const Offset(0, -80));
+      await finger.up();
+      await later(tester);
+      expect(sent, hasLength(1));
+      await close(tester);
+    });
+
+    testWidgets('a swipe ends when the app goes to the background',
+        (tester) async {
+      final sent = levels();
+      await goFull(tester, const Size(806, 360));
+      final finger = await tester.startGesture(onLeft);
+      await finger.moveBy(const Offset(0, -20));
+      await finger.moveBy(const Offset(0, -40));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await finger.moveBy(const Offset(0, -80));
+      await finger.up();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await later(tester);
+      expect(sent, hasLength(1));
+      await close(tester);
+    });
   });
 }

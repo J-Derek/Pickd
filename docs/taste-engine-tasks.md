@@ -24,6 +24,8 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 ## 0. Now: `feature/trailer-controls`
 
 - [x] Film info, brightness and volume slides in the full-screen trailer
+- [x] Swipes on the video itself: left half brightness, right half volume (164/164 tests). A grey area in YouTube's rule on touch events (Required Minimum Functionality, "Mouseovers"), chosen knowingly by the user
+- [ ] Phone check of swipes on the video (list in the handover)
 - [x] Update checker and in-app updater
 - [x] Four review findings fixed (`4aa5a58`, `8a8b74f`, `8dde39b`, `c19a882`) and reviewed again by Claude Code
 - [x] Small cleanup (`f1a4edf`): two analyzer notes, outside tap during a download, late brightness reply. Reviewed by Claude Code
