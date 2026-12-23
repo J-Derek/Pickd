@@ -151,7 +151,7 @@ Beta 4 stays two people. Groups are built on `feature/pick-together-groups` (bui
 ### How it would work
 
 - **Seats:** only the host gives them out, in the order it gets each `hello`. Every `deck` names the size and the seated peer IDs. A seat is kept until the room ends.
-- **A phone that starts again:** it begins the deck at card 1, and its new likes replace the old ones, as in a room of two. A match already shown stays.
+- **A phone that starts again:** it begins the deck at card 1. The host's `deck` carries each seated guest's likes, so the returning phone takes its own back; skipping such a film takes the like away. A room of two is unchanged.
 - **Creator gone:** guests see "Creator disconnected", since a creator who left and one who lost signal look the same.
 - **Results:** each phone sends its likes as now. Only the host works out matches, closest picks and who counts, and sends them in its `state`, so all phones agree.
 

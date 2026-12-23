@@ -784,21 +784,53 @@ void main() {
       expect(back.hasDeck, isTrue);
     });
 
-    test('a phone that starts again replaces what it had liked', () async {
-      final [a, b, c] = await room(3);
-      await like(c, 1);
-      final saved = c.peerId;
-      c.dispose();
-      sessions.remove(c);
+    /// The same person, with their app started again.
+    Future<TogetherRoomSession> restart(TogetherRoomSession s) async {
+      final saved = s.peerId;
+      s.dispose();
+      sessions.remove(s);
       await settle();
       await Hive.box<String>('appPrefs').clear();
       await HiveService.setLastRoom('ABCD', saved);
-      final again = await guest();
-      again.swipe(again.cards.first, liked: false);
+      return guest();
+    }
+
+    test('a returning phone keeps what it had liked', () async {
+      final [a, b, c] = await room(3);
+      await like(c, 1);
+      final again = await restart(c);
+      // Another like does not wipe the old one.
       await like(again, 2);
       await like(a, 1);
       await like(b, 1);
+      expect(keys(a.matches), ['movie_1']);
+      expect(keys(again.matches), ['movie_1']);
+    });
+
+    test('and skipping the film this time takes the like back', () async {
+      final [a, b, c] = await room(3);
+      await like(c, 1);
+      final again = await restart(c);
+      await swipeTo(again, 1);
+      await like(a, 1);
+      await like(b, 1);
       expect(a.matches, isEmpty);
+    });
+
+    test('the creator leaving keeps matches and marks no one full', () async {
+      final [a, b, c] = await room(3);
+      for (final p in [a, b, c]) {
+        await like(p, 1);
+      }
+      a.dispose();
+      sessions.remove(a);
+      await settle();
+      for (final p in [b, c]) {
+        expect(p.hostHere, isFalse);
+        expect(p.isFull, isFalse);
+        expect(p.here, 2);
+        expect(keys(p.matches), ['movie_1']);
+      }
     });
 
     test('the creator losing signal ends nothing, and no one is dropped',

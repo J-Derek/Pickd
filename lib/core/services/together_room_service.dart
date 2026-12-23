@@ -116,6 +116,8 @@ class TogetherGroupTally {
     return true;
   }
 
+  Set<String> likesOf(String peer) => _likes[peer] ?? const {};
+
   /// Looks again at [deck] for the people counted now: the host, whose likes
   /// are [hostLikes], and [guests]. True when anything changed.
   bool settle(
@@ -399,9 +401,11 @@ class TogetherRoomSession extends ChangeNotifier {
 
   void swipe(MediaItem card, {required bool liked}) {
     _swiped++;
-    if (liked) _tracker.like(card.mediaKey);
-    if (liked) _settleGroup();
-    if (liked || left == _lowCards) _sendState();
+    // Skipping a film liked before this phone started again takes it back.
+    final changed = liked || _tracker.myLikes.contains(card.mediaKey);
+    liked ? _tracker.like(card.mediaKey) : _tracker.unlike(card.mediaKey);
+    if (changed) _settleGroup();
+    if (changed || left == _lowCards) _sendState();
     _maybeBuild();
     _changed();
   }
@@ -577,6 +581,11 @@ class TogetherRoomSession extends ChangeNotifier {
       'guestId': isGroup ? 'group' : _seats.first,
       'size': _size,
       'guestIds': _seats,
+      // So a phone that starts again gets back what it had liked.
+      if (isGroup)
+        'likes': {
+          for (final seat in _seats) seat: _tally.likesOf(seat).toList(),
+        },
       'label': String.fromCharCodes(label.runes.take(_labelLength)),
       'end': _end,
       'cards': [
@@ -671,6 +680,10 @@ class TogetherRoomSession extends ChangeNotifier {
     _seats = size == 2 ? [peerId] : seats.cast<String>().toList();
     label = newLabel;
     final first = !_hasDeck;
+    final likes = body['likes'];
+    if (first && size > 2 && likes is Map) {
+      _tracker.myLikes.addAll(_parseKeys(likes[peerId]) ?? const {});
+    }
     // Only now has joining succeeded.
     if (first) unawaited(HiveService.setLastRoom(_code, peerId));
     final added = _addCards(list.map(_parseCard).whereType<MediaItem>());
