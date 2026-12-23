@@ -514,7 +514,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
               if (item != null) ...[
                 AmbientBackdrop(
                     imageUrl: item.posterPath == null ? null : item.posterUrl),
-                _content(item),
+                RepaintBoundary(child: _content(item)),
               ] else if (_failed)
                 StateMessage(
                   title: 'This title did not load',
@@ -567,149 +567,152 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
 
     return SingleChildScrollView(
       controller: _scroll,
-      child: Stack(
-        children: [
-          _still(item, stillHeight),
-          Padding(
-            padding: EdgeInsets.only(
-              top: item.backdropPath == null
-                  ? MediaQuery.paddingOf(context).top + 68
-                  : stillHeight - 76,
-              bottom: 40,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          SizedBox(
-                            width: 92,
-                            child: Semantics(
-                              button: true,
-                              label: 'Open ${item.title} on TMDB',
-                              onTap: () => _openExternalUrl(_tmdbMediaUrl(item)),
-                              excludeSemantics: true,
-                              child: BouncyTap(
-                                onTap: () =>
-                                    _openExternalUrl(_tmdbMediaUrl(item)),
-                                haptic: TapHaptic.selection,
-                                child: Poster(
-                                  item,
-                                  radius: AppTheme.radiusSmall,
-                                  elevated: true,
+      // Scrolling then only moves what is already drawn.
+      child: RepaintBoundary(
+        child: Stack(
+          children: [
+            _still(item, stillHeight),
+            Padding(
+              padding: EdgeInsets.only(
+                top: item.backdropPath == null
+                    ? MediaQuery.paddingOf(context).top + 68
+                    : stillHeight - 76,
+                bottom: 40,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            SizedBox(
+                              width: 92,
+                              child: Semantics(
+                                button: true,
+                                label: 'Open ${item.title} on TMDB',
+                                onTap: () => _openExternalUrl(_tmdbMediaUrl(item)),
+                                excludeSemantics: true,
+                                child: BouncyTap(
+                                  onTap: () =>
+                                      _openExternalUrl(_tmdbMediaUrl(item)),
+                                  haptic: TapHaptic.selection,
+                                  child: Poster(
+                                    item,
+                                    radius: AppTheme.radiusSmall,
+                                    elevated: true,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(item.title, style: AppTheme.title(34)),
-                                const SizedBox(height: 8),
-                                MediaMeta(item, extra: [
-                                  if (item.isTv) ...[
-                                    'TV series',
-                                    item.lengthLabel,
-                                  ],
-                                ]),
-                                if (genres.isNotEmpty) ...[
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(item.title, style: AppTheme.title(34)),
                                   const SizedBox(height: 8),
-                                  Wrap(
-                                    spacing: 6,
-                                    runSpacing: 6,
-                                    children: [
-                                      for (final g in genres.split(', '))
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 10, vertical: 4),
-                                          decoration: BoxDecoration(
-                                            color: AppTheme.bgElevated,
-                                            borderRadius:
-                                                BorderRadius.circular(20),
-                                            border: Border.all(
-                                                color: AppTheme.line),
-                                          ),
-                                          child: Text(g,
-                                              style: AppTheme.text(12,
-                                                  weight: 600,
-                                                  color:
-                                                      AppTheme.textSecondary)),
-                                        ),
+                                  MediaMeta(item, extra: [
+                                    if (item.isTv) ...[
+                                      'TV series',
+                                      item.lengthLabel,
                                     ],
-                                  ),
+                                  ]),
+                                  if (genres.isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: [
+                                        for (final g in genres.split(', '))
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 10, vertical: 4),
+                                            decoration: BoxDecoration(
+                                              color: AppTheme.bgElevated,
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                              border: Border.all(
+                                                  color: AppTheme.line),
+                                            ),
+                                            child: Text(g,
+                                                style: AppTheme.text(12,
+                                                    weight: 600,
+                                                    color:
+                                                        AppTheme.textSecondary)),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-                      _actions(item, isSaved),
-                      if (item.overview.isNotEmpty) ...[
-                        const SizedBox(height: 20),
-                        Text(
-                          item.overview,
-                          maxLines: _expandedOverview ? null : 4,
-                          overflow: _expandedOverview
-                              ? TextOverflow.visible
-                              : TextOverflow.ellipsis,
-                          style: AppTheme.text(15,
-                              color: AppTheme.textSecondary, height: 1.5),
+                          ],
                         ),
-                        if (item.overview.length > 180)
-                          TextButton(
-                            onPressed: () => setState(
-                                () => _expandedOverview = !_expandedOverview),
-                            style: TextButton.styleFrom(
-                              foregroundColor: AppTheme.pick,
-                              padding: EdgeInsets.zero,
-                              alignment: Alignment.centerLeft,
+                        const SizedBox(height: 20),
+                        _actions(item, isSaved),
+                        if (item.overview.isNotEmpty) ...[
+                          const SizedBox(height: 20),
+                          Text(
+                            item.overview,
+                            maxLines: _expandedOverview ? null : 4,
+                            overflow: _expandedOverview
+                                ? TextOverflow.visible
+                                : TextOverflow.ellipsis,
+                            style: AppTheme.text(15,
+                                color: AppTheme.textSecondary, height: 1.5),
+                          ),
+                          if (item.overview.length > 180)
+                            TextButton(
+                              onPressed: () => setState(
+                                  () => _expandedOverview = !_expandedOverview),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppTheme.pick,
+                                padding: EdgeInsets.zero,
+                                alignment: Alignment.centerLeft,
+                              ),
+                              child: Text(
+                                  _expandedOverview ? 'Show less' : 'Read more'),
                             ),
-                            child: Text(
-                                _expandedOverview ? 'Show less' : 'Read more'),
-                          ),
+                        ],
+                        if (_ratings.isNotEmpty) ...[
+                          const SizedBox(height: 20),
+                          OutsideRatings(_ratings),
+                        ],
+                        if (item.isTv)
+                          ..._seriesInfo(item)
+                        else if (_credits.director case final director?) ...[
+                          const SizedBox(height: 20),
+                          _factsCard([
+                            (
+                              'DIRECTOR',
+                              director,
+                              _credits.directors.isEmpty
+                                  ? () => _openExternalUrl(_personUrl(director))
+                                  : () => _openExternalUrl(_personUrl(
+                                        _credits.directors.first.name,
+                                        id: _credits.directors.first.id,
+                                      )),
+                            ),
+                          ]),
+                        ],
+                        if (_watchProviders.isNotEmpty) ..._whereToWatch(item),
                       ],
-                      if (_ratings.isNotEmpty) ...[
-                        const SizedBox(height: 20),
-                        OutsideRatings(_ratings),
-                      ],
-                      if (item.isTv)
-                        ..._seriesInfo(item)
-                      else if (_credits.director case final director?) ...[
-                        const SizedBox(height: 20),
-                        _factsCard([
-                          (
-                            'DIRECTOR',
-                            director,
-                            _credits.directors.isEmpty
-                                ? () => _openExternalUrl(_personUrl(director))
-                                : () => _openExternalUrl(_personUrl(
-                                      _credits.directors.first.name,
-                                      id: _credits.directors.first.id,
-                                    )),
-                          ),
-                        ]),
-                      ],
-                      if (_watchProviders.isNotEmpty) ..._whereToWatch(item),
-                    ],
+                    ),
                   ),
-                ),
-                if (_credits.cast.isNotEmpty) ..._castStrip(),
-                if (_videos.length > 1) ..._trailersStrip(),
-                if (_relatedItems.isNotEmpty) ..._related(),
-              ],
+                  if (_credits.cast.isNotEmpty) ..._castStrip(),
+                  if (_videos.length > 1) ..._trailersStrip(),
+                  if (_relatedItems.isNotEmpty) ..._related(),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
