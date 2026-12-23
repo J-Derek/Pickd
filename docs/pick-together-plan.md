@@ -133,3 +133,68 @@ One commit per step, each with updated handoff and tasks documents. Built in a w
 **Before starting:**
 - `feature/trailer-controls` is merged into `dev` (23 December) and published as `v2.0.0-beta.2`. Still to do: check it on a phone.
 - Supabase Realtime public access to channels: confirmed on (23 December).
+
+---
+
+## Groups (beta 5)
+
+Beta 4 stays two people. This is the plan for groups; none of it is built.
+
+### Decided (user, 23 December)
+
+- The creator picks the room size before the code is made: 2 to 6, starting at 2. A room of 2 stays two. Anyone over the limit is told the room is full, with its size.
+- Everyone likes a film: a full match, shown as now.
+- With 3 or more, films most people liked go on a **Closest picks** list ("4 of 5 want this").
+- Someone who leaves or loses signal stops counting after a short wait. Their likes count again when they return to their seat.
+- The top bar shows how many are in the room out of its size.
+
+### How it would work
+
+- **Seats:** only the host gives them out, in the order it gets each `hello`. Every `deck` names the size and the seated peer IDs. A seat is kept until the room ends.
+- **Results:** each phone sends its likes as now. Only the host works out matches, closest picks and who counts, and sends them in its `state`, so all phones agree.
+
+### What assumes one partner today
+
+- **Messages:** `deck` names one `guestId`; `hello` has no app version; one `state` is held until the first deck arrives.
+- **Matching:** `TogetherMatchTracker` has one set of partner likes, partner matches and `rev`.
+- **Seats:** `_partnerId` is the one seat; a `deck` naming anyone else means "full"; `_partnerLeft` (cards left) is one number; `hasPartner` / `partnerHere` are yes or no.
+- **Screens:** no size picker in the lobby; "Waiting for friend…", "2 in room", "Partner disconnected", "Room is full (2/2)"; the end-of-deck, leave, invite and lobby texts speak of one friend; the match list has no counts.
+- **Tests:** `together_room_test.dart` and `together_screen_test.dart` are written for one host and one guest, with a third refused.
+
+### Build order
+
+1. Match engine for N people, with counts and Closest picks. Pure Dart, tested alone.
+2. Seats, size and the new message fields, tested with 3 to 6 sessions on the fake channel, including old-style messages.
+3. Who counts: the wait, leaving, returning.
+4. Screens: size picker, top bar, waiting screen, Closest picks, new words. Check narrow phones with large text.
+5. Live checks, then real phones.
+
+### Edge cases
+
+- **Two join for the last seat:** the first `hello` the host handles gets it. The other sees its ID is missing from a full list and is told the room is full. While the list is not full, a missing phone just waits.
+- **Creator leaves:** the room ends. **Creator loses signal:** people keep swiping; no new cards or results until they are back.
+- **Someone leaves and a film now has everyone:** it becomes a match after the wait. A match already shown is never taken away, also when the person returns. Closest picks is live and can change both ways.
+- **Beta 4 phone, beta 5 room:** a room of 2 keeps today's fields, so both work together. In a bigger room the host sees a `hello` without a version and answers with a `deck` seated for someone else, so beta 4 shows its "for two right now" message.
+- **Beta 5 phone, beta 4 room:** no size in the `deck` means 2.
+
+### Questions for the user
+
+| Question | Recommended |
+| --- | --- |
+| Do empty seats block a match? | No. Count those who joined, but a room of 3 or more needs at least 3 counted for a full match. |
+| How long before someone stops counting? | 30 seconds after they show as gone. A silent signal loss takes about a minute to show, so about 90 seconds in all. |
+| Does a match made by someone leaving look different? | No new screen; show the count ("3 of 3 here"). |
+| What goes on Closest picks? | More than half of those counted, at least 2, but not everyone. |
+| Should someone else take over when the creator leaves? | Not in beta 5. |
+| Can a left seat go to a new person? | No, so the leaver can return. |
+| Must beta 4 phones join bigger rooms? | No. Testers update. |
+
+### Live checks, 3 to 6 phones
+
+1. Rooms of 3 and 6 fill, all get the same cards, the top bar counts right.
+2. Two join for the last seat at once; one more is refused.
+3. A full match and a closest pick show the same on every phone.
+4. One leaves, one loses signal: counts change after the wait and come back on return.
+5. The creator drops, returns, then leaves.
+6. A beta 4 phone tries a room of 2 and a room of 4.
+7. Six phones, 100 cards, fast swiping: message size, sends per second and server refusals. Each new `hello` resends the whole deck to everyone, so watch data use.
