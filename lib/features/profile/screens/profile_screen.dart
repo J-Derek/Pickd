@@ -305,8 +305,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Widget _statsBar(UserProfileModel profile) {
-    // Swipes change the count in Hive; the deck state changes with each swipe.
-    ref.watch(swipeDeckProvider);
+    // Swipes and new favourites are saved in Hive; the deck state changes after
+    // them, which is when these are read again.
+    ref.watch(swipeDeckProvider.select((_) {
+      final saved = HiveService.getProfile();
+      return (
+        saved.totalSwipeCount,
+        '${saved.tasteSeedMovieIds} ${saved.tasteSeedTvIds}',
+      );
+    }));
     final watchlistCount = ref.watch(watchlistProvider).length;
     final watchedCount = ref.watch(watchedVaultProvider).length;
 
