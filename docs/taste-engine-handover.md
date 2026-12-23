@@ -233,7 +233,7 @@ Four approved fixes, one local commit each, not pushed or merged. The groups bra
 - `03104f2` Edit beside YOUR TOP 3 opens the favourites picker, with the current ones picked. Mood, swipes and lists stay.
 - `3160ffa` One name each: Seen it, More like this (button: Swipe these), Full screen.
 - `b2143c0` A swipe down does nothing. Old `heart` entries still count as saved and show as SAVED.
-- `5bbae41` No text under 12. Contrast fixes: red text on raised surfaces is now `love`; the poster glow on details is dimmed (scrim 0.80 and 0.86, was 0.66 and 0.81) and its labels are `textSecondary`. Overflows fixed in Swipe history and the mood sheet at 320 wide with 1.3x text.
+- `5bbae41` No text under 12. Contrast fixes: red text on raised surfaces is now `love`; the poster glow on details is dimmed (scrim 0.80 and 0.86, was 0.66 and 0.81) and its labels are `textSecondary`. Swipe history no longer overflows at 320 wide with 1.3x text; the mood sheet's country row can also wrap (it only overflowed with the wide test font).
 
 Not tested on a phone. Contrast over the glow is for a pure white poster; text over other artwork was worked out from the colours, not from pictures of real posters.
 

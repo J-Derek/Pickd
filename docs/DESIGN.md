@@ -25,7 +25,7 @@ The values below live in `lib/core/config/app_theme.dart`. Use `AppTheme` and th
 | `textMuted` | `#858A93` | Kickers, inactive icons, hints |
 | `pick` / `onPick` | `#5CE1E6` / `#062024` | Saved state, active indicator, rating star, focus |
 | `pickTint` / `pickMuted` / `pickBright` | `aqua @ 11%` / `#2B8A91` / `#9AF3F7` | Selected fills, subtle tracks, sheen peak |
-| `error` / `errorTint` / `love` | `#E05252` / `crimson @ 13%` / `#FF8A80` | Destructive actions, errors, Love stamp |
+| `error` / `errorTint` / `love` | `#E05252` / `crimson @ 13%` / `#FF8A80` | `error`: icons, borders, text on dark surfaces. `love`: red text on raised surfaces and the poster glow |
 
 Text directly on a poster glow is `textSecondary` or brighter, never `textMuted`.
 
