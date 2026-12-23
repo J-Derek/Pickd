@@ -1,6 +1,6 @@
 # Taste Engine & V2 Tasks
 
-> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Open now, in order: real phone test on `feature/trailer-controls` (cleanup done; 21 does not have the phone right now), merge into `dev`, then Pick Together. **143/143** tests pass; `flutter analyze` shows only the 1 known `anonKey` info.
+> **Start with "Latest status" at the top of `taste-engine-handover.md`.** `feature/trailer-controls` and `feature/omdb-ratings` are merged into `dev`. Open now: phone check of swipes on the video, then Pick Together. **165/165** tests pass; `flutter analyze` shows only the 1 known `anonKey` info.
 
 Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md).
 
@@ -21,16 +21,18 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
   - [x] `#7` "Watchable Tonight" Filter (`My Services` + `< 95m`)
   - [x] `#10` "Spin a Deck From This Film" (`MicroDeckScreen`)
 
-## 0. Now: `feature/trailer-controls`
+## 0. `feature/trailer-controls` and trailer swipes
 
 - [x] Film info, brightness and volume slides in the full-screen trailer
+- [x] Swipes on the video itself: left half brightness, right half volume (165/165 tests). A grey area in YouTube's rule on touch events (Required Minimum Functionality, "Mouseovers"), chosen knowingly by the user
+- [ ] Phone check of swipes on the video (list in the handover)
 - [x] Update checker and in-app updater
 - [x] Four review findings fixed (`4aa5a58`, `8a8b74f`, `8dde39b`, `c19a882`) and reviewed again by Claude Code
 - [x] Small cleanup (`f1a4edf`): two analyzer notes, outside tap during a download, late brightness reply. Reviewed by Claude Code
 - [x] Strengthen the outside-tap test and add a back-button check (143/143 tests pass)
 - [x] Rebuild the release APK after the cleanup
 - [ ] Phone test on `TECNO_BG7` (list in the handover)
-- [ ] Merge into `dev`
+- [x] Merge into `dev`
 
 ## 1. Phone check of Phase A
 
