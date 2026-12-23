@@ -77,6 +77,7 @@ class _MediaDeckState extends State<MediaDeck> {
   final _touches = <int, Offset>{};
   Timer? _stuck;
   int _frontX = 0, _frontY = 0;
+  final _directions = _NoDownSwipe();
   int _undoable = 0;
   // Set while a card is coming back, then once it has been seen away.
   bool _returning = false, _away = false;
@@ -115,6 +116,8 @@ class _MediaDeckState extends State<MediaDeck> {
   }
 
   void _onPointerUp(PointerUpEvent event) {
+    // Heard before the swiper's own end of drag.
+    _directions.lifted = true;
     final start = _touches.remove(event.pointer);
     if (start != null) {
       // A swipe made while the last card was leaving. The finger travels as far
@@ -135,7 +138,8 @@ class _MediaDeckState extends State<MediaDeck> {
       // x and y are percentages of the swipe threshold.
       if (!mounted || _flying.value || (_frontX == 0 && _frontY == 0)) return;
       // Short of the threshold, the card is on its way back to its place.
-      if (_frontX.abs() <= 100 && _frontY.abs() <= 100) {
+      // Down is refused however far it went.
+      if (_frontX.abs() <= 100 && _frontY >= -100) {
         _returning = true;
         _away = true;
       }
@@ -302,10 +306,14 @@ class _MediaDeckState extends State<MediaDeck> {
             child: Listener(
               behavior: HitTestBehavior.opaque,
               onPointerDown: (event) {
+                _directions.lifted = false;
                 if (_flying.value) _touches[event.pointer] = event.position;
               },
               onPointerUp: _onPointerUp,
-              onPointerCancel: (event) => _touches.remove(event.pointer),
+              onPointerCancel: (event) {
+                _directions.lifted = true;
+                _touches.remove(event.pointer);
+              },
               child: ValueListenableBuilder<bool>(
                 valueListenable: _flying,
                 builder: (context, flying, child) =>
@@ -323,8 +331,7 @@ class _MediaDeckState extends State<MediaDeck> {
                   scale: .94,
                   backCardOffset: Offset(0, height * .025 + peek),
                   allowedSwipeDirection: widget.allDirections
-                      ? const AllowedSwipeDirection.only(
-                          left: true, right: true, up: true)
+                      ? _directions
                       : const AllowedSwipeDirection.symmetric(horizontal: true),
                   onSwipe: _onSwipe,
                   onUndo: _onUndo,
@@ -353,7 +360,7 @@ class _MediaDeckState extends State<MediaDeck> {
                       ),
                       dragX: (x / 100).clamp(-1.0, 1.0).toDouble(),
                       dragY: widget.allDirections
-                          ? (y / 100).clamp(-1.0, 1.0).toDouble()
+                          ? (y / 100).clamp(-1.0, 0.0).toDouble()
                           : 0,
                       likeWording: widget.likeWording,
                     );
@@ -406,6 +413,17 @@ class _MediaDeckState extends State<MediaDeck> {
       ),
     );
   }
+}
+
+/// Right, left and up. The swiper asks `down` twice: while the finger moves,
+/// where "no" also throws away every later movement up, and when it lifts.
+class _NoDownSwipe extends AllowedSwipeDirection {
+  _NoDownSwipe() : super.only(left: true, right: true, up: true);
+
+  bool lifted = false;
+
+  @override
+  bool get down => !lifted;
 }
 
 class _DeckCard extends StatelessWidget {
