@@ -103,7 +103,10 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(swipeDeckProvider);
+    // Only what this screen shows: the swipe count changes on every swipe.
+    ref.watch(swipeDeckProvider
+        .select((s) => (s.deck, s.isLoading, s.error, s.filter)));
+    final state = ref.read(swipeDeckProvider);
     final notifier = ref.read(swipeDeckProvider.notifier);
 
     ref.listen<SwipeDeckState>(swipeDeckProvider, (prev, next) {

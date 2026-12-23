@@ -39,6 +39,22 @@
 
 Updated 23 December 2026 by Claude Code. Open work is in [taste-engine-tasks.md](taste-engine-tasks.md). The full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md). UI redesign history is in [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-phone-report.md](ui-redesign-phone-report.md).
 
+## Speed fixes (23 December, `claude/fix-app-lag-7facc7`)
+
+21 reported that the 2.0.0 pre-release is very laggy on `TECNO_BG7`. Fixed on this branch, one commit each, not merged. **No phone was connected: no frame rate or start time was measured, so whether the lag is gone is unknown.**
+
+- **Glow behind the deck and details page:** the blur is now made once per poster, not on every frame. In test renders the blur and mask layers are gone and the picture differs from the old one by at most 3 levels of 255. A new glow now waits for its picture before fading in over the old one.
+- **Images:** decoded no bigger than shown (posters under 400px; detail stills, quick peek, episode stills, trailer thumbnails). Poster grids ask TMDB for w342 when it is enough, and wide pictures for w780 or w1280 instead of the original. A grid poster cached only at the old size is downloaded again, which matters offline. The next three deck posters load early.
+- **Swipes:** Discover no longer rebuilds its screen and header, a drag no longer rebuilds the posters, and reading 1,000 swipes of history went from about 500ms to 45ms in a debug test run.
+- **Loading placeholders:** the shimmer is painted directly, not through a mask layer per card. The `shimmer` package is removed.
+- **App-wide check:** hidden tabs are offstage with animations paused (go_router), the tab bar watches no providers, the lists build lazily and the details scroll does not rebuild the page. Still layers, not changed: the details wide picture, the card stamp while dragging, and the fade-in of search, mood and trailer items.
+- **Impeller, not changed:** a release build of Flutter 3.47.5 can still turn it off with `<meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false" />` inside `<application>` (the engine warns that the opt-out is deprecated). If the lag stays, compare two builds on the phone.
+- **Start-up:** Supabase and Hive open together. The splash screen still waits a fixed 520ms, and up to 4s for a new guest sign-in.
+- **Logging:** release builds already logged nothing from dio. Debug builds no longer print the access token.
+- **First deck load, not changed:** `loadDeck` waits for the account lists, then for every TMDB request of the deck (limits: 10s to connect, 15s to answer), so one slow request holds up the whole deck, and the fill-in requests after it run in turn. Showing the saved deck first is more than a small change: its key leaves out the favourite films and the account, so it could show the wrong picks, and the new deck would have to be added without replacing the cards on screen.
+- **Still costs something:** the details page's wide picture has its own `ShaderMask` while scrolling.
+- **Phone check, still to do:** swipe and scroll smoothness, the glow on the real screen (banding, the fade between posters), poster sharpness, start-up time, and first deck load on mobile data.
+
 ## Where things stand
 
 - **Folder:** `C:\Projects\pickd`

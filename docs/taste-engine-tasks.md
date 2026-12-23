@@ -67,6 +67,13 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [x] (`9f9eba1`, `4aa5a58`) `#14` **Offline Deck Pre-Cache** — Hive snapshot of the latest deck (up to 25 cards, 20 in practice).
   - [ ] Not built: poster warm-up and offline save queue.
 
+## Speed fixes (`claude/fix-app-lag-7facc7`, 23 December)
+
+- [x] Glow baked once, images decoded to size, next posters loaded early, fewer rebuilds, faster history reads, parallel start-up, token out of debug logs.
+- [ ] Review and merge, then build for the phone.
+- [ ] Phone check on `TECNO_BG7`: smoothness, glow, poster sharpness, start-up and first deck load.
+- [ ] Not built: show the saved deck while a new one loads, and stop one slow request holding up the deck.
+
 ## 5. Release (only when 21 says so)
 
 - [x] Merge `feature/v2-quick-wins` into `dev`

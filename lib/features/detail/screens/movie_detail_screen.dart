@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
@@ -718,6 +720,9 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     if (item.backdropPath == null) {
       return SizedBox(height: MediaQuery.paddingOf(context).top + 72);
     }
+    // The 16:9 picture is cropped at the sides when the box is taller.
+    final pixels = pixelsFor(context,
+        math.max(MediaQuery.sizeOf(context).width, height * 16 / 9));
     return ExcludeSemantics(
       child: ShaderMask(
         blendMode: BlendMode.dstIn,
@@ -728,7 +733,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
           colors: [Colors.white, Colors.transparent],
         ).createShader(rect),
         child: CachedNetworkImage(
-          imageUrl: item.backdropUrl,
+          imageUrl: sizedBackdrop(item.backdropUrl, pixels),
+          memCacheWidth: pixels,
           height: height,
           width: double.infinity,
           fit: BoxFit.cover,
@@ -1164,6 +1170,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                           children: [
                             CachedNetworkImage(
                               imageUrl: v.thumbnailUrl,
+                              memCacheWidth: pixelsFor(context, 196),
                               fit: BoxFit.cover,
                               placeholder: (_, __) =>
                                   const ColoredBox(color: AppTheme.bgSurface),

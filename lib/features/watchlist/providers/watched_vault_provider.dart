@@ -75,9 +75,7 @@ class WatchedVaultNotifier extends StateNotifier<List<MediaItem>> {
       if (user == null || user.isAnonymous) {
         // Rewriting a swipe would drop its sync flag.
         if (rating != null ||
-            !HiveService.getSwipeHistoryList().any((row) =>
-                row['action'] == 'watched' &&
-                '${row['mediaType']}_${row['id']}' == item.mediaKey)) {
+            !HiveService.isWatchedInHistory(item.mediaKey)) {
           await HiveService.addToSwipeHistory(item, 'watched', rating: rating);
         }
         return;

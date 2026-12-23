@@ -55,6 +55,9 @@ class _MediaDeckState extends State<MediaDeck> {
   final _controller = CardSwiperController();
   late int _index = widget.startIndex;
   bool _swiped = false;
+  int? _preloaded;
+  // One widget per card, so a drag moves the poster without rebuilding it.
+  final _posters = <(MediaItem, bool), Widget>{};
 
   @override
   void dispose() {
@@ -178,6 +181,15 @@ class _MediaDeckState extends State<MediaDeck> {
         final maxWidth = box.maxWidth - AppTheme.gutter * 2;
         final height =
             (box.maxHeight - peek - 8).clamp(0.0, maxWidth * 1.5).toDouble();
+        if (_preloaded != _index) {
+          _preloaded = _index;
+          // The card in front, then the three after it.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
+            preloadPosters(context, items.skip(_index).take(4).toList(),
+                pixelsFor(context, height / 1.5));
+          });
+        }
         return Align(
           alignment: Alignment.topCenter,
           child: Container(
@@ -203,6 +215,10 @@ class _MediaDeckState extends State<MediaDeck> {
               cardBuilder: (context, index, x, y) => _DeckCard(
                 item: items[index],
                 isFront: index == _index,
+                poster: _posters[(items[index], index == _index)] ??= Poster(
+                    items[index],
+                    radius: AppTheme.radiusPosterHero,
+                    elevated: index == _index),
                 dragX: (x / 100).clamp(-1.0, 1.0).toDouble(),
                 dragY: widget.allDirections
                     ? (y / 100).clamp(-1.0, 1.0).toDouble()
@@ -258,12 +274,14 @@ class _MediaDeckState extends State<MediaDeck> {
 class _DeckCard extends StatelessWidget {
   final MediaItem item;
   final bool isFront;
+  final Widget poster;
   final double dragX;
   final double dragY;
 
   const _DeckCard({
     required this.item,
     required this.isFront,
+    required this.poster,
     required this.dragX,
     required this.dragY,
   });
@@ -300,7 +318,7 @@ class _DeckCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Poster(item, radius: AppTheme.radiusPosterHero, elevated: isFront),
+            poster,
             IgnorePointer(
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
