@@ -23,6 +23,8 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 ## 0. `feature/trailer-controls` and trailer swipes
 
+- [x] Trailers open in full screen, with the upright view and small window one tap away (200/200 tests)
+- [ ] Phone check of full-screen opening (list in the handover)
 - [x] Film info, brightness and volume slides in the full-screen trailer
 - [x] Swipes on the video itself: left half brightness, right half volume (165/165 tests). A grey area in YouTube's rule on touch events (Required Minimum Functionality, "Mouseovers"), chosen knowingly by the user
 - [ ] Phone check of swipes on the video (list in the handover)

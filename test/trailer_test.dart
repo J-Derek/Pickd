@@ -29,6 +29,10 @@ const _title = 'The Assassination of Jesse James by the Coward Robert Ford';
 
 /// Details and one trailer, as TMDB sends them: no genre ids in the details.
 class _Tmdb implements HttpClientAdapter {
+  /// With a second video, the details page shows its row of clips.
+  _Tmdb({this.clips = false});
+  final bool clips;
+
   @override
   Future<ResponseBody> fetch(RequestOptions options,
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
@@ -58,6 +62,13 @@ class _Tmdb implements HttpClientAdapter {
               'type': 'Trailer',
               'official': true,
             },
+            if (clips)
+              {
+                'key': 'lmnopqrstuv',
+                'name': 'Teaser clip',
+                'site': 'YouTube',
+                'type': 'Teaser',
+              },
           ],
         },
       _ => null,
@@ -125,13 +136,10 @@ void main() {
   void turn(WidgetTester tester, Size size) =>
       tester.view.physicalSize = size;
 
-  /// Opens the trailer from the details page of [item] and goes full screen,
-  /// turning the phone to [size].
-  Future<void> goFull(WidgetTester tester, Size size,
-      {MediaItem? item, double textScale = 1}) async {
+  /// The details page of [item], ready for its trailer to be opened.
+  Future<void> openDetails(WidgetTester tester, {MediaItem? item}) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final shown = item ?? _film;
     await tester.pumpWidget(ProviderScope(
       overrides: [currentUserProvider.overrideWithValue(null)],
@@ -142,23 +150,39 @@ void main() {
     ));
     await later(tester);
     await tester.ensureVisible(find.text('Play trailer'));
-    await tester.tap(find.text('Play trailer'));
-    await later(tester);
-    // The player's page comes from a file, which takes real time.
+    orientations.clear();
+  }
+
+  /// The player's page comes from a file, which takes real time.
+  Future<void> page(WidgetTester tester) async {
     await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
     await later(tester);
-    web.send({'StateChange': 1}); // playing
-    await later(tester);
-    // Only the trailer is under test: the page behind it is not laid out for
-    // the wide letters of the test font.
-    turn(tester, size.flipped);
-    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  }
+
+  /// Turns the phone, leaving out what the page behind the trailer says: it is
+  /// not laid out for the wide letters of the test font.
+  Future<void> turned(WidgetTester tester, Size size) async {
+    turn(tester, size);
     await later(tester);
     tester.takeException();
-    await tester.pump(const Duration(seconds: 4)); // the controls fade out
+  }
+
+  /// Opens the trailer, which goes full screen by itself, and turns the phone
+  /// to [size] with the video playing.
+  Future<void> goFull(WidgetTester tester, Size size,
+      {MediaItem? item, double textScale = 1}) async {
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await openDetails(tester, item: item);
+    await tester.tap(find.text('Play trailer'));
     await later(tester);
-    await tester.tap(find.byTooltip('Fullscreen'));
-    turn(tester, size);
+    await page(tester);
+    web.send({'StateChange': 1}); // playing
+    await later(tester);
+    // The page behind lays out upright first, which it does when left too.
+    await turned(tester, size.flipped);
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    await turned(tester, size);
+    await tester.pump(const Duration(seconds: 4)); // the controls fade out
     await later(tester);
     expect(orientations.last.first, contains('landscape'));
   }
@@ -493,6 +517,246 @@ void main() {
     await later(tester);
     expect(setBrightness, isEmpty);
     await close(tester);
+  });
+
+  group('opening in full screen', () {
+    const wide = Size(806, 360), upright = Size(360, 806);
+    final closeButton = find.byTooltip('Close trailer');
+    final smallWindow = find.byTooltip('Keep playing while I browse');
+    final inYoutube = find.descendant(
+        of: find.byType(TrailerFullScreenDialog),
+        matching: find.text('Open in YouTube'));
+
+    List<String> calls() {
+      final calls = <String>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(PlayerControls.channel, (call) async {
+        calls.add(call.method);
+        return call.method.startsWith('get') ? 0.5 : null;
+      });
+      addTearDown(() =>
+          messenger.setMockMethodCallHandler(PlayerControls.channel, null));
+      return calls;
+    }
+
+    void straightToLandscape() {
+      expect(orientations, isNotEmpty);
+      for (final asked in orientations) {
+        expect(asked.first, contains('landscape'));
+      }
+      expect(closeButton, findsNothing);
+    }
+
+    String started() =>
+        web.scripts.lastWhere((s) => s.contains('loadVideoById'));
+
+    Future<FloatingTrailerPlayer> popOut(WidgetTester tester) async {
+      await tester.tapAt(const Offset(300, 200));
+      await later(tester);
+      await tester.tap(smallWindow);
+      await later(tester);
+      await turned(tester, upright);
+      await page(tester);
+      return tester.widget(find.byType(FloatingTrailerPlayer));
+    }
+
+    testWidgets('the Trailer button, with no tap and no upright request',
+        (tester) async {
+      await openDetails(tester);
+      await tester.tap(find.text('Play trailer'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      straightToLandscape();
+      await close(tester);
+    });
+
+    testWidgets('a clip in the videos row', (tester) async {
+      TmdbService.useClient(
+          Dio()..httpClientAdapter = _Tmdb(clips: true));
+      await openDetails(tester);
+      final clip = find.text('Teaser clip');
+      await tester.ensureVisible(clip);
+      await later(tester);
+      await tester.tap(clip);
+      await later(tester);
+      expect(find.byType(TrailerFullScreenDialog), findsOneWidget);
+      straightToLandscape();
+      await close(tester);
+    });
+
+    testWidgets("the floating window's Full screen keeps the place",
+        (tester) async {
+      await goFull(tester, wide);
+      expect((await popOut(tester)).startSeconds, 12.5);
+      orientations.clear();
+      await tester.tap(find.byTooltip('Full screen'));
+      await later(tester);
+      await page(tester);
+      tester.takeException(); // the package's controls overflow the mini player
+      expect(find.byType(FloatingTrailerPlayer), findsNothing);
+      straightToLandscape();
+      expect(started(), contains('"startSeconds":12.5'));
+      await close(tester);
+    });
+
+    testWidgets('the small window straight from full screen', (tester) async {
+      final sent = calls();
+      await goFull(tester, wide);
+      sent.clear();
+      await tester.tapAt(const Offset(300, 200));
+      await later(tester);
+      for (final button in [smallWindow, find.byTooltip('Exit full screen')]) {
+        final rect = tester.getRect(button);
+        expect(rect.overlaps(video(tester)), isFalse);
+        expect(rect.shortestSide, 48);
+      }
+      // Nothing may go wrong while one player hands over to the other. The
+      // window is too narrow for the package's controls, which is not new.
+      final errors = <String>[];
+      final report = FlutterError.onError;
+      FlutterError.onError = (e) => errors.add(e.exceptionAsString());
+      await tester.tap(smallWindow);
+      await later(tester);
+      FlutterError.onError = report;
+      expect(errors.where((e) => !e.contains('overflowed')), isEmpty);
+      await turned(tester, upright);
+      expect(find.byType(TrailerFullScreenDialog), findsNothing);
+      expect(orientations.last.first, contains('portrait'));
+      expect(sent, contains('resetBrightness'));
+      // The player in the window is on show, not hidden by the package.
+      await page(tester);
+      tester.takeException(); // the package's controls overflow the mini player
+      final mini = find.descendant(
+          of: find.byType(FloatingTrailerPlayer),
+          matching: find.byType(YoutubePlayer));
+      expect(mini, findsOneWidget);
+      expect(
+          find.ancestor(
+              of: find.byKey(fakeWebViewKey),
+              matching: find.byWidgetPredicate(
+                  (w) => w is Opacity && w.opacity == 0)),
+          findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('the info panel also leads to the upright view',
+        (tester) async {
+      await goFull(tester, wide);
+      await tester.tapAt(const Offset(300, 200));
+      await later(tester);
+      await tester.tap(find.byTooltip('Exit full screen'));
+      await turned(tester, upright);
+      expect(orientations.last.first, contains('portrait'));
+      expect(closeButton, findsOneWidget);
+      await close(tester);
+    });
+
+    for (final (name, leave) in <(String, Future<void> Function(WidgetTester))>[
+      ('Back', (t) async => t.binding.handlePopRoute()),
+      (
+        "the player's button",
+        (t) => t.tap(find.byIcon(Icons.fullscreen_exit_rounded))
+      ),
+    ]) {
+      testWidgets('after $name it stays upright until asked', (tester) async {
+        await goFull(tester, wide);
+        if (name != 'Back') {
+          await tester.tapAt(const Offset(403, 30)); // show the controls
+          await later(tester);
+        }
+        await leave(tester);
+        await turned(tester, upright);
+        orientations.clear();
+        web.send({'StateChange': 2});
+        web.send({'StateChange': 1});
+        await later(tester);
+        // Even held sideways.
+        await turned(tester, wide);
+        await turned(tester, upright);
+        expect(orientations, isEmpty);
+        expect(closeButton, findsOneWidget);
+        expect(web.loads, 1);
+        await tester.tap(find.byTooltip('Fullscreen'));
+        await later(tester);
+        expect(orientations.last.first, contains('landscape'));
+        await close(tester);
+      });
+    }
+
+    /// The upright view, with a button that can really be tapped.
+    Future<void> uprightWithMessage(WidgetTester tester, String message) async {
+      await turned(tester, upright);
+      expect(orientations.last.first, contains('portrait'));
+      expect(find.text(message), findsOneWidget);
+      expect(inYoutube.hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Fullscreen'), findsNothing);
+      expect(closeButton.hitTestable(), findsOneWidget);
+    }
+
+    testWidgets('a trailer that times out turns upright', (tester) async {
+      final sent = calls();
+      await openDetails(tester);
+      await tester.tap(find.text('Play trailer'));
+      await later(tester);
+      await turned(tester, wide);
+      sent.clear();
+      await tester.pump(const Duration(seconds: 10));
+      await uprightWithMessage(tester, "Couldn't load trailer in-app");
+      expect(sent, contains('resetBrightness'));
+      await close(tester);
+    });
+
+    testWidgets('a trailer refused at once turns upright', (tester) async {
+      await openDetails(tester);
+      await tester.tap(find.text('Play trailer'));
+      await later(tester);
+      await page(tester);
+      web.send({'PlayerError': 150});
+      await later(tester);
+      await uprightWithMessage(tester, "Can't play this trailer in-app");
+      await close(tester);
+    });
+
+    testWidgets('a trailer that fails while playing turns upright',
+        (tester) async {
+      await goFull(tester, wide);
+      web.send({'PlayerError': 150});
+      await later(tester);
+      await uprightWithMessage(tester, "Can't play this trailer in-app");
+      await close(tester);
+    });
+
+    testWidgets('while loading, the message is beside or under the video',
+        (tester) async {
+      for (final size in const [wide, Size(640, 360)]) {
+        await openDetails(tester);
+        await tester.tap(find.text('Play trailer'));
+        await later(tester);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        turn(tester, size);
+        await later(tester);
+        // No web view yet, so the video's place comes from the player.
+        final place = tester.getRect(player);
+        expect(find.text('Loading trailer...'), findsOneWidget);
+        expect(inYoutube.hitTestable(), findsOneWidget);
+        expect(tester.getRect(inYoutube).overlaps(place), isFalse);
+        expect(find.byTooltip('Exit full screen').hitTestable(), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Exit full screen'));
+        turn(tester, upright);
+        await later(tester);
+        expect(orientations.last.first, contains('portrait'));
+        expect(inYoutube.hitTestable(), findsOneWidget);
+        expect(tester.getRect(inYoutube).top,
+            greaterThanOrEqualTo(tester.getRect(player).bottom));
+        await close(tester);
+        tester.takeException();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+        tester.view.reset();
+      }
+    });
   });
 
   group('swipes in full screen', () {
