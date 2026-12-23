@@ -44,12 +44,46 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
   bool _isSearching = false;
   bool _isSaving = false;
 
+  // Editing: the saved favourites not (yet) loaded. They are kept on saving.
+  late final List<int> _unloadedMovies, _unloadedTv;
+  late bool _loadingSaved = widget.isEditing;
+
   @override
   void initState() {
     super.initState();
+    final profile = HiveService.getProfile();
+    _unloadedMovies =
+        widget.isEditing ? [...profile.tasteSeedMovieIds] : <int>[];
+    _unloadedTv = widget.isEditing ? [...profile.tasteSeedTvIds] : <int>[];
+    if (widget.isEditing) _loadSaved();
     _loadMore();
     _fetchWatchedIds();
     _scrollController.addListener(_onScroll);
+  }
+
+  /// Shows the saved favourites as already picked.
+  Future<void> _loadSaved() async {
+    // A provider cannot change while the first frame is being built.
+    await null;
+    if (!mounted) return;
+    ref
+        .read(onboardingProvider.notifier)
+        .startEditing(HiveService.getProfile().selectedMoodIds);
+    final found = await Future.wait<MediaItem?>([
+      for (final id in _unloadedMovies)
+        TmdbService.getMovieDetails(id)
+            .then((m) => m == null ? null : MediaItem.movie(m)),
+      for (final id in _unloadedTv)
+        TmdbService.getTvDetails(id)
+            .then((s) => s == null ? null : MediaItem.tv(s)),
+    ]);
+    if (!mounted) return;
+    final saved = found.nonNulls.toList();
+    for (final item in saved) {
+      (item.isTv ? _unloadedTv : _unloadedMovies).remove(item.id);
+    }
+    ref.read(onboardingProvider.notifier).addSaved(saved);
+    setState(() => _loadingSaved = false);
   }
 
   Future<void> _fetchWatchedIds() async {
@@ -115,7 +149,9 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
   Future<void> _loadMore() async {
     setState(() => _isLoading = true);
 
-    final moodIds = ref.read(onboardingProvider).selectedMoodIds;
+    final moodIds = widget.isEditing
+        ? HiveService.getProfile().selectedMoodIds
+        : ref.read(onboardingProvider).selectedMoodIds;
     List<MediaItem> newItems = [];
 
     final genreIds = <int>{};
@@ -180,7 +216,8 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
         profile.selectedMoodIds = onboarding.selectedMoodIds;
         await HiveService.saveProfile(profile);
       } else {
-        await ref.read(onboardingProvider.notifier).completeOnboarding();
+        await ref.read(onboardingProvider.notifier).completeOnboarding(
+            keepMovieIds: _unloadedMovies, keepTvIds: _unloadedTv);
       }
     } catch (e) {
       // Saved on the phone first, so a failed sync must not block the user.
@@ -196,27 +233,31 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(onboardingProvider);
     final picks = state.tasteMedia;
-    final remaining = 3 - picks.length;
+    final kept = _unloadedMovies.length + _unloadedTv.length;
+    final remaining = 3 - picks.length - kept;
+    final canSave = !_loadingSaved && remaining <= 0;
 
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
           tooltip: 'Back',
           icon: const Icon(LucideIcons.chevronLeft, size: 24),
-          onPressed: () => context.canPop()
-              ? context.pop()
-              : context.go('/onboarding/mood'),
+          onPressed: () =>
+              context.canPop() ? context.pop() : context.go('/onboarding/mood'),
         ),
-        title: Text('STEP 02 / 02', style: AppTheme.kicker()),
+        title: Text(widget.isEditing ? 'YOUR FAVORITES' : 'STEP 02 / 02',
+            style: AppTheme.kicker()),
         actions: [
-          if (!state.canProceedFromTaste)
+          if (!canSave && !_loadingSaved)
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: TextButton(
                 onPressed: _isSaving ? null : _finish,
                 child: Text(_hasFavorites && picks.isEmpty
                     ? 'Keep my favorites'
-                    : 'Skip'),
+                    : widget.isEditing
+                        ? 'Save'
+                        : 'Skip'),
               ),
             ),
         ],
@@ -312,9 +353,13 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
                     SizedBox(
                       width: 152,
                       child: BusyButton(
-                        label: remaining > 0 ? 'Pick $remaining more' : 'Start',
+                        label: remaining > 0
+                            ? 'Pick $remaining more'
+                            : widget.isEditing
+                                ? 'Save'
+                                : 'Start',
                         busy: _isSaving,
-                        onPressed: state.canProceedFromTaste ? _finish : null,
+                        onPressed: canSave ? _finish : null,
                       ),
                     ),
                   ],
@@ -411,7 +456,8 @@ class _PickTile extends StatelessWidget {
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: AppTheme.lineStrong),
                     ),
-                    child: Text('Watched', style: AppTheme.text(13, weight: 700)),
+                    child:
+                        Text('Watched', style: AppTheme.text(13, weight: 700)),
                   ),
                 ),
               if (selected) ...[
