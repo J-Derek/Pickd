@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:collection';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_card_swiper/flutter_card_swiper.dart';
@@ -59,8 +63,83 @@ class _MediaDeckState extends State<MediaDeck> {
   // One widget per card, so a drag moves the poster without rebuilding it.
   final _posters = <(MediaItem, bool), Widget>{};
 
+  // How long a card takes to leave, to come back or to settle.
+  static const _flight = Duration(milliseconds: 140);
+
+  // The swiper loses touches and button presses made while a card is moving, so
+  // the deck holds them and does them when it lands. A null move is an undo.
+  final _flying = ValueNotifier(false);
+  final _waiting = Queue<CardSwiperDirection?>();
+  final _touches = <int, Offset>{};
+  Timer? _stuck;
+  int _frontX = 0, _frontY = 0;
+  int _undoable = 0;
+  // Set while an undone card is on its way back, then once it has been seen away.
+  bool _returning = false, _away = false;
+
+  void _move(CardSwiperDirection? direction) {
+    if (_flying.value) return _waiting.add(direction);
+    if (_index >= widget.items.length) return;
+    if (direction == null) {
+      if (_undoable == 0) return;
+      _returning = true;
+      _away = false;
+      _controller.undo();
+    } else {
+      _controller.swipe(direction);
+    }
+    _takeOff();
+  }
+
+  void _takeOff() {
+    _flying.value = true;
+    _stuck?.cancel();
+    // Only so that the deck can never stay locked: a flight ends when the swiper
+    // says so, however slow the frames are.
+    _stuck = Timer(const Duration(seconds: 1), _land);
+  }
+
+  void _land() {
+    _stuck?.cancel();
+    _returning = false;
+    if (!mounted) return;
+    _flying.value = false;
+    if (_waiting.isNotEmpty) _move(_waiting.removeFirst());
+  }
+
+  void _onPointerUp(PointerUpEvent event) {
+    final start = _touches.remove(event.pointer);
+    if (start != null) {
+      // A swipe made while the last card was leaving. The finger travels as far
+      // as the swiper itself asks for.
+      final moved = event.position - start;
+      const enough = 60 + kPanSlop;
+      if (moved.dx.abs() > enough) {
+        _move(moved.dx > 0
+            ? CardSwiperDirection.right
+            : CardSwiperDirection.left);
+      } else if (widget.allDirections && moved.dy.abs() > enough) {
+        _move(moved.dy > 0
+            ? CardSwiperDirection.bottom
+            : CardSwiperDirection.top);
+      }
+      return;
+    }
+    // The swiper has this one. Once it has acted, see whether the card left.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // x and y are percentages of the swipe threshold.
+      if (mounted && !_flying.value &&
+          (_frontX.abs() > 100 || _frontY.abs() > 100)) {
+        _takeOff();
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   @override
   void dispose() {
+    _stuck?.cancel();
+    _flying.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -73,14 +152,20 @@ class _MediaDeckState extends State<MediaDeck> {
     setState(() {
       _index = current ?? previous + 1;
       _swiped = true;
+      _undoable++;
     });
+    // After the frame, when the swiper is ready for the next one.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _land());
     return true;
   }
 
   bool _onUndo(int? _, int restored, CardSwiperDirection direction) {
     HapticFeedback.lightImpact();
     widget.onUndo(widget.items[restored], direction);
-    setState(() => _index = restored);
+    setState(() {
+      _index = restored;
+      _undoable--;
+    });
     return true;
   }
 
@@ -202,34 +287,63 @@ class _MediaDeckState extends State<MediaDeck> {
             margin: const EdgeInsets.only(top: 8),
             width: height / 1.5,
             height: height,
-            child: CardSwiper(
-              controller: _controller,
-              cardsCount: items.length,
-              initialIndex: _index,
-              numberOfCardsDisplayed: items.length < 2 ? items.length : 2,
-              isLoop: false,
-              padding: EdgeInsets.zero,
-              maxAngle: 9,
-              threshold: 60,
-              scale: .94,
-              backCardOffset: Offset(0, height * .025 + peek),
-              allowedSwipeDirection: widget.allDirections
-                  ? const AllowedSwipeDirection.all()
-                  : const AllowedSwipeDirection.symmetric(horizontal: true),
-              onSwipe: _onSwipe,
-              onUndo: _onUndo,
-              cardBuilder: (context, index, x, y) => _DeckCard(
-                item: items[index],
-                isFront: index == _index,
-                poster: _posters[(items[index], index == _index)] ??= RepaintBoundary(
-                  child: Poster(items[index],
-                      radius: AppTheme.radiusPosterHero,
-                      elevated: index == _index),
+            child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (event) {
+                if (_flying.value) _touches[event.pointer] = event.position;
+              },
+              onPointerUp: _onPointerUp,
+              onPointerCancel: (event) => _touches.remove(event.pointer),
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _flying,
+                builder: (context, flying, child) =>
+                    IgnorePointer(ignoring: flying, child: child),
+                child: CardSwiper(
+                  controller: _controller,
+                  cardsCount: items.length,
+                  initialIndex: _index,
+                  numberOfCardsDisplayed: items.length < 2 ? items.length : 2,
+                  isLoop: false,
+                    duration: _flight,
+                  padding: EdgeInsets.zero,
+                  maxAngle: 9,
+                  threshold: 60,
+                  scale: .94,
+                  backCardOffset: Offset(0, height * .025 + peek),
+                  allowedSwipeDirection: widget.allDirections
+                      ? const AllowedSwipeDirection.all()
+                      : const AllowedSwipeDirection.symmetric(horizontal: true),
+                  onSwipe: _onSwipe,
+                  onUndo: _onUndo,
+                  cardBuilder: (context, index, x, y) {
+                      if (index == _index) {
+                        _frontX = x;
+                        _frontY = y;
+                        // An undo reports no end: it is over when the card,
+                        // having been away, is back in its place.
+                        if (_returning && (x != 0 || y != 0)) {
+                          _away = true;
+                        } else if (_returning && _away) {
+                          _away = false;
+                          WidgetsBinding.instance
+                              .addPostFrameCallback((_) => _land());
+                        }
+                      }
+                      return _DeckCard(
+                    item: items[index],
+                    isFront: index == _index,
+                    poster: _posters[(items[index], index == _index)] ??= RepaintBoundary(
+                      child: Poster(items[index],
+                          radius: AppTheme.radiusPosterHero,
+                          elevated: index == _index),
+                    ),
+                    dragX: (x / 100).clamp(-1.0, 1.0).toDouble(),
+                    dragY: widget.allDirections
+                        ? (y / 100).clamp(-1.0, 1.0).toDouble()
+                        : 0,
+                  );
+                    },
                 ),
-                dragX: (x / 100).clamp(-1.0, 1.0).toDouble(),
-                dragY: widget.allDirections
-                    ? (y / 100).clamp(-1.0, 1.0).toDouble()
-                    : 0,
               ),
             ),
           ),
@@ -250,25 +364,25 @@ class _MediaDeckState extends State<MediaDeck> {
             _RailSquareAction(
               icon: LucideIcons.undo2,
               label: 'Undo',
-              onPressed: _controller.undo,
+              onPressed: () => _move(null),
             ),
             const SizedBox(width: 8),
             _RailSquareAction(
               icon: LucideIcons.x,
               label: 'Skip',
               iconColor: AppTheme.error,
-              onPressed: () => _controller.swipe(CardSwiperDirection.left),
+              onPressed: () => _move(CardSwiperDirection.left),
             ),
             const SizedBox(width: 8),
             _RailSavePill(
-              onPressed: () => _controller.swipe(CardSwiperDirection.right),
+              onPressed: () => _move(CardSwiperDirection.right),
             ),
             if (widget.allDirections) ...[
               const SizedBox(width: 8),
               _RailSquareAction(
                 icon: LucideIcons.eye,
                 label: 'Seen it',
-                onPressed: () => _controller.swipe(CardSwiperDirection.top),
+                onPressed: () => _move(CardSwiperDirection.top),
               ),
             ],
           ],
