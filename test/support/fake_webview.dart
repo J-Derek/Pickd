@@ -13,6 +13,9 @@ class FakeWebViews extends WebViewPlatform {
   /// How often a trailer page was loaded: more than once means it restarted.
   int loads = 0;
 
+  /// The position the player reports.
+  double time = 12.5;
+
   /// The JavaScript sent to the player.
   final List<String> scripts = [];
 
@@ -72,7 +75,7 @@ class _Controller
   @override
   Future<Object> runJavaScriptReturningResult(String javaScript) async =>
       switch (javaScript) {
-        _ when javaScript.contains('getCurrentTime') => 12.5,
+        _ when javaScript.contains('getCurrentTime') => _views.time,
         _ when javaScript.contains('getDuration') => 100,
         _ when javaScript.contains('getVideoData') =>
           '{"video_id": "abcdefghijk", "author": "", "title": ""}',

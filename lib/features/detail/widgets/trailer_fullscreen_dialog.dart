@@ -16,6 +16,8 @@ import '../../../core/widgets/media_meta.dart';
 import '../../../core/widgets/motion.dart';
 
 /// Full-screen Cinema Darkroom trailer player with timestamp handoff and YouTube fallback.
+/// It opens in full screen; leaving that shows the upright view. A browser only
+/// allows full screen after a tap, so on the web it opens upright.
 /// The player package draws the controls and holds the fullscreen state. It draws
 /// both in the nearest [Overlay], so the player gets one of its own: that keeps
 /// them on the video, and leaves the space beside it to this screen.
@@ -81,10 +83,6 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-    ]);
     _controller = YoutubePlayerController.fromVideoId(
       videoId: widget.videoId,
       autoPlay: true,
@@ -99,6 +97,7 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
     _loadTimer = Timer(const Duration(seconds: 10), () {
       if (mounted && !_ready) {
         setState(() => _timedOut = true);
+        _leaveIfFailed();
       }
     });
     // Runs for both the header button and the player's own fullscreen button.
@@ -118,13 +117,31 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
             _timedOut = false;
             _error = value.error;
           });
+          _leaveIfFailed();
         }
         return;
       }
       if (mounted && value.error != _error) {
         setState(() => _error = value.error);
+        _leaveIfFailed();
       }
     });
+    // Once, here: tied to playback it could pull the viewer back in.
+    if (kIsWeb) {
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+      ]);
+    } else {
+      _controller.enterFullScreen();
+    }
+  }
+
+  /// The message and its button are upright, so the phone must be too.
+  void _leaveIfFailed() {
+    if (_full && (_error != YoutubeError.none || _timedOut)) {
+      _controller.exitFullScreen();
+    }
   }
 
   @override
@@ -395,8 +412,12 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
 
   Future<void> _popOut() async {
     HapticFeedback.lightImpact();
-    final time = await _controller.currentTime;
+    // Until then there is no position to ask for, and asking can wait for good.
+    final time =
+        _ready ? await _controller.currentTime : widget.startSeconds;
     if (!mounted) return;
+    // Or the package still counts a full-screen player, and hides the new one.
+    if (_full) _controller.exitFullScreen();
     Navigator.of(context).pop(('popout', time));
   }
 
@@ -428,7 +449,7 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
         bottom: !full,
         child: Column(
           children: [
-            if (!full) _header(),
+            if (!full) _header(failed),
             Expanded(
               child: failed
                   ? Center(child: _errorFallback())
@@ -449,7 +470,9 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
         applyBoxFit(BoxFit.contain, const Size(16, 9), size).destination,
         Offset.zero & size);
     // Screen readers cannot tap to open the info, so there it stays open.
-    final wanted = _info || MediaQuery.accessibleNavigationOf(context);
+    // Loading uses that place too: behind the player nothing can be seen.
+    final wanted =
+        !_ready || _info || MediaQuery.accessibleNavigationOf(context);
     final room = size.width - left - _stripWidth - right;
     // Too narrow only while the phone is still turning, or in a split screen.
     final info =
@@ -474,7 +497,15 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
       child: Stack(
         children: [
           // Everything else comes before the video, so nothing can cover it.
-          if (!_ready) Center(child: _loadingFallback()),
+          if (!_ready && !info)
+            Positioned(
+              left: 0,
+              right: 0,
+              // Under the video where there is room: the player covers its own area.
+              top: size.height - video.bottom >= 150 ? video.bottom : 0,
+              bottom: 0,
+              child: Center(child: _loadingFallback()),
+            ),
           if (full && video.left - left >= 28)
             Positioned.fromRect(
               rect: Rect.fromLTRB(left, 0, video.left, size.height),
@@ -529,26 +560,33 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
             Positioned.fromRect(
               rect: Rect.fromLTRB(
                   video.right + 16, 0, size.width - right, size.height),
-              child: Semantics(
-                label: 'Volume',
-                value: '${(_volume * 100).round()}%',
-                increasedValue:
-                    '${((_volume + 0.1).clamp(0.0, 1.0) * 100).round()}%',
-                decreasedValue:
-                    '${((_volume - 0.1).clamp(0.0, 1.0) * 100).round()}%',
-                onIncrease: () => _stepVolume(0.1),
-                onDecrease: () => _stepVolume(-0.1),
-                child: MetaData(
-                  key: const Key('volume_strip'),
-                  behavior: HitTestBehavior.opaque,
-                  child: _showVolume
-                      ? _sideMeter(
-                          icon: _volume <= 0.01
-                              ? LucideIcons.volumeX
-                              : LucideIcons.volume2,
-                          value: _volume,
-                        )
-                      : StaggeredReveal(index: 0, child: _filmInfo()),
+              child: Padding(
+                padding: EdgeInsets.only(bottom: edges.bottom),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: !_ready && !_showVolume
+                          ? Center(
+                              child: SingleChildScrollView(
+                                  child: _loadingFallback(beside: true)))
+                          : _volumePanel(),
+                    ),
+                    Row(
+                      children: [
+                        _headerOrb(
+                          tooltip: 'Exit full screen',
+                          icon: LucideIcons.minimize2,
+                          onTap: () => _controller.exitFullScreen(),
+                        ),
+                        const SizedBox(width: 8),
+                        _headerOrb(
+                          tooltip: 'Keep playing while I browse',
+                          icon: Icons.picture_in_picture_alt_rounded,
+                          onTap: _popOut,
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -589,6 +627,29 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// The film info, or the volume meter while a swipe changes it.
+  Widget _volumePanel() {
+    return Semantics(
+      label: 'Volume',
+      value: '${(_volume * 100).round()}%',
+      increasedValue: '${((_volume + 0.1).clamp(0.0, 1.0) * 100).round()}%',
+      decreasedValue: '${((_volume - 0.1).clamp(0.0, 1.0) * 100).round()}%',
+      onIncrease: () => _stepVolume(0.1),
+      onDecrease: () => _stepVolume(-0.1),
+      child: MetaData(
+        key: const Key('volume_strip'),
+        behavior: HitTestBehavior.opaque,
+        child: _showVolume
+            ? _sideMeter(
+                icon:
+                    _volume <= 0.01 ? LucideIcons.volumeX : LucideIcons.volume2,
+                value: _volume,
+              )
+            : StaggeredReveal(index: 0, child: _filmInfo()),
       ),
     );
   }
@@ -661,10 +722,10 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
     );
   }
 
-  Widget _loadingFallback() {
+  Widget _loadingFallback({bool beside = false}) {
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+      margin: EdgeInsets.symmetric(horizontal: beside ? 0 : AppTheme.gutter),
+      padding: EdgeInsets.symmetric(horizontal: beside ? 8 : 20, vertical: 18),
       decoration: BoxDecoration(
         color: AppTheme.bgSurface,
         borderRadius: BorderRadius.circular(AppTheme.radius),
@@ -736,7 +797,7 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
     );
   }
 
-  Widget _header() {
+  Widget _header(bool failed) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 12, 8),
       child: Row(
@@ -758,12 +819,15 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
             ),
           ),
           const SizedBox(width: 8),
-          _headerOrb(
-            tooltip: 'Fullscreen',
-            icon: Icons.fullscreen_rounded,
-            onTap: () => _controller.enterFullScreen(),
-          ),
-          const SizedBox(width: 8),
+          // With no video there is nothing to turn the phone for.
+          if (!failed) ...[
+            _headerOrb(
+              tooltip: 'Fullscreen',
+              icon: Icons.fullscreen_rounded,
+              onTap: () => _controller.enterFullScreen(),
+            ),
+            const SizedBox(width: 8),
+          ],
           _headerOrb(
             tooltip: 'Open in YouTube',
             icon: LucideIcons.externalLink,

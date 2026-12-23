@@ -2,7 +2,7 @@
 
 ## Latest status (23 December): start here
 
-**23 December, lag fixes (branch `claude/lag-hunt-0d7e61`, local only, not merged):** seven fixes from the findings below, one commit each. 205/205 tests, only the `anonKey` note. **Not tried on a phone, and no APK built.**
+**23 December, lag fixes (branch `claude/lag-hunt-0d7e61`, checked and merged into `dev`):** seven fixes from the findings below, one commit each. 205/205 tests, only the `anonKey` note. **Not tried on a phone, and no APK built.**
 
 | Fix | Before | After (computer counts) |
 |---|---|---|
@@ -36,6 +36,16 @@
 - **Not causes:** no screen works while idle, no hidden player stays alive, and unused code is left out of the app when built.
 - **Unused:** packages `riverpod_annotation`, `freezed_annotation`, `json_annotation`, `equatable`, `freezed`, `riverpod_generator`, `json_serializable`; `assets/logo.jpg` (0.42 MB). About 23 of the APK's 69 MB is for emulators only (x86_64).
 - **Needs the phone:** real frame times, and Impeller against Skia. A script and two separate test apps are ready on 21's computer. They install beside the beta and do not touch its data.
+
+**23 December, trailers open in full screen (branch `claude/trailer-opens-fullscreen-8ef7b3` from `dev` `9cf9e06`, merged into `dev` as pull request 11, 201/201 tests, only the `anonKey` note, no APK built, not tried on a phone):**
+
+- The Trailer button, a clip and the floating window's "Full screen" open sideways at once; a start position is kept. Full screen is entered once, when the dialog opens, so nothing pulls the viewer back in. On the web it opens upright as before (a browser needs a tap); that branch was only read, not run.
+- Ways out: the player's own button, Android Back, or two buttons in the bar beside the video (upright view, small window), shown with the film info by a tap. Upright is unchanged; Back again closes.
+- A trailer that fails or times out turns the phone upright, with the message and "Open in YouTube"; the header's full screen button is hidden then. While loading, the message is beside the video (under it when upright). Before, it sat behind the player and could not be seen.
+- Popping out straight from full screen leaves full screen first, or the package hides the new small window.
+- Phone check: the upright flash when opening, autoplay while the phone turns during loading, small window straight from full screen, airplane-mode timeout, the two buttons clear of the camera and gesture areas.
+- Picture-in-picture outside the app: not added, and not clearly allowed. The installed player packages have no support for it (Android offers it per activity, so it would need native work). YouTube bars background play, with the example of videos playing when the window is "closed or minimized" ([guide](https://developers.google.com/youtube/terms/developer-policies-guide)); the pages checked never mention picture-in-picture.
+- Older issue noticed: YouTube asks for players of at least 200 x 200 ([minimum functionality](https://developers.google.com/youtube/terms/required-minimum-functionality)); the small window is under 200 high at every size.
 
 **23 December, crash reports (Sentry), build 2.0.0+3 (branch `claude/sentry-crash-reports-c4bf8a`, not merged when written):** the speed fixes (pull request 8) and the trailer swipes (pull request 9) are merged into `dev` (`b82b30d`). On top of that, `sentry_flutter` 10 sends crash and app-not-responding reports from release builds that have `SENTRY_DSN` (in `scripts/keys.local.json`, Sentry project in the EU region). Without the address, or in a debug build, the app starts as before. If Sentry fails or takes over 2 seconds, the app starts anyway. 189/189 tests, only the `anonKey` note. **Not tried on a phone: no crash has been sent from Android.**
 
