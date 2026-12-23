@@ -52,9 +52,10 @@ class _SwipeHistoryScreenState extends ConsumerState<SwipeHistoryScreen> {
                         .asNameMap()[_history[index]['action']] ??
                     SwipeAction.skip;
                 final (label, textColor, bgColor) = switch (action) {
-                  SwipeAction.save => ('SAVED', AppTheme.pick, AppTheme.pickTint),
+                  // Heart is a swipe down from an older version: it saved too.
+                  SwipeAction.save ||
                   SwipeAction.heart =>
-                    ('LOVED', AppTheme.love, AppTheme.errorTint),
+                    ('SAVED', AppTheme.pick, AppTheme.pickTint),
                   SwipeAction.watched =>
                     ('SEEN', AppTheme.textPrimary, AppTheme.bgElevated),
                   SwipeAction.skip =>

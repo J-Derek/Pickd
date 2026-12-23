@@ -30,7 +30,7 @@ class MediaDeck extends StatefulWidget {
   /// Shown once every card has been swiped.
   final Widget end;
 
-  /// Adds the up and down gestures and the "Seen it" button.
+  /// Adds the up gesture and the "Seen it" button. Down does nothing.
   final bool allDirections;
 
   /// Short how-to line, shown until the first swipe.
@@ -125,10 +125,8 @@ class _MediaDeckState extends State<MediaDeck> {
         _move(moved.dx > 0
             ? CardSwiperDirection.right
             : CardSwiperDirection.left);
-      } else if (widget.allDirections && moved.dy.abs() > enough) {
-        _move(moved.dy > 0
-            ? CardSwiperDirection.bottom
-            : CardSwiperDirection.top);
+      } else if (widget.allDirections && moved.dy < -enough) {
+        _move(CardSwiperDirection.top);
       }
       return;
     }
@@ -325,7 +323,8 @@ class _MediaDeckState extends State<MediaDeck> {
                   scale: .94,
                   backCardOffset: Offset(0, height * .025 + peek),
                   allowedSwipeDirection: widget.allDirections
-                      ? const AllowedSwipeDirection.all()
+                      ? const AllowedSwipeDirection.only(
+                          left: true, right: true, up: true)
                       : const AllowedSwipeDirection.symmetric(horizontal: true),
                   onSwipe: _onSwipe,
                   onUndo: _onUndo,
@@ -436,9 +435,7 @@ class _DeckCard extends StatelessWidget {
                 ? ('LIKED', Icons.favorite_rounded, AppTheme.pick)
                 : ('SAVED', Icons.bookmark_rounded, AppTheme.pick))
             : ('SKIP', LucideIcons.x, AppTheme.error))
-        : (dragY < 0
-            ? ('SEEN IT', LucideIcons.eye, AppTheme.textPrimary)
-            : ('LOVE IT', Icons.favorite_rounded, AppTheme.love));
+        : ('SEEN IT', LucideIcons.eye, AppTheme.textPrimary);
     void open() => context.push('/movie/${item.id}', extra: item);
 
     return Semantics(

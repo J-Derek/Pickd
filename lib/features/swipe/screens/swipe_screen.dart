@@ -63,7 +63,6 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
   SwipeAction _actionFor(CardSwiperDirection direction) => switch (direction) {
         CardSwiperDirection.right => SwipeAction.save,
         CardSwiperDirection.top => SwipeAction.watched,
-        CardSwiperDirection.bottom => SwipeAction.heart,
         _ => SwipeAction.skip,
       };
 
