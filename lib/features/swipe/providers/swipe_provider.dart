@@ -6,6 +6,7 @@ import '../../../core/services/discovery_service.dart';
 import '../../../core/services/hive_service.dart';
 import '../../../core/services/supabase_auth_service.dart';
 import '../../../core/services/supabase_db_service.dart';
+import '../../../core/services/tmdb_service.dart';
 import '../../watchlist/providers/watchlist_provider.dart';
 import '../../watchlist/providers/watched_vault_provider.dart';
 
@@ -75,26 +76,32 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
   // The signed-in account's lists, so taste follows the user to a new phone.
   List<Map<String, dynamic>> _accountRows = const [];
 
-  // Set by Reset recommendations: taste falls back to favourites until the account changes.
-  bool _accountTasteOff = false;
-
-  /// After Reset recommendations the account's lists no longer shape the deck.
-  void forgetAccountTaste() => _accountTasteOff = true;
-
-  Future<List<Map<String, dynamic>>> _accountLikes() async {
+  /// After Reset recommendations only what the account saves from now on shapes
+  /// the picks, also after a restart.
+  Future<void> forgetAccountTaste() async {
     final user = ref.read(currentUserProvider);
-    if (user == null || _accountTasteOff) return const [];
+    if (user != null) await HiveService.setTasteResetAt(user.id, DateTime.now());
+  }
+
+  /// The account's lists as taste rows, for Discover and Hidden gems. Rows from
+  /// before the last Reset are left out.
+  Future<List<Map<String, dynamic>>> accountLikes() async {
+    final user = ref.read(currentUserProvider);
+    if (user == null) return const [];
+    final resetAt = HiveService.getTasteResetAt(user.id);
     try {
       final rows = await ref.read(supabaseDbServiceProvider).getWatchlist(user.id);
       return [
         for (final r in rows)
-          {
-            'mediaType': r['media_type'],
-            'id': r['media_id'],
-            'action': r['is_watched'] == true ? 'watched' : 'save',
-            'rating': r['rating'],
-            'timestamp': r['created_at'],
-          },
+          if (resetAt == null ||
+              (DateTime.tryParse('${r['created_at']}')?.isAfter(resetAt) ?? false))
+            {
+              'mediaType': r['media_type'],
+              'id': r['media_id'],
+              'action': r['is_watched'] == true ? 'watched' : 'save',
+              'rating': r['rating'],
+              'timestamp': r['created_at'],
+            },
       ];
     } catch (e) {
       debugPrint('Supabase taste fetch failed, using local Hive: $e');
@@ -125,9 +132,18 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
     _loadingMore = false;
     _removed.clear();
     state = state.copyWith(isLoading: true, error: null, filter: activeFilter, deck: const []);
+    String? cacheKey;
     try {
       final profile = HiveService.getProfile();
-      final likes = _accountLikes();
+      cacheKey = HiveService.deckCacheKey(
+        filter: activeFilter.name,
+        moodIds: profile.selectedMoodIds,
+        providerIds: HiveService.getStreamingProviderIds(),
+        watchRegion: HiveService.getWatchRegion(),
+        shortRuntimeOnly: HiveService.getShortRuntimeOnly(),
+        allowOldMovies: profile.allowOldMovies,
+      );
+      final likes = accountLikes();
       final seenKeys = await _seenKeys();
       _accountRows = await likes;
       final deck = await DiscoveryService.buildDeck(
@@ -140,9 +156,37 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
         accountRows: _accountRows,
       );
       if (!mounted || load != _load) return;
+      if (!gemsMode && deck.isNotEmpty) {
+        HiveService.saveCachedDeck(deck, cacheKey: cacheKey);
+      }
+      if (!gemsMode && deck.isEmpty) {
+        final reachable = await TmdbService.isReachable();
+        if (!mounted || load != _load) return;
+        if (!reachable) {
+          final cached = HiveService.getCachedDeck(cacheKey: cacheKey)
+              .where((m) => !seenKeys.contains(m.mediaKey))
+              .toList();
+          if (cached.isNotEmpty) {
+            state = state.copyWith(deck: cached, isLoading: false);
+            return;
+          }
+        }
+      }
       state = state.copyWith(deck: deck, isLoading: false);
     } catch (e) {
       if (!mounted || load != _load) return;
+      if (!gemsMode && cacheKey != null) {
+        try {
+          final seen = HiveService.getSwipedKeys();
+          final cached = HiveService.getCachedDeck(cacheKey: cacheKey)
+              .where((m) => !seen.contains(m.mediaKey))
+              .toList();
+          if (cached.isNotEmpty) {
+            state = state.copyWith(deck: cached, isLoading: false);
+            return;
+          }
+        } catch (_) {}
+      }
       state = state.copyWith(
         isLoading: false,
         error: 'Something went wrong. Tap to retry.',
@@ -218,7 +262,6 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
 
   /// Starts again for a new account: the old deck is dropped and a new one loads.
   Future<void> resetForAccount() {
-    _accountTasteOff = false;
     state = state.copyWith(swipeCount: 0, gateShown: false);
     return loadDeck();
   }

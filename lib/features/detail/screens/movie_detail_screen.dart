@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/models/media_item.dart';
+import '../../../core/services/hive_service.dart';
 import '../../../core/services/tmdb_service.dart';
 import '../../../core/utils/tv_commitment.dart';
 import '../../../core/widgets/ambient_backdrop.dart';
@@ -188,6 +189,13 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
 
   bool get _isTv => _item?.isTv ?? false;
 
+  /// The detail response has no genre ids, the deck's copy does.
+  String _genresOf(MediaItem item) {
+    final original = widget.movieExtra;
+    return MediaMeta.genres(
+        item.genreIds.isEmpty && original is MediaItem ? original : item);
+  }
+
   // Drives the top bar only, so the page does not rebuild on every scroll tick.
   final _scroll = ScrollController();
   final _scrolled = ValueNotifier<bool>(false);
@@ -245,9 +253,11 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   }
 
   Future<void> _fetchWatchProviders() async {
+    final region = HiveService.getWatchRegion();
     final providers = _isTv
-        ? await TmdbService.getTvWatchProviders(widget.movieId)
-        : await TmdbService.getMovieWatchProviders(widget.movieId);
+        ? await TmdbService.getTvWatchProviders(widget.movieId, region: region)
+        : await TmdbService.getMovieWatchProviders(widget.movieId,
+            region: region);
     if (mounted) setState(() => _watchProviders = providers);
   }
 
@@ -272,7 +282,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
 
   Future<void> _openTrailer({String? videoId, double startSeconds = 0}) async {
     final key = videoId ?? _trailerKey;
-    if (key == null) return;
+    final item = _item;
+    if (key == null || item == null) return;
     if (_showFloatingTrailer) {
       setState(() => _showFloatingTrailer = false);
     }
@@ -282,7 +293,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
       useSafeArea: false,
       builder: (context) => TrailerFullScreenDialog(
         videoId: key,
-        title: _item?.title,
+        item: item,
+        genres: _genresOf(item),
         startSeconds: startSeconds,
       ),
     );
@@ -348,7 +360,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
       'https://www.themoviedb.org/${item.isTv ? 'tv' : 'movie'}/${item.id}');
 
   Uri _tmdbWatchUrl(MediaItem item) => Uri.parse(
-      'https://www.themoviedb.org/${item.isTv ? 'tv' : 'movie'}/${item.id}/watch');
+      'https://www.themoviedb.org/${item.isTv ? 'tv' : 'movie'}/${item.id}/watch?locale=${HiveService.getWatchRegion()}');
 
   Uri _networkUrl(String name) =>
       Uri.https('www.themoviedb.org', '/search/network', {'query': name});
@@ -507,11 +519,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     final stillHeight =
         (size.width * .8).clamp(0.0, size.height * .5).toDouble();
     final isSaved = ref.watch(isInWatchlistProvider(item.mediaKey));
-    final seasons = item.numberOfSeasons ?? 0;
-    final original = widget.movieExtra;
-    // The detail response has no genre ids, the deck's copy does.
-    final withGenres =
-        item.genreIds.isEmpty && original is MediaItem ? original : item;
+    final genres = _genresOf(item);
 
     return SingleChildScrollView(
       controller: _scroll,
@@ -564,20 +572,18 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                                 Text(item.title, style: AppTheme.title(34)),
                                 const SizedBox(height: 8),
                                 MediaMeta(item, extra: [
-                                  if (item.isTv) 'TV series',
-                                  if (seasons > 0)
-                                    '$seasons ${seasons == 1 ? 'season' : 'seasons'}',
+                                  if (item.isTv) ...[
+                                    'TV series',
+                                    item.lengthLabel,
+                                  ],
                                 ]),
-                                if (MediaMeta.genres(withGenres)
-                                    .isNotEmpty) ...[
+                                if (genres.isNotEmpty) ...[
                                   const SizedBox(height: 8),
                                   Wrap(
                                     spacing: 6,
                                     runSpacing: 6,
                                     children: [
-                                      for (final g
-                                          in MediaMeta.genres(withGenres)
-                                              .split(', '))
+                                      for (final g in genres.split(', '))
                                         Container(
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 10, vertical: 4),
@@ -1041,7 +1047,6 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   }
 
   List<Widget> _whereToWatch(MediaItem item) {
-    final link = item.watchProviderLink;
     final groups = watchGroups(_watchProviders);
     return [
       _heading('Where to watch'),
@@ -1063,9 +1068,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                       _ProviderChip(
                         name: name,
                         stream: groups[i].$1 == 'Stream',
-                        onTap: () => _openExternalUrl(
-                          link != null ? Uri.parse(link) : _tmdbWatchUrl(item),
-                        ),
+                        onTap: () => _openExternalUrl(_tmdbWatchUrl(item)),
                       ),
                   ],
                 ),

@@ -11,6 +11,7 @@ import 'cinema_surface.dart';
 import 'media_meta.dart';
 import 'motion.dart';
 import 'poster.dart';
+import 'quick_peek_sheet.dart';
 
 typedef DeckCallback = void Function(
     MediaItem item, CardSwiperDirection direction);
@@ -287,6 +288,15 @@ class _DeckCard extends StatelessWidget {
       excludeSemantics: true,
       child: GestureDetector(
         onTap: open,
+        onLongPress: () {
+          HapticFeedback.mediumImpact();
+          showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            builder: (_) => QuickPeekSheet(item: item),
+          );
+        },
         child: Stack(
           fit: StackFit.expand,
           children: [

@@ -82,6 +82,22 @@ class TmdbService {
       LogInterceptor(responseBody: false),
     ]);
 
+  /// Returns true when TMDB responds to a live request; false when unreachable.
+  static Future<bool> isReachable() async {
+    try {
+      await _dio.get(
+        '/configuration',
+        options: Options(
+          extra: const {'noCache': true},
+          validateStatus: (_) => true,
+        ),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Search movies and TV series by title — used in taste profile onboarding.
   /// With [failOnError], a failed request throws; otherwise it reads as no results.
   static Future<List<MediaItem>> searchMulti(String query,
@@ -266,10 +282,7 @@ class TmdbService {
     try {
       final response = await _dio.get(
         '/movie/$movieId',
-        queryParameters: {
-          'language': 'en-US',
-          'append_to_response': 'watch/providers',
-        },
+        queryParameters: {'language': 'en-US'},
       );
       return MovieModel.fromJson(response.data as Map<String, dynamic>);
     } catch (e) {
@@ -282,10 +295,7 @@ class TmdbService {
     try {
       final response = await _dio.get(
         '/tv/$seriesId',
-        queryParameters: {
-          'language': 'en-US',
-          'append_to_response': 'watch/providers',
-        },
+        queryParameters: {'language': 'en-US'},
       );
       return TvModel.fromJson(response.data as Map<String, dynamic>);
     } catch (e) {
@@ -577,21 +587,61 @@ class TmdbService {
     }
   }
 
-  /// Returns streaming provider info for a movie keyed by country code.
-  /// Example: `providers['US']` → list of provider names like ['Netflix', 'Hulu'].
+  /// The countries with streaming data as (code, name), in name order. Null when
+  /// TMDB cannot be reached.
+  static Future<List<(String, String)>?> getWatchRegions() async {
+    try {
+      final response = await _dio.get(
+        '/watch/providers/regions',
+        queryParameters: {'language': 'en-US'},
+      );
+      return [
+        for (final r in response.data['results'] as List)
+          (r['iso_3166_1'] as String, r['english_name'] as String),
+      ]..sort((a, b) => a.$2.compareTo(b.$2));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /// The streaming services of [region] as (id, name), in TMDB's display order.
+  /// Null when TMDB cannot be reached, empty when it lists none.
+  static Future<List<(int, String)>?> getRegionServices(String region) async {
+    try {
+      final response = await _dio.get(
+        '/watch/providers/movie',
+        queryParameters: {'language': 'en-US', 'watch_region': region},
+      );
+      int rank(dynamic p) =>
+          ((p['display_priorities']?[region] ?? p['display_priority'] ?? 9999)
+                  as num)
+              .toInt();
+      final found = [...response.data['results'] as List]
+        ..sort((a, b) => rank(a).compareTo(rank(b)));
+      return [
+        for (final p in found)
+          ((p['provider_id'] as num).toInt(), p['provider_name'] as String),
+      ];
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /// Where a movie can be watched in [region]: service names under flatrate,
+  /// rent and buy.
   static Future<Map<String, List<String>>> getMovieWatchProviders(
     int movieId, {
-    String region = 'US',
+    required String region,
   }) async {
     return _parseWatchProviders(
       await _fetchWatchProviders('/movie/$movieId/watch/providers', region),
     );
   }
 
-  /// Returns streaming provider info for a TV series keyed by country code.
+  /// Where a TV series can be watched in [region].
   static Future<Map<String, List<String>>> getTvWatchProviders(
     int seriesId, {
-    String region = 'US',
+    required String region,
   }) async {
     return _parseWatchProviders(
       await _fetchWatchProviders('/tv/$seriesId/watch/providers', region),
@@ -644,7 +694,7 @@ class _CacheInterceptor extends Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    if (options.method == 'GET') {
+    if (options.method == 'GET' && options.extra['noCache'] != true) {
       final key = options.uri.toString();
       final entry = _cache[key];
       if (entry != null && DateTime.now().difference(entry.timestamp).inMinutes < 5) {
@@ -663,7 +713,9 @@ class _CacheInterceptor extends Interceptor {
 
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
-    if (response.requestOptions.method == 'GET' && response.statusCode == 200) {
+    if (response.requestOptions.method == 'GET' &&
+        response.requestOptions.extra['noCache'] != true &&
+        response.statusCode == 200) {
       final key = response.requestOptions.uri.toString();
       if (_cache.length >= _maxCacheSize) {
         final oldest = _cache.entries.reduce((a, b) =>

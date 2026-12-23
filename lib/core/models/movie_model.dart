@@ -33,14 +33,10 @@ class MovieModel extends HiveObject {
   final List<int> genreIds;
 
   @HiveField(9)
-  final String? trailerKey;
-
-  @HiveField(10)
-  final String? watchProviderLogoPath;
-
-  final String? watchProviderLink; // Not stored in Hive
+  final String? trailerKey; // 10 was used before, so a new field starts at 11
 
   final int? voteCount; // Not stored in Hive
+  final int? runtime; // Minutes, only in the details. Not stored in Hive
 
   MovieModel({
     required this.id,
@@ -53,19 +49,11 @@ class MovieModel extends HiveObject {
     required this.popularity,
     required this.genreIds,
     this.trailerKey,
-    this.watchProviderLogoPath,
-    this.watchProviderLink,
     this.voteCount,
+    this.runtime,
   });
 
   factory MovieModel.fromJson(Map<String, dynamic> json) {
-    String? logoPath;
-    String? link;
-    try {
-      logoPath = json['watch/providers']['results']['US']['flatrate'][0]['logo_path'] as String?;
-      link = json['watch/providers']['results']['US']['link'] as String?;
-    } catch (_) {}
-
     return MovieModel(
       id: json['id'] as int,
       title: (json['title'] ?? 'Unknown') as String,
@@ -78,9 +66,8 @@ class MovieModel extends HiveObject {
       genreIds: ((json['genre_ids'] ?? []) as List)
           .map((e) => e as int)
           .toList(),
-      watchProviderLogoPath: logoPath,
-      watchProviderLink: link,
       voteCount: (json['vote_count'] as num?)?.toInt(),
+      runtime: (json['runtime'] as num?)?.toInt(),
     );
   }
 
@@ -112,7 +99,6 @@ class MovieModel extends HiveObject {
 
   MovieModel copyWith({
     String? trailerKey,
-    String? watchProviderLogoPath,
     double? voteAverage,
   }) {
     return MovieModel(
@@ -126,7 +112,7 @@ class MovieModel extends HiveObject {
       popularity: popularity,
       genreIds: genreIds,
       trailerKey: trailerKey ?? this.trailerKey,
-      watchProviderLogoPath: watchProviderLogoPath ?? this.watchProviderLogoPath,
+      runtime: runtime,
     );
   }
 }
