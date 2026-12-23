@@ -195,6 +195,9 @@ class _Episode extends StatelessWidget {
                       child: episode.stillUrl.isEmpty
                           ? blank
                           : CachedNetworkImage(
+                              fadeInDuration: kPictureFade,
+                              fadeOutDuration: kPictureFade,
+                              fadeOutCurve: Curves.easeIn,
                               imageUrl: episode.stillUrl,
                               memCacheWidth: pixelsFor(context, 121),
                               fit: BoxFit.cover,

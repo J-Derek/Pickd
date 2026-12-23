@@ -736,6 +736,9 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
           colors: [Colors.white, Colors.transparent],
         ).createShader(rect),
         child: CachedNetworkImage(
+          fadeInDuration: kPictureFade,
+          fadeOutDuration: kPictureFade,
+          fadeOutCurve: Curves.easeIn,
           imageUrl: sizedBackdrop(item.backdropUrl, pixels),
           memCacheWidth: pixels,
           height: height,
@@ -1094,6 +1097,9 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     );
     if (person.photoUrl == null) return fallback;
     return CachedNetworkImage(
+      fadeInDuration: kPictureFade,
+      fadeOutDuration: kPictureFade,
+      fadeOutCurve: Curves.easeIn,
       imageUrl: person.photoUrl!,
       fit: BoxFit.cover,
       placeholder: (_, __) => fallback,
@@ -1172,6 +1178,9 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                           fit: StackFit.expand,
                           children: [
                             CachedNetworkImage(
+                              fadeInDuration: kPictureFade,
+                              fadeOutDuration: kPictureFade,
+                              fadeOutCurve: Curves.easeIn,
                               imageUrl: v.thumbnailUrl,
                               memCacheWidth: pixelsFor(context, 196),
                               fit: BoxFit.cover,
