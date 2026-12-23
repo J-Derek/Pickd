@@ -122,7 +122,13 @@ class _MediaDeckState extends State<MediaDeck> {
                     ),
                   ),
                 ),
-              Expanded(child: _cards(items)),
+              // The swiper marks its layout on every drag step. The boundary and
+              // fixed size keep that from laying out and repainting the page.
+              Expanded(
+                child: RepaintBoundary(
+                  child: SizedBox.expand(child: _cards(items)),
+                ),
+              ),
               const SizedBox(height: 14),
               Padding(
                 padding:
@@ -215,10 +221,11 @@ class _MediaDeckState extends State<MediaDeck> {
               cardBuilder: (context, index, x, y) => _DeckCard(
                 item: items[index],
                 isFront: index == _index,
-                poster: _posters[(items[index], index == _index)] ??= Poster(
-                    items[index],
-                    radius: AppTheme.radiusPosterHero,
-                    elevated: index == _index),
+                poster: _posters[(items[index], index == _index)] ??= RepaintBoundary(
+                  child: Poster(items[index],
+                      radius: AppTheme.radiusPosterHero,
+                      elevated: index == _index),
+                ),
                 dragX: (x / 100).clamp(-1.0, 1.0).toDouble(),
                 dragY: widget.allDirections
                     ? (y / 100).clamp(-1.0, 1.0).toDouble()

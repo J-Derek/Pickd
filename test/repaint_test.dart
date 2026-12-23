@@ -12,6 +12,7 @@ import 'package:pickd/core/models/movie_model.dart';
 import 'package:pickd/core/models/user_profile_model.dart';
 import 'package:pickd/core/services/supabase_auth_service.dart';
 import 'package:pickd/core/services/tmdb_service.dart';
+import 'package:pickd/core/widgets/media_deck.dart';
 import 'package:pickd/features/detail/screens/movie_detail_screen.dart';
 
 // No poster paths, so nothing is loaded from the network.
@@ -93,5 +94,30 @@ void main() {
             .pixels,
         greaterThan(0));
     expect(painted, lessThan(30));
+  });
+
+  testWidgets('dragging a card does not repaint the rest of the page',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 806);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.theme,
+      home: Scaffold(
+        body: MediaDeck(
+          header: const SizedBox(height: 48),
+          items: [for (var i = 1; i <= 3; i++) _film(i)],
+          onSwipe: (_, __) {},
+          onUndo: (_, __) {},
+          end: const Text('The end'),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final painted = await _paintsWhileMoving(
+        tester, const Offset(180, 300), const Offset(9, 0));
+
+    expect(painted, lessThan(60));
   });
 }
