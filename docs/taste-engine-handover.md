@@ -2,6 +2,8 @@
 
 ## Latest status (23 December): start here
 
+**Beta 4 (build 2.0.0+4, branch `claude/beta-4` from `dev` `b10348c`):** pull requests 11 (full-screen trailers), 12 (lag fixes) and 13 (Pick Together for two) are merged into `dev`. The APK is built for the planning session to check and publish. Not tried on a phone. The paragraphs below that call these branches unmerged or unbuilt are older.
+
 **Pick Together is being built on `feature/pick-together` (from `feature/trailer-controls` at `8c7d9aa`), on 21's go-ahead of 23 December, before the phone test.** Local only, not pushed. No new APK was built for it. `origin/dev` (`9cf9e06`) is merged into it: speed fixes, trailer swipes, ratings and crash reports; `origin/dev` at `d74ac4a` (full-screen trailers) was merged after the live test; then the lag fixes (`d108671`): the deck keeps both behaviours, and held swipes are tested inside a room; **299/299** tests pass, only the `anonKey` note. Crash reports replace a `pickd-room:CODE` channel name with `pickd-room:[code]`.
 
 - **Step 1 done:** `DiscoveryService.buildDeck` takes optional `history`, `providerIds`, `watchRegion` and `shortRuntimeOnly` (favourites were already arguments); left out, the deck is the same as before. A build with its own `history` does not clear Discover's "Because you liked" reasons. The card save/load code is now `HiveService.cardToJson` / `cardFromJson`. `allowOldMovies` still comes from the phone's profile (the plan does not mention it). Tests: `test/room_deck_test.dart`; 151/151 passed.
