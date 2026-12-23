@@ -18,9 +18,13 @@ class OmdbService {
   // shortcut: kept until the app closes, store them if the daily limit is reached
   static final _cache = <String, List<OutsideRating>>{};
 
+  static String _key = Env.omdbApiKey;
+
+  /// Tests use it to answer without the network, and to stand in for a key.
   @visibleForTesting
-  static void useClient(Dio client) {
+  static void useClient(Dio client, {String apiKey = Env.omdbApiKey}) {
     _dio = client;
+    _key = apiKey;
     _cache.clear();
   }
 
@@ -35,8 +39,9 @@ class OmdbService {
   static Future<List<OutsideRating>> ratings(
     int tmdbId, {
     required bool isTv,
-    String apiKey = Env.omdbApiKey,
+    String? apiKey,
   }) async {
+    apiKey ??= _key;
     if (apiKey.isEmpty) return const [];
     final cacheKey = '${isTv ? 'tv' : 'movie'}_$tmdbId';
     final hit = _cache[cacheKey];

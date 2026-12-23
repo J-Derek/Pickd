@@ -26,8 +26,8 @@
 - **Third review by Claude Code (23 December), `f1a4edf`: passed, ready for the phone test.** 142/142 tests pass on a rerun and the analyzer shows only the `anonKey` note. The late brightness test fails on the old code, as it should. The update window does stay open on an outside tap and on the back button during a download, but its new test does not prove that: it still passes with the protection removed.
   - [x] Test only, does not block the phone test: in `test/v2_offline_peek_update_test.dart`, after `tapAt`, call `pump()`, `pump(const Duration(seconds: 1))`, `pump()` before the checks, and add the same check for the back button. **Done (23 December):** two tests, outside tap and back button (simulated with `handlePopRoute`); both fail with the protection removed and pass with it. 143/143 tests pass; no app code changed, APK not rebuilt.
 - **Current APK:** `build/app/outputs/flutter-apk/app-release.apk`, version 2.0.0, 63,230,078 bytes, built 22 December 19:19 from the cleanup commit. Not published. Ready for the phone test.
-- **`feature/omdb-ratings` (`2c8cfbc`, from `dev`):** built, waiting for the user to activate the OMDb key. Real scores not seen yet.
-- **Next, one at a time:** the phone test, merge into `dev`, then the Pick Together build (`docs/pick-together-plan.md` is ready; coding waits for the user's go-ahead), OMDb activation (`feature/omdb-ratings`), Shareable Cinema DNA Card (`#13`), and Google Auth (queued for the end).
+- **`feature/omdb-ratings` (`2c8cfbc`, from `dev`):** built. OMDb key activated; real scores confirmed outside the app on 23 December, not yet seen in the app on a phone.
+- **Next, one at a time:** the phone test, merge into `dev`, then the Pick Together build (`docs/pick-together-plan.md` is ready; coding waits for the user's go-ahead), OMDb scores phone check (`feature/omdb-ratings`), Shareable Cinema DNA Card (`#13`), and Google Auth (queued for the end).
 - **Phone check to do:** first swipe after the guest prompt, Watchlist, credit on Profile, data kept after a restart, crash log, country picker, sign-in (the user types the email and password), plus:
   - Trailer: slides start from the real level, volume works beside the film info, brightness resets on exit. The slides do not appear when the black bars beside the video are very narrow.
   - Hold-to-Peek on a card.
@@ -129,7 +129,7 @@ Known limit: TMDB's running-time filter lets a few films through up to 99 minute
 
 ## Known gotchas & notes
 
-- **OMDb key:** it is in `scripts/keys.local.json` on 21's computer. It answers "Invalid API key" until 21 opens the activation link in the OMDb email.
+- **OMDb key:** it is in `scripts/keys.local.json` on 21's computer. It is activated: real scores confirmed outside the app on 23 December, not yet seen in the app on a phone.
 - **Building with OMDb:** add `--dart-define-from-file=scripts/keys.local.json` to the build command. `scripts/run.ps1` does this by itself. Without it the scores are simply left out.
 - **OMDb licence:** its content is CC BY-NC 4.0, so non-commercial use only.
 - **Gradle warnings (non-blocking):** Flutter will soon drop AGP `8.11.1` (wants `>= 9.0.1`) and Kotlin `2.2.20` (wants `>= 2.3.20`).

@@ -525,6 +525,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                     _fetchWatchProviders();
                     _fetchRelated();
                     _fetchCredits();
+                    _fetchRatings();
                   },
                 )
               else
