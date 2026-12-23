@@ -1,6 +1,6 @@
 # Pick Together: 2-Person Live Match Room Plan
 
-Status: **Reviewed by Claude Code on 22 December. Building since 23 December on 21's go-ahead: step 1 of section 10 is done.**
+Status: **Reviewed by Claude Code on 22 December. Building since 23 December on 21's go-ahead: steps 1 and 2 of section 10 are done.**
 Branch: `feature/pick-together`, on top of `feature/trailer-controls` (`8c7d9aa`), which is reviewed but not yet checked on a phone or merged. 21 asked to start before that.
 Dependencies added: **None** (reuses `supabase_flutter: ^2.16.0`)
 Database changes: **None** (0 Postgres tables; Supabase Realtime Broadcast + Presence)
@@ -51,9 +51,10 @@ Broadcast reaches only phones that are connected at that moment, and `supabase_f
 | Message | From | Content | When |
 | --- | --- | --- | --- |
 | `hello` | Both | `{ peerId, role }` | Every time the channel reports `subscribed`, including after a reconnect |
-| `deck` | Host | `{ guestId, label, cards }` (all cards so far) | On a guest's `hello`, when the deck is ready, and when cards are added |
+| `deck` | Host | `{ peerId, guestId, label, end, cards }` (all cards so far; `end` means no more will come) | On a guest's `hello`, when the deck is ready, and when cards are added |
 | `state` | Both | `{ peerId, rev, likes, matches, left }` | On any change to likes or matches, when `left` drops to 5, and in answer to `hello` |
 
+- Added while building step 2: `peerId` in `deck`, so a guest who joined after the host's `hello` knows whom to listen to, and `end`, so "still building" and "nothing more" differ. A guest also answers the host's `hello` with its own `hello` and `state`, because the host may have been in another app when the guest joined. The host never answers a `hello` with a `hello`.
 - `rev` is the time in milliseconds; an older `state` than the last one received is ignored.
 - `likes` and `matches` are lists of `mediaKey`. Left swipes are never sent.
 - **Guest joins early:** the host remembers the `hello` and sends `deck` once it is built. Until then the guest sees "Getting your films ready".

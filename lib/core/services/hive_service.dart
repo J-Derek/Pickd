@@ -254,6 +254,23 @@ class HiveService {
     await Hive.box<String>(_prefsBoxName).put('watchRegion', code);
   }
 
+  // ─── Pick Together ───────────────────────────────────────────
+  /// The last room joined as a guest, so a return is as the same person.
+  static ({String code, String peerId})? getLastRoom() {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return null;
+    final box = Hive.box<String>(_prefsBoxName);
+    final code = box.get('lastRoomCode');
+    final peerId = box.get('lastRoomPeerId');
+    if (code == null || peerId == null) return null;
+    return (code: code, peerId: peerId);
+  }
+
+  static Future<void> setLastRoom(String code, String peerId) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    await Hive.box<String>(_prefsBoxName)
+        .putAll({'lastRoomCode': code, 'lastRoomPeerId': peerId});
+  }
+
   // ─── Update Checker Preferences ──────────────────────────────
   static bool get isPrefsOpen => Hive.isBoxOpen(_prefsBoxName);
 
