@@ -20,6 +20,8 @@ class QuickPeekSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final commitment = tvCommitmentFor(item);
+    final pixels = pixelsFor(
+        context, MediaQuery.sizeOf(context).width - AppTheme.gutter * 2);
     return SafeArea(
       top: false,
       child: Padding(
@@ -35,9 +37,8 @@ class QuickPeekSheet extends StatelessWidget {
                 child: AspectRatio(
                   aspectRatio: 16 / 9,
                   child: CachedNetworkImage(
-                    imageUrl: item.backdropUrl,
-                    memCacheWidth: pixelsFor(context,
-                        MediaQuery.sizeOf(context).width - AppTheme.gutter * 2),
+                    imageUrl: sizedBackdrop(item.backdropUrl, pixels),
+                    memCacheWidth: pixels,
                     fit: BoxFit.cover,
                     errorWidget: (_, __, ___) => const ColoredBox(
                       color: AppTheme.bgElevated,

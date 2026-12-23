@@ -17,6 +17,13 @@ final _film = MediaItem.movie(MovieModel(
 ));
 
 void main() {
+  test('a wide picture is downloaded no bigger than needed', () {
+    const url = 'https://image.tmdb.org/t/p/original/b.jpg';
+    expect(sizedBackdrop(url, 720), contains('/w780/'));
+    expect(sizedBackdrop(url, 1024), contains('/w1280/'));
+    expect(sizedBackdrop(url, 1800), url);
+  });
+
   Future<CachedNetworkImage> pump(
       WidgetTester tester, Widget child, double width) async {
     tester.view.physicalSize = const Size(720, 1612);

@@ -10,10 +10,21 @@ import 'motion.dart';
 int pixelsFor(BuildContext context, double width) =>
     (width * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(1, 4096);
 
+/// The smallest TMDB size of a 16:9 picture that covers [pixels] across, as the
+/// original can be several thousand wide.
+String sizedBackdrop(String url, int pixels) => url.replaceFirst(
+    '/original/',
+    pixels <= 780
+        ? '/w780/'
+        : pixels <= 1280
+            ? '/w1280/'
+            : '/original/');
+
 /// The decode width for a poster [pixels] across, or null for the whole file.
 /// Large posters are left whole: the gain is small, and the deck card changes
 /// size when its hint goes, which would load the picture again and flash.
 int? posterDecodeWidth(int pixels) => pixels < 400 ? pixels : null;
+
 
 /// A whole, uncropped 2:3 poster with a crisp 1px hairline rim.
 class Poster extends StatelessWidget {
