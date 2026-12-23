@@ -17,6 +17,7 @@ import 'package:pickd/core/services/together_room_service.dart';
 import 'package:pickd/core/widgets/quick_peek_sheet.dart';
 import 'package:pickd/features/together/screens/together_screen.dart';
 import 'package:pickd/features/together/widgets/together_match_sheet.dart';
+import 'package:pickd/core/services/discovery_service.dart';
 import 'package:pickd/features/watchlist/providers/watched_vault_provider.dart';
 import 'package:pickd/features/watchlist/providers/watchlist_provider.dart';
 
@@ -179,8 +180,7 @@ void main() {
   /// The other phone, without a screen.
   Future<TogetherRoomSession> friend(WidgetTester tester,
       {required String code}) async {
-    final session =
-        TogetherRoomSession.guest(connect: hub.connect, code: code);
+    final session = TogetherRoomSession.guest(connect: hub.connect, code: code);
     addTearDown(session.dispose);
     await session.start();
     await settle(tester);
@@ -234,8 +234,8 @@ void main() {
         await tap(tester, find.text('Join'));
         await tester.enterText(find.byType(TextField), 'O0');
         await tap(tester, find.text('Join room'));
-        expect(find.text('A room code is 4 letters or numbers.'),
-            findsOneWidget);
+        expect(
+            find.text('A room code is 4 letters or numbers.'), findsOneWidget);
         expect(hub.channels, isEmpty);
         expect(tester.takeException(), isNull);
       });
@@ -339,8 +339,7 @@ void main() {
             connect: hub.connect,
             buildDeck: (_) async => [_film(1)],
             code: 'ABCD');
-        addTearDown(host.dispose);
-        await host.start();
+          await host.start();
         await settle(tester);
         await friend(tester, code: 'ABCD');
         // A third phone has no seat saved for it.
@@ -351,9 +350,7 @@ void main() {
         await settle(tester);
         await join(tester, 'ABCD');
         expect(find.text('Room is full (2/2)'), findsOneWidget);
-        expect(
-            find.text(
-                'This room is for two right now. Groups are coming soon.'),
+        expect(find.text('This room is for 2 and every place is taken.'),
             findsOneWidget);
         expect(tester.takeException(), isNull);
         // A narrower phone and the largest common text size.
@@ -417,9 +414,7 @@ void main() {
 
     // The host was in a chat app, sending the invite.
     final host = TogetherRoomSession.host(
-        connect: hub.connect,
-        buildDeck: (_) async => [_film(1)],
-        code: 'ABCD');
+        connect: hub.connect, buildDeck: (_) async => [_film(1)], code: 'ABCD');
     addTearDown(host.dispose);
     await host.start();
     await settle(tester);
@@ -771,6 +766,142 @@ void main() {
       expect(find.text('No more films'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await close(tester);
+    });
+  });
+
+  group('a group on screen', () {
+    /// Another phone. All of them share one box, which is emptied first.
+    Future<TogetherRoomSession> person(WidgetTester tester, String code) async {
+      await Hive.box<String>('appPrefs').clear();
+      return friend(tester, code: code);
+    }
+
+    /// A room of [size] made on screen, with [others] friends in it.
+    Future<List<TogetherRoomSession>> groupRoom(
+        WidgetTester tester, int size, int others) async {
+      await tester.pumpWidget(phone(_Films()));
+      await settle(tester);
+      await tap(tester, find.text('$size'));
+      await tap(tester, find.text('Create room'));
+      final code = hub.channels.last.code;
+      return [
+        for (var i = 0; i < others; i++) await person(tester, code),
+      ];
+    }
+
+    for (final (size, scale) in [
+      (const Size(320, 568), 2.0),
+      (const Size(412, 915), 1.0),
+    ]) {
+      testWidgets('closest pick, then a full match, at $size', (tester) async {
+        smallPhone(tester, size: size, scale: scale);
+        final [b, c] = await groupRoom(tester, 3, 2);
+        expect(find.text('3 of 3 in room'), findsOneWidget);
+
+        await tap(tester, label('Like'));
+        await friendLikes(tester, b, 1);
+        expect(find.text("TONIGHT'S PICK"), findsNothing);
+        await tap(tester, find.text('Matches (0)'));
+        expect(find.text('Closest picks'), findsOneWidget);
+        expect(find.text('2 of 3 want this'), findsOneWidget);
+
+        // The open list follows the room.
+        await friendLikes(tester, c, 1);
+        expect(find.text('Closest picks'), findsNothing);
+        expect(find.text('3 of 3 here'), findsOneWidget);
+        await tester.tapAt(const Offset(10, 10));
+        await settle(tester);
+
+        // Then the sheet that was held back.
+        expect(find.text("TONIGHT'S PICK"), findsOneWidget);
+        expect(find.text('3 of 3 here'), findsOneWidget);
+        await tap(tester, find.text('Keep swiping'));
+        expect(find.text('Matches (1)'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await close(tester);
+      });
+    }
+
+    testWidgets('the waiting screen names the size', (tester) async {
+      smallPhone(tester, size: const Size(320, 568), scale: 2);
+      await groupRoom(tester, 6, 0);
+      expect(find.text('Waiting for friends…'), findsOneWidget);
+      expect(find.textContaining('Room for 6.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+
+    testWidgets('a room of six counts up and a seventh is refused',
+        (tester) async {
+      smallPhone(tester);
+      await groupRoom(tester, 6, 5);
+      expect(find.text('6 of 6 in room'), findsOneWidget);
+      final late = await person(tester, hub.channels.first.code);
+      expect(late.isFull, isTrue);
+      expect(late.size, 6);
+      await close(tester);
+    });
+
+    testWidgets('the deck can end on closest picks only', (tester) async {
+      smallPhone(tester);
+      await tester.pumpWidget(phone(_Films([
+        [_film(1)]
+      ])));
+      await settle(tester);
+      await tap(tester, find.text('3'));
+      await tap(tester, find.text('Create room'));
+      final code = hub.channels.last.code;
+      final b = await person(tester, code);
+      await person(tester, code);
+      await friendLikes(tester, b, 1);
+      await tap(tester, label('Like'));
+      expect(
+          find.text('Nothing everyone likes yet. See what most of you want.'),
+          findsOneWidget);
+      await tap(tester, find.text('See closest picks'));
+      await tap(tester, find.text('Film 1').last);
+      expect(find.text('CLOSEST PICK'), findsOneWidget);
+      expect(find.text('2 of 3 want this'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('a guest sees the creator drop out, and a full room of three',
+        (tester) async {
+      smallPhone(tester);
+      final host = TogetherRoomSession.host(
+          connect: hub.connect,
+          buildDeck: _Films().make((
+            filter: MediaFilter.both,
+            moodIds: const [],
+            providerIds: const [],
+            watchRegion: 'US',
+            shortRuntimeOnly: false,
+          ), () => {}),
+          size: 3,
+          code: 'ABCD');
+      await host.start();
+      await tester.pumpWidget(phone(_Films()));
+      await settle(tester);
+      await join(tester, 'ABCD');
+      expect(find.text('2 of 3 in room'), findsOneWidget);
+      (hub.channels.first).disconnect();
+      await settle(tester);
+      expect(find.text('Creator disconnected'), findsOneWidget);
+      await close(tester);
+
+      hub.channels.first.reconnect();
+      await settle(tester);
+      await person(tester, 'ABCD');
+      await person(tester, 'ABCD');
+      await Hive.box<String>('appPrefs').clear();
+      await tester.pumpWidget(phone(_Films(), key: UniqueKey()));
+      await settle(tester);
+      await join(tester, 'ABCD');
+      expect(find.text('Room is full (3/3)'), findsOneWidget);
+      expect(find.text('This room is for 3 and every place is taken.'),
+          findsOneWidget);
+      await close(tester);
+      host.dispose(); // its wait for the guests must end with the test
     });
   });
 }

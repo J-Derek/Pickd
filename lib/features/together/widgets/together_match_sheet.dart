@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/models/media_item.dart';
+import '../../../core/services/together_room_service.dart';
 import '../../../core/widgets/media_meta.dart';
 import '../../../core/widgets/media_row.dart';
 import '../../../core/widgets/poster.dart';
@@ -11,19 +12,24 @@ import '../../swipe/providers/swipe_provider.dart';
 import '../../watchlist/providers/watched_vault_provider.dart';
 import '../../watchlist/providers/watchlist_provider.dart';
 
-/// One title both people liked. Closes with true for "View details".
+/// One title the room picked. Closes with true for "View details".
 class TogetherMatchSheet extends ConsumerWidget {
   final MediaItem item;
 
-  const TogetherMatchSheet({super.key, required this.item});
+  final String kicker;
+
+  /// In a group, how many want it.
+  final String? wanted;
+
+  const TogetherMatchSheet(
+      {super.key, required this.item, required this.kicker, this.wanted});
 
   /// The only thing in a room that touches the phone's own lists.
   Future<void> _save(WidgetRef ref) async {
     HapticFeedback.mediumImpact();
     // Read before awaiting: the sheet may close meanwhile.
-    final watched = ref
-        .read(watchedVaultProvider)
-        .any((w) => w.mediaKey == item.mediaKey);
+    final watched =
+        ref.read(watchedVaultProvider).any((w) => w.mediaKey == item.mediaKey);
     final vault = ref.read(watchedVaultProvider.notifier);
     final watchlist = ref.read(watchlistProvider.notifier);
     final deck = ref.read(swipeDeckProvider.notifier);
@@ -39,15 +45,19 @@ class TogetherMatchSheet extends ConsumerWidget {
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-            AppTheme.gutter, 0, AppTheme.gutter, 12),
+        padding:
+            const EdgeInsets.fromLTRB(AppTheme.gutter, 0, AppTheme.gutter, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text("TONIGHT'S PICK",
+            Text(kicker,
                 textAlign: TextAlign.center,
                 style: AppTheme.kicker(AppTheme.pick)),
+            if (wanted != null)
+              Text(wanted!,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: 12),
             Center(
               child: ExcludeSemantics(
@@ -102,48 +112,73 @@ class TogetherMatchSheet extends ConsumerWidget {
   }
 }
 
-/// Every match so far. Closes with the title that was tapped.
+/// Every match so far and, in a group, the closest picks, which change while
+/// this is open. Closes with the title that was tapped.
 class TogetherMatchesSheet extends StatelessWidget {
-  final List<MediaItem> matches;
+  final TogetherRoomSession room;
 
-  const TogetherMatchesSheet({super.key, required this.matches});
+  const TogetherMatchesSheet({super.key, required this.room});
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      child: ListenableBuilder(listenable: room, builder: _content),
+    );
+  }
+
+  Widget _content(BuildContext context, Widget? _) {
+    final matches = room.matches;
+    final closest = room.closest;
+    Widget heading(String text) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+          child: Text(text, style: AppTheme.title(30)),
+        );
+    Widget row(MediaItem item, String? wanted) => MediaRow(
+          item,
+          detail: wanted == null
+              ? MediaMeta(item)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(wanted,
+                        style: AppTheme.text(13,
+                            weight: 700, color: AppTheme.pick)),
+                    MediaMeta(item),
+                  ],
+                ),
+          onTap: () => Navigator.of(context).pop(item),
+        );
+    return ListView(
+      shrinkWrap: true,
+      children: [
+        heading('Matches'),
+        const SizedBox(height: 8),
+        if (matches.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
-            child: Text('Matches', style: AppTheme.title(30)),
+            padding: const EdgeInsets.fromLTRB(
+                AppTheme.gutter, 0, AppTheme.gutter, 24),
+            child: Text(
+                room.isGroup
+                    ? 'Nothing yet. A match is a title everyone likes.'
+                    : 'Nothing yet. A match is a title you both like.',
+                style: Theme.of(context).textTheme.bodyMedium),
           ),
+        for (final item in matches)
+          row(
+              item,
+              room.isGroup
+                  ? '${room.matchedBy(item.mediaKey)} of '
+                      '${room.matchedBy(item.mediaKey)} here'
+                  : null),
+        if (closest.isNotEmpty) ...[
           const SizedBox(height: 8),
-          if (matches.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  AppTheme.gutter, 0, AppTheme.gutter, 24),
-              child: Text('Nothing yet. A match is a title you both like.',
-                  style: Theme.of(context).textTheme.bodyMedium),
-            )
-          else
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final item in matches)
-                    MediaRow(
-                      item,
-                      detail: MediaMeta(item),
-                      onTap: () => Navigator.of(context).pop(item),
-                    ),
-                ],
-              ),
-            ),
+          heading('Closest picks'),
+          const SizedBox(height: 8),
+          for (final (item, count) in closest)
+            row(item, '$count of ${room.counted} want this'),
         ],
-      ),
+      ],
     );
   }
 }
