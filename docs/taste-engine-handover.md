@@ -2,7 +2,7 @@
 
 ## Latest status (22 December): start here
 
-**`feature/trailer-controls` passed review and waits for the real phone test on `TECNO_BG7`. 21 does not have the phone right now.** Nothing below is merged into `dev`. GitHub has this branch up to `5bfe712`; the five newer commits (`b3c92ff` to `c19a882`) are only on this computer.
+**`feature/trailer-controls` passed review and waits for the real phone test on `TECNO_BG7`. 21 does not have the phone right now.** Nothing below is merged into `dev`. GitHub has this branch up to `5bfe712`; the seven newer commits (`b3c92ff` to `f1a4edf`) are only on this computer.
 
 - **`fix/pre-release` (`eea682f`):** done and reviewed, 113 tests pass. Includes `release/2.0.0`. Not tried on a phone.
 - **`feature/trailer-controls` (from `fix/pre-release`, current branch):**
@@ -23,9 +23,11 @@
   1. Cleared both analyzer notes in test files (`_SlowAdapter` removed from `v2_offline_peek_update_test.dart`; deprecated `pipelineOwner` replaced with `bNode.owner!` / `vNode.owner!` in `trailer_test.dart`). `flutter analyze` now reports only the 1 pre-existing `anonKey` info.
   2. `update_dialog.dart`: set `barrierDismissible: false` and wrapped in `PopScope(canPop: !_downloading, ...)`, with a `Cancel` button while downloading that cancels the token and closes the dialog. Tested in `test/v2_offline_peek_update_test.dart` (failed on old code, passes now).
   3. `trailer_fullscreen_dialog.dart`: added `_fullscreenEpoch` guard so late `getBrightness()` / `getVolume()` replies after leaving fullscreen are ignored and cannot change brightness after reset. Tested in `test/trailer_test.dart` (failed on old code, passes now).
+- **Third review by Claude Code (23 December), `f1a4edf`: passed, ready for the phone test.** 142/142 tests pass on a rerun and the analyzer shows only the `anonKey` note. The late brightness test fails on the old code, as it should. The update window does stay open on an outside tap and on the back button during a download, but its new test does not prove that: it still passes with the protection removed.
+  - [ ] Test only, does not block the phone test: in `test/v2_offline_peek_update_test.dart`, after `tapAt`, call `pump()`, `pump(const Duration(seconds: 1))`, `pump()` before the checks, and add the same check for the back button.
 - **Current APK:** `build/app/outputs/flutter-apk/app-release.apk`, version 2.0.0, 63,230,078 bytes, built 22 December 19:19 from the cleanup commit. Not published. Ready for the phone test.
 - **`feature/omdb-ratings` (`2c8cfbc`, from `dev`):** built, waiting for the user to activate the OMDb key. Real scores not seen yet.
-- **Next, one at a time:** the cleanup above, the phone test, merge into `dev`, then the Pick Together build (`docs/pick-together-plan.md` is ready; coding waits for the user's go-ahead), OMDb activation (`feature/omdb-ratings`), Shareable Cinema DNA Card (`#13`), and Google Auth (queued for the end).
+- **Next, one at a time:** the phone test, merge into `dev`, then the Pick Together build (`docs/pick-together-plan.md` is ready; coding waits for the user's go-ahead), OMDb activation (`feature/omdb-ratings`), Shareable Cinema DNA Card (`#13`), and Google Auth (queued for the end).
 - **Phone check to do:** first swipe after the guest prompt, Watchlist, credit on Profile, data kept after a restart, crash log, country picker, sign-in (the user types the email and password), plus:
   - Trailer: slides start from the real level, volume works beside the film info, brightness resets on exit. The slides do not appear when the black bars beside the video are very narrow.
   - Hold-to-Peek on a card.
@@ -35,7 +37,7 @@
 - **Then:** merge into `dev`. Publishing 2.0.0 or touching `main` needs the user's own yes. The user should back up the signing key and password.
 - **After every finished task:** update this file and the tasks file.
 
-Updated 22 December 2026 by Claude Code. Open work is in [taste-engine-tasks.md](taste-engine-tasks.md). The full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md). UI redesign history is in [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-phone-report.md](ui-redesign-phone-report.md).
+Updated 23 December 2026 by Claude Code. Open work is in [taste-engine-tasks.md](taste-engine-tasks.md). The full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md). UI redesign history is in [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-phone-report.md](ui-redesign-phone-report.md).
 
 ## Where things stand
 

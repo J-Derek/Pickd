@@ -26,8 +26,9 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [x] Film info, brightness and volume slides in the full-screen trailer
 - [x] Update checker and in-app updater
 - [x] Four review findings fixed (`4aa5a58`, `8a8b74f`, `8dde39b`, `c19a882`) and reviewed again by Claude Code
-- [ ] Small cleanup: two analyzer notes, outside tap during a download, late brightness reply (details in the handover)
-- [ ] Rebuild the release APK after the cleanup
+- [x] Small cleanup (`f1a4edf`): two analyzer notes, outside tap during a download, late brightness reply. Reviewed by Claude Code
+- [ ] Strengthen the outside-tap test (details in the handover; does not block the phone test)
+- [x] Rebuild the release APK after the cleanup
 - [ ] Phone test on `TECNO_BG7` (list in the handover)
 - [ ] Merge into `dev`
 

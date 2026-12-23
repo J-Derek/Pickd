@@ -128,5 +128,5 @@ With 20dp margins there are 320dp. At `184` for All/Movies/TV plus the 48dp butt
 One commit per step, each with updated handoff and tasks documents. Built in a worker session and checked by the planning session.
 
 **Before starting:**
-- `feature/trailer-controls` is reviewed (22 December). Still to do: finish its small cleanup, check it on a phone, and merge.
+- `feature/trailer-controls` is reviewed and its cleanup is done (23 December). Still to do: check it on a phone, and merge.
 - In the Supabase dashboard, confirm that Realtime allows public access to channels. Not checked yet.
