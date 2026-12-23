@@ -277,6 +277,18 @@ class TmdbService {
     }
   }
 
+  /// The title's IMDb id, or null when it has none or the call fails.
+  static Future<String?> getImdbId(int id, {required bool isTv}) async {
+    try {
+      final response =
+          await _dio.get('/${isTv ? 'tv' : 'movie'}/$id/external_ids');
+      final imdbId = response.data['imdb_id'] as String?;
+      return imdbId == null || imdbId.isEmpty ? null : imdbId;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Get the full movie detail.
   static Future<MovieModel?> getMovieDetails(int movieId) async {
     try {

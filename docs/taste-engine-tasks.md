@@ -52,10 +52,12 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 ## 3. Phase B — OMDb Multi-Source Ratings (`#1`)
 
-- [ ] 21 opens the activation link in the OMDb email. The key is kept in `scripts/keys.local.json` (ignored by Git, as `run.ps1` is public).
+- [x] 21 opens the activation link in the OMDb email (key activated). The key is kept in `scripts/keys.local.json` (ignored by Git, as `run.ps1` is public).
 - [x] (`feature/omdb-ratings`, `2c8cfbc`) Look up the IMDb ID through TMDB (`tmdb_service.dart`) + cached `lib/core/services/omdb_service.dart`.
 - [x] (`feature/omdb-ratings`, `2c8cfbc`) Render **IMDb · Rotten Tomatoes · Metacritic** in a `CinemaSurface` strip on `MovieDetailScreen` (hidden gracefully when key is empty).
-- [ ] Check real scores, then merge `feature/omdb-ratings` into `dev`.
+- [x] Check real scores: confirmed outside the app on 23 December.
+- [ ] See the scores in the app on a phone.
+- [ ] Merge `feature/omdb-ratings` into `dev`.
 
 ## 4. Phase C — Tier 3 Flagship (`feature/v2-flagship`, after 21's yes)
 
