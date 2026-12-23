@@ -242,6 +242,13 @@ const _overviewLength = 180;
 const _labelLength = 80;
 final _mediaKey = RegExp(r'^(movie|tv)_[0-9]{1,10}$');
 
+/// How long a guest waits for films the creator has and it does not.
+const kCatchUpWait = Duration(seconds: 2);
+
+/// A phone's last picture is sent once more after this long with nothing new to
+/// say, in case a message was lost.
+const kRepeatAfter = Duration(seconds: 8);
+
 /// One phone's side of a room. It notifies when anything on screen may change.
 class TogetherRoomSession extends ChangeNotifier {
   final RoomChannelFactory _connect;
@@ -268,8 +275,14 @@ class TogetherRoomSession extends ChangeNotifier {
   final Set<String> _stopped = {}; // gone too long to count
   final Map<String, Timer> _leaving = {};
   final Duration _awayWait;
+  final Duration catchUpWait, repeatAfter;
   int _swiped = 0;
   int _rev = 0;
+  Timer? _repeat;
+  // A guest's: how many films the last deck brought, how many the creator has
+  // said it holds, and how many this phone has already asked about.
+  int _received = 0, _offered = 0, _askedFor = 0;
+  Timer? _catchUp;
   bool _subscribed = false;
   bool _hasDeck = false;
   bool _end = false;
@@ -288,6 +301,8 @@ class TogetherRoomSession extends ChangeNotifier {
     String? code,
     int size = 2,
     Duration awayWait = kAwayWait,
+    this.catchUpWait = kCatchUpWait,
+    this.repeatAfter = kRepeatAfter,
   })  : assert(size >= 2 && size <= kMaxRoomSize),
         _size = size,
         _awayWait = awayWait,
@@ -303,6 +318,8 @@ class TogetherRoomSession extends ChangeNotifier {
     required RoomChannelFactory connect,
     required String code,
     Set<String> hidden = const {},
+    this.catchUpWait = kCatchUpWait,
+    this.repeatAfter = kRepeatAfter,
   })  : _size = 2,
         _awayWait = kAwayWait,
         _connect = connect,
@@ -450,6 +467,9 @@ class TogetherRoomSession extends ChangeNotifier {
   }
 
   void _close() {
+    _repeat?.cancel();
+    _catchUp?.cancel();
+    _catchUp = null;
     final channel = _channel;
     _channel = null;
     _subscribed = false;
@@ -468,6 +488,7 @@ class TogetherRoomSession extends ChangeNotifier {
       _sendState();
     } else {
       _roles = {};
+      _repeat?.cancel();
       // Without a connection nobody can be told apart from gone.
       _forgetLeaving();
     }
@@ -555,7 +576,9 @@ class TogetherRoomSession extends ChangeNotifier {
   void _sendHello() =>
       _send('hello', {'peerId': peerId, 'role': _role, 'v': 2});
 
-  void _sendState() {
+  /// Once more after a quiet spell, unless this already is that once: nothing
+  /// says whether a message arrived. An unchanged picture is never answered.
+  void _sendState({bool repeat = false}) {
     // Before the first deck there is nothing to say, and 0 left would ask
     // the host for more.
     if (!_hasDeck) return;
@@ -566,12 +589,31 @@ class TogetherRoomSession extends ChangeNotifier {
       'likes': _tracker.myLikes.toList(),
       'matches': isGroup ? _groupMatches.keys.toList() : _tracker.matches,
       'left': min(left, _maxCards),
+      // So that a guest can tell it has missed films. Older apps skip it.
+      if (isHost) 'cards': _deck.length,
       if (isGroup && isHost)
         'group': {
           'of': _counted,
           'full': _groupMatches,
           'closest': _closest,
         },
+    });
+    _repeat?.cancel();
+    if (!repeat && _subscribed) {
+      _repeat = Timer(repeatAfter, () => _sendState(repeat: true));
+    }
+  }
+
+  /// A guest's: the creator holds [cards] films. A batch still on its way gets
+  /// a moment, then one hello brings the whole deck again.
+  void _missing(int cards) {
+    _offered = cards;
+    if (cards <= _received || cards <= _askedFor) return;
+    _catchUp ??= Timer(catchUpWait, () {
+      _catchUp = null;
+      if (_offered <= _received) return;
+      _askedFor = _offered;
+      _sendHello();
     });
   }
 
@@ -691,6 +733,8 @@ class TogetherRoomSession extends ChangeNotifier {
     // Only now has joining succeeded.
     if (first) unawaited(HiveService.setLastRoom(_code, peerId));
     final added = _addCards(list.map(_parseCard).whereType<MediaItem>());
+    // Counted as sent: a card refused here is not one that went missing.
+    _received = list.length;
     _hasDeck = true;
     _end = end;
     var matched = _tracker.addToDeck(_deckKeys);
@@ -714,6 +758,13 @@ class TogetherRoomSession extends ChangeNotifier {
         _parseKeys(body['likes']) == null ||
         _parseKeys(body['matches']) == null) {
       return;
+    }
+    final cards = body['cards'];
+    if (!isHost &&
+        cards is int &&
+        cards <= _maxCards &&
+        (_partnerId == null || from == _partnerId)) {
+      _missing(cards);
     }
     if (!isHost && !_hasDeck) {
       if (_heldStates.length < kMaxRoomSize || _heldStates.containsKey(from)) {

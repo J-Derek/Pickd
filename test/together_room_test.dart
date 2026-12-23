@@ -122,6 +122,104 @@ void main() {
     return channel;
   }
 
+  group('a message that never arrives', () {
+    const short = Duration(milliseconds: 100);
+    Future<void> quiet() async {
+      await Future<void>.delayed(short * 4);
+      await settle();
+    }
+
+    /// A creator and [size] - 1 guests, each with the short waits.
+    Future<List<TogetherRoomSession>> quick(int size) async {
+      final people = [
+        TogetherRoomSession.host(
+            connect: hub.connect,
+            buildDeck: builder.call,
+            code: 'ABCD',
+            size: size,
+            catchUpWait: short,
+            repeatAfter: short)
+      ];
+      sessions.add(people.first);
+      await people.first.start();
+      await settle();
+      for (var i = 1; i < size; i++) {
+        await Hive.box<String>('appPrefs').clear();
+        final g = TogetherRoomSession.guest(
+            connect: hub.connect,
+            code: 'ABCD',
+            catchUpWait: short,
+            repeatAfter: short);
+        sessions.add(g);
+        people.add(g);
+        await g.start();
+        await settle();
+      }
+      return people;
+    }
+
+    /// Loses the next [event] that would reach [to].
+    void loseOne(TogetherRoomSession to, String event) {
+      var lost = false;
+      hub.lose = (peer, e, _) {
+        if (lost || peer != to.peerId || e != event) return false;
+        return lost = true;
+      };
+    }
+
+    Future<void> likeFilm(TogetherRoomSession s, int id) async {
+      s.swipe(s.cards.firstWhere((c) => c.id == id), liked: true);
+      await settle();
+    }
+
+    for (final size in [2, 3]) {
+      test('room of $size: a lost batch of films is asked for', () async {
+        final people = await quick(size);
+        loseOne(people.last, 'deck');
+        await swipeTo(people.first, 15);
+        expect(people.last.cards, hasLength(20));
+        await quiet();
+        expect(people.last.cards, hasLength(40));
+      });
+
+      test('room of $size: a lost last like still matches', () async {
+        final people = await quick(size);
+        for (final p in people.take(size - 1)) {
+          await likeFilm(p, 1);
+        }
+        loseOne(people.first, 'state');
+        await likeFilm(people.last, 1);
+        expect(people.first.matches, isEmpty);
+        await quiet();
+        for (final p in people) {
+          expect(keys(p.matches), ['movie_1']);
+        }
+      });
+
+      test('room of $size: lost news of a match still arrives', () async {
+        final people = await quick(size);
+        for (final p in people.skip(1)) {
+          await likeFilm(p, 1);
+        }
+        loseOne(people.last, 'state');
+        await likeFilm(people.first, 1);
+        await quiet();
+        for (final p in people) {
+          expect(keys(p.matches), ['movie_1']);
+        }
+      });
+    }
+
+    test('a quiet room stops sending', () async {
+      final people = await quick(6);
+      await likeFilm(people[1], 1);
+      await quiet();
+      final sent = hub.sent.length;
+      await quiet();
+      expect(hub.sent.length, sent);
+    });
+  });
+
   group('codes', () {
     test('use the safe alphabet and four characters', () {
       expect(kRoomAlphabet, hasLength(31));

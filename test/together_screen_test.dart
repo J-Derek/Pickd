@@ -218,6 +218,8 @@ void main() {
   /// Leaves the screen, so its timers and channel end with the test.
   Future<void> close(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
+    // Each phone's one repeat of its last picture.
+    await tester.pump(kRepeatAfter);
     await settle(tester);
   }
 
