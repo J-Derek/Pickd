@@ -661,7 +661,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
 
   (String, Color) _groupStatus(TogetherRoomSession room) {
     if (!room.isHost && !room.hostHere) {
-      return ('Creator disconnected', AppTheme.love);
+      return ('Creator away', AppTheme.love);
     }
     return (
       '${room.here} of ${room.size} in room',

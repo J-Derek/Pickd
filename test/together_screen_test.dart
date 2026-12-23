@@ -886,7 +886,7 @@ void main() {
       expect(find.text('2 of 3 in room'), findsOneWidget);
       (hub.channels.first).disconnect();
       await settle(tester);
-      expect(find.text('Creator disconnected'), findsOneWidget);
+      expect(find.text('Creator away'), findsOneWidget);
       await close(tester);
 
       hub.channels.first.reconnect();

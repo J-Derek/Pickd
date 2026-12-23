@@ -65,7 +65,7 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 ## 4. Phase C — Tier 3 Flagship (`feature/v2-flagship`, after 21's yes)
 
-- [ ] `#11` **"Pick Together" Live Match Rooms** — Supabase Realtime Broadcast + Presence (0 new Postgres tables, 4-char code, guest-friendly). Plan reviewed and updated: `docs/pick-together-plan.md`. Started 23 December on `feature/pick-together` (user's go-ahead, before the phone test). Steps 1 to 4 of 5 done (299/299 tests); groups of 2 to 6 for beta 5 built on `feature/pick-together-groups` (322/322 tests, fake channel only, live checks open); the two-phone check is left.
+- [ ] `#11` **"Pick Together" Live Match Rooms** — Supabase Realtime Broadcast + Presence (0 new Postgres tables, 4-char code, guest-friendly). Plan reviewed and updated: `docs/pick-together-plan.md`. Started 23 December on `feature/pick-together` (user's go-ahead, before the phone test). Steps 1 to 4 of 5 done (299/299 tests); groups of 2 to 6 for beta 5 built on `feature/pick-together-groups` (324/324 tests, fake channel only, live checks open); the two-phone check is left.
   - [x] Live room test on one computer against Supabase (23 December, `6e9a829`, 11/11 checks; details in the handover)
   - [ ] Test on two real phones
   - [x] Beta 4 stays at two people; the full-room message says groups are coming
