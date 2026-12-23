@@ -1,6 +1,6 @@
 # Takeover: Claude Code has run out of tokens
 
-You are taking over Pickd for 21. Written 24 December 2026, 00:15. Git is newer than this page: check it first.
+You are taking over Pickd for 21. Written 24 December 2026, 00:35. Git is newer than this page: check it first.
 
 ## Before you touch anything
 
@@ -16,13 +16,14 @@ You are taking over Pickd for 21. Written 24 December 2026, 00:15. Git is newer 
   1. Edit beside YOUR TOP 3 opens the favourites picker: done, `03104f2`
   2. One name each for "Seen it", "More like this" and "Full screen": done, `3160ffa`
   3. A swipe down on Discover does nothing: done, `b2143c0`
-  4. Small, faint text: in progress. Nothing below size 12, contrast at least 4.5 to 1 (3 to 1 for large text), fixed through the `AppTheme` tokens, checked at 320, 360 and 412 wide and at 1.0x and 1.3x text, with before and after pictures
-- `feature/pick-together-groups` (local, `5c78c36`, 324 tests, code reviewed): rooms for 2 to 6. One change is wanted: once every place has been taken, everyone still counted liking a film is a match, with a minimum of 2 people. While places are still empty it needs 3. The 30-second wait stays, matches are never taken back, and one person alone never matches.
+  4. Small, faint text: done, `5bbae41` (nothing below size 12, contrast at least 4.5 to 1). Branch ends at `3458e9d`
+  Not reviewed by the planning session yet.
+- `feature/pick-together-groups` (local): rooms for 2 to 6, reviewed up to `5c78c36`. The change to matching after someone leaves is in `d9a9262`, not reviewed yet. The last worker was still finishing the script for the live test (kept outside the repo); a leftover `test/zz_dry_test.dart` is that worker's scratch file, not part of the app.
 
 ## What to do next, in order
 
-1. Finish fix 4, then the change to groups. A test for each, that fails without it.
-2. Merge the two branches together on a new local branch, then run `flutter analyze` (only the known `anonKey` note is allowed) and every test.
+1. Read both branches as a reviewer: the four fixes from `464932e` to `3458e9d`, and `d9a9262`. Fix real faults only, each with a test that fails without the fix.
+2. Merge the two branches and `origin/dev` together on a new local branch, then run `flutter analyze` (only the known `anonKey` note is allowed) and every test.
 3. Update the handover and the tasks document.
 4. Stop and report to 21. The live room test, pushing, merging, building and publishing beta 5 come after 21 says so to you.
 
