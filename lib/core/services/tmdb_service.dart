@@ -79,8 +79,13 @@ class TmdbService {
     ),
   )..interceptors.addAll([
       _CacheInterceptor(),
-      LogInterceptor(responseBody: false),
+      // Debug builds only, and never the headers: they hold the access token.
+      if (kDebugMode)
+        LogInterceptor(requestHeader: false, responseBody: false),
     ]);
+
+  @visibleForTesting
+  static Dio get client => _dio;
 
   /// Returns true when TMDB responds to a live request; false when unreachable.
   static Future<bool> isReachable() async {
