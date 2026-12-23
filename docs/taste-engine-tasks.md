@@ -1,6 +1,6 @@
 # Taste Engine & V2 Tasks
 
-> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Speed fixes and trailer swipes are merged into `dev`. Open now: review of the crash report branch, then the phone test of build 2.0.0+3. **189/189** tests pass; `flutter analyze` shows only the 1 known `anonKey` info.
+> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Speed fixes and trailer swipes are merged into `dev`. Crash reports are merged too. Open now: the phone test of build 2.0.0+3, and full-screen trailer opening (local branch, not merged). **201/201** tests pass there; `flutter analyze` shows only the 1 known `anonKey` info.
 
 Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md).
 
@@ -23,6 +23,8 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 ## 0. `feature/trailer-controls` and trailer swipes
 
+- [x] Trailers open in full screen, with the upright view and small window one tap away (201/201 tests)
+- [ ] Phone check of full-screen opening (list in the handover)
 - [x] Film info, brightness and volume slides in the full-screen trailer
 - [x] Swipes on the video itself: left half brightness, right half volume (165/165 tests). A grey area in YouTube's rule on touch events (Required Minimum Functionality, "Mouseovers"), chosen knowingly by the user
 - [ ] Phone check of swipes on the video (list in the handover)
