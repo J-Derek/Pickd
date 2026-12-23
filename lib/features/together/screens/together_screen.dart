@@ -289,7 +289,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     if (room.isFull) {
       return _page(StateMessage(
         title: 'Room is full (2/2)',
-        message: 'Two people are already in room ${room.code}.',
+        message: 'This room is for two right now. Groups are coming soon.',
         actionLabel: 'Back to lobby',
         onAction: _leaveRoom,
       ));

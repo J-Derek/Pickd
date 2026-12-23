@@ -349,7 +349,20 @@ void main() {
         await settle(tester);
         await join(tester, 'ABCD');
         expect(find.text('Room is full (2/2)'), findsOneWidget);
+        expect(
+            find.text(
+                'This room is for two right now. Groups are coming soon.'),
+            findsOneWidget);
         expect(tester.takeException(), isNull);
+        // A narrower phone and the largest common text size.
+        smallPhone(tester, scale: 2, size: const Size(320, 568));
+        await settle(tester);
+        await tester.ensureVisible(find.text('Back to lobby'));
+        await settle(tester);
+        expect(find.text('Back to lobby').hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        smallPhone(tester, scale: scale);
+        await settle(tester);
         await tap(tester, find.text('Back to lobby'));
         expect(find.text('Join room'), findsOneWidget);
         await close(tester);

@@ -68,6 +68,7 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [ ] `#11` **"Pick Together" Live Match Rooms** — Supabase Realtime Broadcast + Presence (0 new Postgres tables, 4-char code, guest-friendly). Plan reviewed and updated: `docs/pick-together-plan.md`. Started 23 December on `feature/pick-together` (user's go-ahead, before the phone test). Steps 1 to 4 of 5 done (279/279 tests); the two-phone check is left.
   - [x] Live room test on one computer against Supabase (23 December, `6e9a829`, 11/11 checks; details in the handover)
   - [ ] Test on two real phones
+  - [x] Beta 4 stays at two people; the full-room message says groups are coming
   - [ ] Not tried live: a connection that drops repeatedly, and recording refusals from the server
 - [ ] `#13` **Shareable 9:16 Cinema DNA Card** — `RepaintBoundary.toImage` (ask 21 before adding `share_plus` + `path_provider`).
 - [x] (`9f9eba1`) `#12` **Hold-to-Peek Quick Preview** — instant darkroom preview sheet (backdrop, 2-line hook, streaming badges, runtime/commitment badge, 1-tap `Play trailer`) instead of WebView-in-swiper.
