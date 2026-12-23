@@ -865,6 +865,39 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('a guest sees the match of two when the third has gone',
+        (tester) async {
+      smallPhone(tester);
+      final host = TogetherRoomSession.host(
+          connect: hub.connect,
+          buildDeck: _Films().make((
+            filter: MediaFilter.both,
+            moodIds: const [],
+            providerIds: const [],
+            watchRegion: 'US',
+            shortRuntimeOnly: false,
+          ), () => {}),
+          size: 3,
+          code: 'ABCD');
+      await host.start();
+      await tester.pumpWidget(phone(_Films()));
+      await settle(tester);
+      await join(tester, 'ABCD');
+      final third = await person(tester, 'ABCD');
+      host.swipe(_film(1), liked: true);
+      await settle(tester);
+      await tap(tester, label('Like'));
+      expect(find.text("TONIGHT'S PICK"), findsNothing);
+
+      hub.channels.lastWhere((c) => c.peerId == third.peerId).disconnect();
+      await tester.pump(kAwayWait);
+      await settle(tester);
+      expect(find.text("TONIGHT'S PICK"), findsOneWidget);
+      expect(find.text('2 of 2 here'), findsOneWidget);
+      await close(tester);
+      host.dispose(); // its wait for the third is a timer
+    });
+
     testWidgets('a guest sees the creator drop out, and a full room of three',
         (tester) async {
       smallPhone(tester);

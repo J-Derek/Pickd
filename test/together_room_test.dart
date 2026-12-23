@@ -561,7 +561,8 @@ void main() {
   });
 
   group('the group tally', () {
-    test('everyone counted must like it, and there must be three', () {
+    test('with places empty, everyone must like it and there must be three',
+        () {
       final t = TogetherGroupTally();
       t.update('b', 1, {'movie_1', 'movie_2'});
       t.settle(['b'], {'movie_1'}, ['movie_1', 'movie_2']);
@@ -569,6 +570,16 @@ void main() {
       t.update('c', 1, {'movie_1'});
       t.settle(['b', 'c'], {'movie_1'}, ['movie_1', 'movie_2']);
       expect(t.matches, {'movie_1': 3});
+    });
+
+    test('once every place was taken, two are enough but one is not', () {
+      final t = TogetherGroupTally();
+      t.update('b', 1, {'movie_1'});
+      t.settle([], {'movie_1'}, ['movie_1'], full: true);
+      expect(t.matches, isEmpty);
+      t.settle(['b'], {'movie_1'}, ['movie_1'], full: true);
+      expect(t.matches, {'movie_1': 2});
+      expect(t.closest, isEmpty);
     });
 
     test('closest picks are more than half, and go both ways', () {
@@ -763,6 +774,84 @@ void main() {
       await like(d, 2);
       expect(keys(a.matches), ['movie_1', 'movie_2']);
       expect(a.matchedBy('movie_2'), 4);
+    });
+
+    test('a full room of three with one gone matches after the wait', () async {
+      final [a, b, c] = await room(3, awayWait: wait);
+      await like(a, 1);
+      await like(b, 1);
+      await drop(c);
+      expect(a.matches, isEmpty);
+      expect(a.counted, 3);
+      await waitOut();
+      for (final p in [a, b]) {
+        expect(keys(p.matches), ['movie_1']);
+        expect(p.matchedBy('movie_1'), 2);
+        expect(p.counted, 2);
+        expect(p.closest, isEmpty);
+      }
+    });
+
+    test('within the wait, two of a full three are not a match', () async {
+      final [a, b, c] = await room(3, awayWait: wait);
+      await like(a, 1);
+      await like(b, 1);
+      await drop(c);
+      channelOf(c).reconnect();
+      await settle();
+      await waitOut();
+      expect(a.matches, isEmpty);
+      expect(a.counted, 3);
+    });
+
+    test('a room of three that never filled needs three', () async {
+      final a = await groupHost(3, awayWait: wait);
+      final b = await person();
+      await like(a, 1);
+      await like(b, 1);
+      await waitOut();
+      expect(a.matches, isEmpty);
+      expect(b.matches, isEmpty);
+    });
+
+    test('a room of six can end with two, but one alone matches nothing',
+        () async {
+      final people = await room(6, awayWait: wait);
+      final [a, b, ...others] = people;
+      await like(a, 1);
+      await like(b, 1);
+      for (final p in others) {
+        await drop(p);
+      }
+      expect(a.matches, isEmpty);
+      await waitOut();
+      for (final p in [a, b]) {
+        expect(keys(p.matches), ['movie_1']);
+        expect(p.matchedBy('movie_1'), 2);
+      }
+      await drop(b);
+      await waitOut();
+      await like(a, 2);
+      expect(keys(a.matches), ['movie_1']);
+      expect(a.counted, 1);
+    });
+
+    test('back after a match of two, they count for the films after', () async {
+      final [a, b, c] = await room(3, awayWait: wait);
+      await like(a, 1);
+      await like(b, 1);
+      await drop(c);
+      await waitOut();
+      channelOf(c).reconnect();
+      await settle();
+      expect(a.counted, 3);
+      expect(c.matchedBy('movie_1'), 2);
+      await like(a, 2);
+      await like(b, 2);
+      expect(keys(a.matches), ['movie_1']);
+      await like(c, 2);
+      expect(keys(a.matches), ['movie_1', 'movie_2']);
+      expect(a.matchedBy('movie_2'), 3);
     });
 
     test('leaving for good keeps the place for that phone only', () async {

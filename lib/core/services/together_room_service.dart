@@ -119,9 +119,11 @@ class TogetherGroupTally {
   Set<String> likesOf(String peer) => _likes[peer] ?? const {};
 
   /// Looks again at [deck] for the people counted now: the host, whose likes
-  /// are [hostLikes], and [guests]. True when anything changed.
+  /// are [hostLikes], and [guests]. [full] once every place has been taken.
+  /// True when anything changed.
   bool settle(
-      Iterable<String> guests, Set<String> hostLikes, Iterable<String> deck) {
+      Iterable<String> guests, Set<String> hostLikes, Iterable<String> deck,
+      {bool full = false}) {
     final people = [
       hostLikes,
       for (final g in guests) _likes[g] ?? const <String>{},
@@ -131,8 +133,9 @@ class TogetherGroupTally {
     for (final key in deck) {
       if (matches.containsKey(key)) continue;
       final count = people.where((likes) => likes.contains(key)).length;
-      // Two of three or more are not yet "everyone in the room".
-      if (count == people.length && count >= 3) {
+      // With places empty, two early arrivals do not decide for the rest.
+      // Once all were taken, whoever still counts decides, but never one alone.
+      if (count == people.length && count >= (full ? 2 : 3)) {
         matches[key] = count;
         changed = true;
       } else if (count >= 2 && count * 2 > people.length) {
@@ -508,7 +511,8 @@ class TogetherRoomSession extends ChangeNotifier {
   bool _settleGroup() {
     if (!isHost || !isGroup) return false;
     final counting = _seats.where((s) => !_stopped.contains(s)).toList();
-    final changed = _tally.settle(counting, _tracker.myLikes, _deckKeys) ||
+    final changed = _tally.settle(counting, _tracker.myLikes, _deckKeys,
+            full: allSeated) ||
         _counted != counting.length + 1;
     _counted = counting.length + 1;
     _groupMatches = Map.of(_tally.matches);
