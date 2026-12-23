@@ -37,6 +37,9 @@ class _DeckHostState extends State<_DeckHost> {
 
   List<String> get log => widget.log;
 
+  /// The next batch of a room, at the end of the same list.
+  void add(List<MediaItem> more) => setState(() => items = [...items, ...more]);
+
   /// The next page of cards arriving.
   void addCards(int to) => setState(() => items = [
         ...items,
@@ -347,5 +350,85 @@ void main() {
         mediaFromHistory({'id': 1, 'title': 'A', 'mediaType': 'movie'});
     expect(show.mediaKey, 'tv_1');
     expect(film.mediaKey, 'movie_1');
+  });
+
+  testWidgets('cards added before the end follow on, and undo still works',
+      (tester) async {
+    log = [];
+    final key = GlobalKey<_DeckHostState>();
+    await tester.pumpWidget(_DeckHost(key: key, log: log, count: 2));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Save');
+    key.currentState!.add([_movie(3), _movie(4)]);
+    await tester.pumpAndSettle();
+    await tap(tester, 'Undo');
+    await tap(tester, 'Skip');
+    await tap(tester, 'Skip');
+    await tap(tester, 'Skip');
+    expect(log, [
+      'swipe 1 right',
+      'undo 1 right',
+      'swipe 1 left',
+      'swipe 2 left',
+      'swipe 3 left',
+    ]);
+    expect(find.text('Movie 4'), findsWidgets);
+  });
+
+  testWidgets('cards added after the deck ran out bring it back',
+      (tester) async {
+    log = [];
+    final key = GlobalKey<_DeckHostState>();
+    await tester.pumpWidget(_DeckHost(key: key, log: log, count: 2));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Skip');
+    await tap(tester, 'Skip');
+    expect(find.text('The end'), findsOneWidget);
+    key.currentState!.add([_movie(3), _movie(4)]);
+    await tester.pumpAndSettle();
+    expect(find.text('The end'), findsNothing);
+    await tap(tester, 'Save');
+    await tap(tester, 'Save');
+    expect(log.sublist(2), ['swipe 3 right', 'swipe 4 right']);
+    expect(find.text('The end'), findsOneWidget);
+  });
+
+  testWidgets('a room reads Like for a right swipe, other decks Save',
+      (tester) async {
+    await pumpDeck(tester);
+    expect(find.bySemanticsLabel('Save'), findsOneWidget);
+    expect(find.text('SAVED'), findsNothing);
+    var drag = await tester.startGesture(tester.getCenter(find.byType(CardSwiper)));
+    await drag.moveBy(const Offset(40, 0));
+    await drag.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(find.text('SAVED'), findsOneWidget);
+    await drag.cancel();
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.theme,
+      home: Scaffold(
+        body: MediaDeck(
+          header: const SizedBox(height: 48),
+          items: [_movie(1), _movie(2)],
+          likeWording: true,
+          onSwipe: (_, __) {},
+          onUndo: (_, __) {},
+          end: const Text('The end'),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Like'), findsOneWidget);
+    expect(find.bySemanticsLabel('Save'), findsNothing);
+    drag = await tester.startGesture(tester.getCenter(find.byType(CardSwiper)));
+    await drag.moveBy(const Offset(40, 0));
+    await drag.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(find.text('LIKED'), findsOneWidget);
+    expect(find.text('SAVED'), findsNothing);
+    await drag.cancel();
+    await tester.pumpAndSettle();
   });
 }

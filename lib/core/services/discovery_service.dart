@@ -23,6 +23,11 @@ class _Ctx {
   final bool gemsMode;
   final bool allowOld;
   final int page;
+  final List<int> providerIds;
+  final String watchRegion;
+  final bool shortRuntimeOnly;
+
+  bool get tonightFilterActive => providerIds.isNotEmpty || shortRuntimeOnly;
 
   const _Ctx({
     required this.taste,
@@ -32,6 +37,9 @@ class _Ctx {
     required this.gemsMode,
     required this.allowOld,
     required this.page,
+    required this.providerIds,
+    required this.watchRegion,
+    required this.shortRuntimeOnly,
   });
 }
 
@@ -78,6 +86,10 @@ class DiscoveryService {
   /// Builds a swipe deck. [excludeKeys] are the titles already shown or removed,
   /// so a later page brings new cards. [accountRows] are the signed-in account's
   /// lists, so taste follows the user to a new phone.
+  ///
+  /// [history], [providerIds], [watchRegion] and [shortRuntimeOnly] stand in for
+  /// this phone's saved ones, which are used when they are left out. A Pick
+  /// Together room passes its own, with an empty history.
   static Future<List<MediaItem>> buildDeck({
     required List<int> tasteSeedMovieIds,
     required List<int> tasteSeedTvIds,
@@ -88,13 +100,17 @@ class DiscoveryService {
     required Set<String> seenKeys,
     Set<String> excludeKeys = const {},
     List<Map<String, dynamic>> accountRows = const [],
+    List<Map<String, dynamic>>? history,
+    List<int>? providerIds,
+    String? watchRegion,
+    bool? shortRuntimeOnly,
   }) async {
     final profile = HiveService.getProfile();
-    final history = HiveService.getSwipeHistoryList();
+    final swipes = history ?? HiveService.getSwipeHistoryList();
     // This phone's own swipes win over the account's copy of the same title.
-    final own = {for (final r in history) '${r['mediaType']}_${r['id']}'};
+    final own = {for (final r in swipes) '${r['mediaType']}_${r['id']}'};
     final rows = [
-      ...history,
+      ...swipes,
       for (final r in accountRows)
         if (!own.contains('${r['mediaType']}_${r['id']}')) r,
     ];
@@ -166,9 +182,13 @@ class DiscoveryService {
       gemsMode: gemsMode,
       allowOld: profile.allowOldMovies,
       page: page,
+      providerIds: providerIds ?? HiveService.getStreamingProviderIds(),
+      watchRegion: watchRegion ?? HiveService.getWatchRegion(),
+      shortRuntimeOnly: shortRuntimeOnly ?? HiveService.getShortRuntimeOnly(),
     );
 
-    if (page == 1) _reasons.clear();
+    // A build from another history is not Discover's, so its reasons stay.
+    if (page == 1 && history == null) _reasons.clear();
 
     final pools = await Future.wait([
       wantMovies
@@ -234,7 +254,7 @@ class DiscoveryService {
     }
 
     final jobs = <Future<void>>[];
-    final tonightFilterActive = HiveService.tonightFilterActive;
+    final tonightFilterActive = c.tonightFilterActive;
     final allSeeds = c.taste.seeds(isTv: isTv, page: c.page);
     final seeds = c.page == 1 ? allSeeds.take(4).toList() : allSeeds;
 
@@ -466,9 +486,9 @@ class DiscoveryService {
     final minYear = (gems || c.allowOld) ? null : 1991;
     final maxPopularity = gems ? Env.hiddenGemMaxPopularity : null;
     final maxYear = gems ? Env.hiddenGemMaxYear : null;
-    final providerIds = HiveService.getStreamingProviderIds();
-    final watchRegion = HiveService.getWatchRegion();
-    final maxRuntime = HiveService.getShortRuntimeOnly() ? 95 : null;
+    final providerIds = c.providerIds;
+    final watchRegion = c.watchRegion;
+    final maxRuntime = c.shortRuntimeOnly ? 95 : null;
     if (isTv) {
       final shows = await TmdbService.discoverTv(
         genreIds: genres,

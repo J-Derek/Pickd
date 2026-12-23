@@ -1,6 +1,6 @@
 # Taste Engine & V2 Tasks
 
-> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Speed fixes and trailer swipes are merged into `dev`. Crash reports are merged too. Open now: the phone test of build 2.0.0+3, and full-screen trailer opening (local branch, not merged). **201/201** tests pass there; `flutter analyze` shows only the 1 known `anonKey` info.
+> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Speed fixes, trailer swipes, ratings, crash reports and full-screen trailers and the lag fixes are merged into `dev` (`d108671`); the phone test of beta 3 (`v2.0.0-beta.3`) is open. Pick Together steps 1 to 4 are done on `feature/pick-together`, with `dev` merged in, and its live room test passed on one computer; next is the test on two real phones. **299/299** tests pass there; `flutter analyze` shows only the 1 known `anonKey` info.
 
 Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md).
 
@@ -34,7 +34,7 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [x] Strengthen the outside-tap test and add a back-button check (143/143 tests pass)
 - [x] Rebuild the release APK after the cleanup
 - [ ] Phone test on `TECNO_BG7` (list in the handover)
-- [x] Merge into `dev`
+- [x] Merge into `dev` (pull request 6, `5f5c9c5`), published as pre-release `v2.0.0-beta.2`
 
 ## 1. Phone check of Phase A
 
@@ -61,11 +61,15 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [x] (`feature/omdb-ratings`, `2c8cfbc`) Render **IMDb · Rotten Tomatoes · Metacritic** in a `CinemaSurface` strip on `MovieDetailScreen` (hidden gracefully when key is empty).
 - [x] Check real scores: confirmed outside the app on 23 December.
 - [ ] See the scores in the app on a phone.
-- [x] Merge `feature/omdb-ratings` into `dev`.
+- [x] Merge `feature/omdb-ratings` into `dev` (pull request 7, `e7c1fcd`).
 
 ## 4. Phase C — Tier 3 Flagship (`feature/v2-flagship`, after 21's yes)
 
-- [ ] `#11` **"Pick Together" Live Match Rooms** — Supabase Realtime Broadcast + Presence (0 new Postgres tables, 4-char code, guest-friendly). Plan reviewed and updated: `docs/pick-together-plan.md`. Not started; waits for the phone test and merge above, then the user's go-ahead.
+- [ ] `#11` **"Pick Together" Live Match Rooms** — Supabase Realtime Broadcast + Presence (0 new Postgres tables, 4-char code, guest-friendly). Plan reviewed and updated: `docs/pick-together-plan.md`. Started 23 December on `feature/pick-together` (user's go-ahead, before the phone test). Steps 1 to 4 of 5 done (299/299 tests); the two-phone check is left.
+  - [x] Live room test on one computer against Supabase (23 December, `6e9a829`, 11/11 checks; details in the handover)
+  - [ ] Test on two real phones
+  - [x] Beta 4 stays at two people; the full-room message says groups are coming
+  - [ ] Not tried live: a connection that drops repeatedly, and recording refusals from the server
 - [ ] `#13` **Shareable 9:16 Cinema DNA Card** — `RepaintBoundary.toImage` (ask 21 before adding `share_plus` + `path_provider`).
 - [x] (`9f9eba1`) `#12` **Hold-to-Peek Quick Preview** — instant darkroom preview sheet (backdrop, 2-line hook, streaming badges, runtime/commitment badge, 1-tap `Play trailer`) instead of WebView-in-swiper.
 - [x] (`9f9eba1`, `4aa5a58`) `#14` **Offline Deck Pre-Cache** — Hive snapshot of the latest deck (up to 25 cards, 20 in practice).
@@ -81,8 +85,10 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 ## Crash reports (Sentry, 23 December)
 
 - [x] Crash and app-not-responding reports only, cleaned before sending; one test event accepted
-- [ ] Review and merge `claude/sentry-crash-reports-c4bf8a`
-- [ ] On the Sentry site: the test event arrived clean, and IP addresses are not stored
+- [x] Review and merge `claude/sentry-crash-reports-c4bf8a` (pull request 10, `9cf9e06`)
+- [x] Beta 3 (`v2.0.0-beta.3`, build 2.0.0+3) published as a pre-release; download checked
+- [x] On the Sentry site: the test event arrived clean
+- [ ] On the Sentry site: turn on "Prevent Storing of IP Addresses" (still off, the user decides)
 - [ ] Phone check: the app starts as fast as before, a forced crash arrives, being offline sends nothing
 
 ## Lag fixes (23 December, branch `claude/lag-hunt-0d7e61`)
@@ -96,7 +102,8 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 ## 5. Release (only when 21 says so)
 
 - [x] Merge `feature/v2-quick-wins` into `dev`
-- [ ] 21 backs up the signing key and its password
+- [x] 21 backed up the signing key file
+- [ ] 21 confirms the signing key password is kept somewhere safe
 - [ ] Publish 2.0.0 on GitHub (the file must be named `app-release.apk`)
 - [ ] Merge `dev` into `main`
 - [ ] New TMDB key, and ask TMDB about its terms

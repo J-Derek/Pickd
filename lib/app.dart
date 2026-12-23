@@ -24,6 +24,7 @@ import 'features/auth/screens/auth_screen.dart';
 import 'features/auth/screens/reset_password_screen.dart';
 import 'features/search/screens/search_screen.dart';
 import 'features/detail/screens/tv_seasons_screen.dart';
+import 'features/together/screens/together_screen.dart';
 
 final _router = GoRouter(
   initialLocation: '/',
@@ -116,6 +117,10 @@ final _router = GoRouter(
       path: '/micro-deck',
       builder: (context, state) =>
           MicroDeckScreen(seed: state.extra as MediaItem),
+    ),
+    GoRoute(
+      path: '/together',
+      builder: (context, state) => const TogetherScreen(),
     ),
   ],
 );

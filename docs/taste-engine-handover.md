@@ -2,7 +2,23 @@
 
 ## Latest status (23 December): start here
 
-**23 December, lag fixes (branch `claude/lag-hunt-0d7e61`, checked and merged into `dev`):** seven fixes from the findings below, one commit each. 205/205 tests, only the `anonKey` note. **Not tried on a phone, and no APK built.**
+**Pick Together is being built on `feature/pick-together` (from `feature/trailer-controls` at `8c7d9aa`), on 21's go-ahead of 23 December, before the phone test.** Local only, not pushed. No new APK was built for it. `origin/dev` (`9cf9e06`) is merged into it: speed fixes, trailer swipes, ratings and crash reports; `origin/dev` at `d74ac4a` (full-screen trailers) was merged after the live test; then the lag fixes (`d108671`): the deck keeps both behaviours, and held swipes are tested inside a room; **299/299** tests pass, only the `anonKey` note. Crash reports replace a `pickd-room:CODE` channel name with `pickd-room:[code]`.
+
+- **Step 1 done:** `DiscoveryService.buildDeck` takes optional `history`, `providerIds`, `watchRegion` and `shortRuntimeOnly` (favourites were already arguments); left out, the deck is the same as before. A build with its own `history` does not clear Discover's "Because you liked" reasons. The card save/load code is now `HiveService.cardToJson` / `cardFromJson`. `allowOldMovies` still comes from the phone's profile (the plan does not mention it). Tests: `test/room_deck_test.dart`; 151/151 passed.
+- **Step 2 done:** `lib/core/services/together_room_service.dart` (room code, `TogetherMatchTracker`, `TogetherRoomSession`, and `RoomChannel` with its Supabase version) and the last guest room in `HiveService`. Tests on a fake channel: `test/together_room_test.dart`; **177/177** pass. `SupabaseRoomChannel` had not run against Supabase at that step (see the live test below).
+- **Step 3 done:** `/together` (`lib/features/together/screens/together_screen.dart`, lobby to deck on one screen) and the match and matches sheets (`widgets/together_match_sheet.dart`); `MediaDeck` has `likeWording`; the session has `hostHere`. Choices made: the lobby starts from the phone's mood and filters and never writes them back; "My services" is one switch for the saved services (they are chosen on Discover); no mood is allowed; a guest is told "No room found" after 10 seconds. Tests: `test/together_screen_test.dart` (a two-phone run on the fake channel), plus additions to `room_deck_test.dart` and `media_deck_test.dart`; **205/205** pass. Nothing tried on a phone or against Supabase at that step.
+- **Step 4 done:** Discover has a 48px `Pick together` button that opens `/together`. The planning session chose the layout (not 21; easy to undo): the slider icon is gone from the mood pill, which keeps a border and the screen-reader label `Change mood, <mood>`. The All/Movies/TV pill is 156 wide below 460 and 184 from 460 up. Rendered with the real fonts at 360, 381, 412 and 430 wide, 1.0x and 1.3x text: no label that fits without the button is cut, and "Movies" is whole. Some long mood labels are still cut, never worse than before. Test: `test/discover_top_bar_test.dart`; **220/220** pass. Not tried on a phone.
+- **Wrong code fixed:** a guest's new room is kept apart until the films arrive, so a wrong code no longer replaces the saved room (`test/together_room_test.dart`).
+- **Beta 4 is two people (user's decision, 23 December); groups come in beta 5.** A third phone is told "This room is for two right now. Groups are coming soon."
+- **Live room test passed (23 December, `6e9a829`):** run on one computer by the planning session, with the user's approval, through the real Supabase project with the public key, Broadcast and Presence only. All 11 checks passed, in about 4 minutes.
+  - Join: the guest had the films in 2,951 ms, the same 20 of 20. A match took 515 ms. A third phone was told the room was full after 2,509 ms and the first two were undisturbed.
+  - Guest cut off and back: rejoined in 13.6 s, and the like made offline counted. Silent signal loss: the guest noticed after 36 s and the host after 61 s, rejoined in 13.1 s, and the like counted. App reopened: same seat, films in 3.0 s, 3 of 3 matches.
+  - Host cut off: the guest saw "Partner disconnected" after 3.4 s, host back in 12.0 s. Host silent: noticed after 57.6 s, back in 11.3 s.
+  - 100 cards reached both sides (largest deck message 108,739 bytes, the limit is 256 KB). An unknown code was not found after 10 s. Leaving closed every channel. Peak 7 sends in one second; at most 2 presence updates from one phone in 30 s (the limit is 5).
+  - **Not covered:** the test's own listener for server messages failed (123 times), so refusals or warnings from Supabase were not recorded. A connection that drops repeatedly was not tried. Nothing ran on real phones.
+- **Still needs two real phones:** joining by a shared code, the screens during a match and a lost connection, locking the phone or switching apps, mobile data and Wi-Fi changes, and posters loading.
+
+**23 December, lag fixes (branch `claude/lag-hunt-0d7e61`, pull request 12, merged into `dev` at `d108671`):** seven fixes from the findings below, one commit each. 205/205 tests, only the `anonKey` note. **Not tried on a phone, and no APK built.**
 
 | Fix | Before | After (computer counts) |
 |---|---|---|
@@ -37,7 +53,9 @@
 - **Unused:** packages `riverpod_annotation`, `freezed_annotation`, `json_annotation`, `equatable`, `freezed`, `riverpod_generator`, `json_serializable`; `assets/logo.jpg` (0.42 MB). About 23 of the APK's 69 MB is for emulators only (x86_64).
 - **Needs the phone:** real frame times, and Impeller against Skia. A script and two separate test apps are ready on 21's computer. They install beside the beta and do not touch its data.
 
-**23 December, trailers open in full screen (branch `claude/trailer-opens-fullscreen-8ef7b3` from `dev` `9cf9e06`, merged into `dev` as pull request 11, 201/201 tests, only the `anonKey` note, no APK built, not tried on a phone):**
+**23 December, crash reports (Sentry), build 2.0.0+3:** merged into `dev` (pull request 10, `9cf9e06`), after the speed fixes (pull request 8) and the trailer swipes (pull request 9). Beta 3 (`v2.0.0-beta.3`, build 2.0.0+3) is published as a pre-release and its download was checked. The phone test of beta 3 is still open. With this, `sentry_flutter` 10 sends crash and app-not-responding reports from release builds that have `SENTRY_DSN` (in `scripts/keys.local.json`, Sentry project in the EU region). Without the address, or in a debug build, the app starts as before. If Sentry fails or takes over 2 seconds, the app starts anyway. 189/189 tests, only the `anonKey` note. **Not tried on a phone: no crash has been sent from Android.**
+
+**23 December, trailers open in full screen (merged into `dev`, pull request 11, `d74ac4a`; 201/201 tests then, only the `anonKey` note, no APK built, not tried on a phone):**
 
 - The Trailer button, a clip and the floating window's "Full screen" open sideways at once; a start position is kept. Full screen is entered once, when the dialog opens, so nothing pulls the viewer back in. On the web it opens upright as before (a browser needs a tap); that branch was only read, not run.
 - Ways out: the player's own button, Android Back, or two buttons in the bar beside the video (upright view, small window), shown with the film info by a tap. Upright is unchanged; Back again closes.
@@ -47,23 +65,21 @@
 - Picture-in-picture outside the app: not added, and not clearly allowed. The installed player packages have no support for it (Android offers it per activity, so it would need native work). YouTube bars background play, with the example of videos playing when the window is "closed or minimized" ([guide](https://developers.google.com/youtube/terms/developer-policies-guide)); the pages checked never mention picture-in-picture.
 - Older issue noticed: YouTube asks for players of at least 200 x 200 ([minimum functionality](https://developers.google.com/youtube/terms/required-minimum-functionality)); the small window is under 200 high at every size.
 
-**23 December, crash reports (Sentry), build 2.0.0+3 (branch `claude/sentry-crash-reports-c4bf8a`, not merged when written):** the speed fixes (pull request 8) and the trailer swipes (pull request 9) are merged into `dev` (`b82b30d`). On top of that, `sentry_flutter` 10 sends crash and app-not-responding reports from release builds that have `SENTRY_DSN` (in `scripts/keys.local.json`, Sentry project in the EU region). Without the address, or in a debug build, the app starts as before. If Sentry fails or takes over 2 seconds, the app starts anyway. 189/189 tests, only the `anonKey` note. **Not tried on a phone: no crash has been sent from Android.**
-
 - **Sent, app (Dart) errors:** error type and message, stack trace, app and build number, phone model, Android version, memory, storage, battery, screen, language, time zone, and the names of the packages in the app. Code: `lib/core/services/crash_reporting.dart`.
 - **Removed from app errors before sending:** everything from `?` or `#` on in any address, request headers and cookies, the user and the device ID, emails and account IDs in text. If this cleaning fails, the report is dropped. Offline and timeout errors are not sent.
 - **Native (Java, C++, app not responding) reports skip that cleaning.** They hold the error message as Java wrote it (it could contain an address or other text), stack traces of the threads, the same phone and app details, the app's permissions and where it was installed from. The user and device ID is the word `anonymous` for everyone (`MainActivity.onCreate` writes the file Sentry reads it from; recheck this when upgrading Sentry).
 - **Turned off:** personal data, tracing, profiling, session replay, screenshots, view hierarchy, logs, metrics, session tracking, breadcrumbs, client reports.
-- **On the Sentry site, check:** "Prevent Storing of IP Addresses" is on (the app sends no address of its own, the server sees the connection).
-- **Test event:** one `Pickd setup test` (environment `setup-test`) was accepted on 23 December. It was sent from the computer through the same options and cleaning, not through Android. It was sent before a fix to the cleaning, so its release reads `[email]+3`; later reports keep the real release name.
+- **On the Sentry site:** "Prevent Storing of IP Addresses" is still **OFF**, waiting for the user's decision (the app sends no address of its own, the server sees the connection).
+- **Test event:** one `Pickd setup test` (environment `setup-test`) was accepted on 23 December. It was sent from the computer through the same options and cleaning, not through Android. It was sent before a fix to the cleaning, so its release reads `[email]+3`; later reports keep the real release name. The Sentry test event arrived clean.
 - **Updater:** it compares only `2.0.0`, not the build number or `-beta.3`, and GitHub's "latest release" skips pre-releases. Beta users are not offered beta 3, and would not be offered a final `2.0.0` either; give the final release a higher version such as `2.0.1`, or tell testers to install it by hand.
 - **Building in a fresh worktree:** also copy `android/app/src/main/res/mipmap-*/launcher_icon.png` from the main folder; `*.png` is ignored by Git, so the build fails without them.
 
 **Earlier, 23 December, trailer swipes on the video (from `dev` `e7c1fcd`, 165/165 tests, only the `anonKey` note, not tried on a phone):** in full screen an up or down swipe on the left half of the video, or the bar beside it, changes brightness; the right half changes volume. The app only watches the pointer (parent `Listener`); nothing is drawn in front of the player, and the meter stays in the black bar. With no bar (under 28 px) the swipe works and no meter shows. Watching swipes on the player is a grey area in YouTube's rule on touch events (Required Minimum Functionality, "Mouseovers"); the user chose this knowingly. The package's own swipe-to-full-screen is off, because a quick swipe down on the video left full screen; a detector behind the player keeps swipe up to enter it when upright, and stops the package's sideways seek from taking vertical swipes. Phone check: slow and quick swipes on both halves, slanted swipes (no jump in the video), taps and sideways seeking as before, notification shade and home swipes change nothing, swipe up when upright.
 
-**`feature/trailer-controls` and `feature/omdb-ratings` are merged into `dev`.** The notes below about them being unmerged are older history.
+**`feature/trailer-controls` and `feature/omdb-ratings` are merged into `dev`.** The notes below about them being unmerged are older history. Supabase Realtime public channel access is confirmed on.
 
 - **`fix/pre-release` (`eea682f`):** done and reviewed, 113 tests pass. Includes `release/2.0.0`. Not tried on a phone.
-- **`feature/trailer-controls` (from `fix/pre-release`, current branch):**
+- **`feature/trailer-controls` (from `fix/pre-release`, merged into `dev`):**
   - Shops left out of the services list: committed (`69103f3`) and reviewed.
   - Film info in the full-screen trailer: finished and passing tests (`test/trailer_test.dart`).
   - Brightness and volume slides: finished via `com.pickd.pickd/player_controls` platform channel in `MainActivity.kt` + `lib/core/services/player_controls.dart` (no new package). Left strip controls brightness, right strip controls volume, both stay outside the video `Rect`, and brightness resets to system on fullscreen exit, close, `dispose()`, and app background.
@@ -83,16 +99,16 @@
   3. `trailer_fullscreen_dialog.dart`: added `_fullscreenEpoch` guard so late `getBrightness()` / `getVolume()` replies after leaving fullscreen are ignored and cannot change brightness after reset. Tested in `test/trailer_test.dart` (failed on old code, passes now).
 - **Third review by Claude Code (23 December), `f1a4edf`: passed, ready for the phone test.** 142/142 tests pass on a rerun and the analyzer shows only the `anonKey` note. The late brightness test fails on the old code, as it should. The update window does stay open on an outside tap and on the back button during a download, but its new test does not prove that: it still passes with the protection removed.
   - [x] Test only, does not block the phone test: in `test/v2_offline_peek_update_test.dart`, after `tapAt`, call `pump()`, `pump(const Duration(seconds: 1))`, `pump()` before the checks, and add the same check for the back button. **Done (23 December):** two tests, outside tap and back button (simulated with `handlePopRoute`); both fail with the protection removed and pass with it. 143/143 tests pass; no app code changed, APK not rebuilt.
-- **Published test builds:** `v2.0.0-beta.1` and `v2.0.0-beta.2` (GitHub pre-releases). Build 2.0.0+3 is made from the crash report branch.
+- **Published test builds:** `v2.0.0-beta.1`, `v2.0.0-beta.2` and `v2.0.0-beta.3` (build 2.0.0+3), all GitHub pre-releases.
 - **OMDb ratings (merged):** OMDb key activated; real scores confirmed outside the app on 23 December, not yet seen in the app on a phone.
-- **Next:** the phone test of build 2.0.0+3 (including the OMDb scores), then the Pick Together build (`docs/pick-together-plan.md`), Shareable Cinema DNA Card (`#13`), and Google Auth (queued for the end).
+- **Next, one at a time:** the phone test of `v2.0.0-beta.3` (including the OMDb scores), the two-phone test of Pick Together (step 5 of `docs/pick-together-plan.md`, on `feature/pick-together`), Shareable Cinema DNA Card (`#13`), and Google Auth (queued for the end).
 - **Phone check to do:** first swipe after the guest prompt, Watchlist, credit on Profile, data kept after a restart, crash log, country picker, sign-in (the user types the email and password), plus:
   - Trailer: slides start from the real level, volume works beside the film info, brightness resets on exit. Swipes also work on the video itself (see the 23 December note at the top); no meter shows when the black bars are very narrow.
   - Hold-to-Peek on a card.
   - Offline deck with the same and with changed choices, and how long it takes to load on a weak connection.
   - "Check for updates" online and offline. Android may close Pickd when the install permission is changed. A full update cannot be tested until a version newer than 2.0.0 is on GitHub.
   - Afterwards, clear the test picks from the phone.
-- **Then:** publishing 2.0.0 or touching `main` needs the user's own yes. The user should back up the signing key and password.
+- **Then:** publishing 2.0.0 as a full release or touching `main` needs the user's own yes. The signing key file is backed up; check that its password is too.
 - **After every finished task:** update this file and the tasks file.
 
 Updated 23 December 2026 by Claude Code. Open work is in [taste-engine-tasks.md](taste-engine-tasks.md). The full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md). UI redesign history is in [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-phone-report.md](ui-redesign-phone-report.md).
@@ -116,11 +132,11 @@ Updated 23 December 2026 by Claude Code. Open work is in [taste-engine-tasks.md]
 ## Where things stand
 
 - **Folder:** `C:\Projects\pickd`
-- **Merged into `dev` (`origin/dev` was at `b82b30d` on 23 December, `main` untouched):**
+- **Merged into `dev` (`origin/dev` is at `9cf9e06` on 23 December, `main` untouched):** pull requests 6 to 10 (above), and before them:
   - `feature/taste-engine` — Taste Engine v2 (`78ab49d`, `0d5cc8a`), `How Pickd works` sheet + updated `README.md` (`235090a`), YouTube trailer Error 152/153 fix + loading/timeout fallback (`b4fa37a`, `bd4f000`, `756f59a`), external TMDB links on Detail (`63f7028`), and `docs/v2-roadmap-ideas.md` (`e6642f4`).
 - **`feature/v2-quick-wins`** (Phase A) is merged into `dev` after a review by Claude Code. See "Review of Phase A" below.
-- **`release/2.0.0`** (local only) prepares version 2.0.0 with a permanent signing key. It was installed and checked on the phone.
-- **`fix/pre-release`** (local only) starts from `release/2.0.0`. See "Fixes before the release" below.
+- **`release/2.0.0`** (in `dev`; the branch itself is not on GitHub) prepares version 2.0.0 with a permanent signing key. It was installed and checked on the phone.
+- **`fix/pre-release`** (in `dev`; the branch itself is not on GitHub) starts from `release/2.0.0`. See "Fixes before the release" below.
 - **Checks:** `flutter analyze` shows only the known `anonKey` note. `flutter test` passes 113 of 113 on `fix/pre-release`. For `feature/trailer-controls`, see "Latest status".
 - **Private keys:** new keys go in `scripts/keys.local.json`, which Git ignores. `scripts/run.ps1` is public on GitHub, so never add a key there.
 

@@ -292,6 +292,28 @@ class HiveService {
     await Hive.box<String>(_prefsBoxName).put('watchRegion', code);
   }
 
+  // ─── Pick Together ───────────────────────────────────────────
+  /// The last room joined as a guest, so a return is as the same person.
+  /// With [joined] false, the room a guest is still trying to get into. It is
+  /// kept apart so a wrong code never replaces the room that worked.
+  static ({String code, String peerId})? getLastRoom({bool joined = true}) {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return null;
+    final box = Hive.box<String>(_prefsBoxName);
+    final slot = joined ? 'lastRoom' : 'pendingRoom';
+    final code = box.get('${slot}Code');
+    final peerId = box.get('${slot}PeerId');
+    if (code == null || peerId == null) return null;
+    return (code: code, peerId: peerId);
+  }
+
+  static Future<void> setLastRoom(String code, String peerId,
+      {bool joined = true}) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    final slot = joined ? 'lastRoom' : 'pendingRoom';
+    await Hive.box<String>(_prefsBoxName)
+        .putAll({'${slot}Code': code, '${slot}PeerId': peerId});
+  }
+
   // ─── Update Checker Preferences ──────────────────────────────
   static bool get isPrefsOpen => Hive.isBoxOpen(_prefsBoxName);
 
@@ -339,26 +361,65 @@ class HiveService {
     });
   }
 
+  /// A card as plain JSON: the offline deck and Pick Together rooms use it.
+  static Map<String, dynamic> cardToJson(MediaItem item) => {
+        'id': item.id,
+        'mediaType': item.isTv ? 'tv' : 'movie',
+        'title': item.title,
+        'overview': item.overview,
+        'posterPath': item.posterPath,
+        'backdropPath': item.backdropPath,
+        'voteAverage': item.voteAverage,
+        'popularity': item.popularity,
+        'genreIds': item.genreIds,
+        'year': item.year,
+      };
+
+  /// Throws on a wrong type, so check data from outside before calling this.
+  static MediaItem cardFromJson(Map<String, dynamic> entry) {
+    final id = (entry['id'] as num).toInt();
+    final title = entry['title'] as String? ?? '';
+    final overview = entry['overview'] as String? ?? '';
+    final posterPath = entry['posterPath'] as String?;
+    final backdropPath = entry['backdropPath'] as String?;
+    final voteAverage = (entry['voteAverage'] as num?)?.toDouble() ?? 0.0;
+    final popularity = (entry['popularity'] as num?)?.toDouble() ?? 0.0;
+    final genreIds = (entry['genreIds'] as List? ?? const [])
+        .map((e) => (e as num).toInt())
+        .toList();
+    final date =
+        (entry['year'] as num? ?? 0) > 0 ? '${entry['year']}-01-01' : '';
+    return entry['mediaType'] == 'tv'
+        ? MediaItem.tv(TvModel(
+            id: id,
+            name: title,
+            overview: overview,
+            posterPath: posterPath,
+            backdropPath: backdropPath,
+            voteAverage: voteAverage,
+            popularity: popularity,
+            genreIds: genreIds,
+            firstAirDate: date,
+          ))
+        : MediaItem.movie(MovieModel(
+            id: id,
+            title: title,
+            overview: overview,
+            posterPath: posterPath,
+            backdropPath: backdropPath,
+            voteAverage: voteAverage,
+            popularity: popularity,
+            genreIds: genreIds,
+            releaseDate: date,
+          ));
+  }
+
   static Future<void> saveCachedDeck(
     List<MediaItem> items, {
     String? cacheKey,
   }) async {
     if (!Hive.isBoxOpen(_prefsBoxName)) return;
-    final payload = [
-      for (final item in items.take(25))
-        {
-          'id': item.id,
-          'mediaType': item.isTv ? 'tv' : 'movie',
-          'title': item.title,
-          'overview': item.overview,
-          'posterPath': item.posterPath,
-          'backdropPath': item.backdropPath,
-          'voteAverage': item.voteAverage,
-          'popularity': item.popularity,
-          'genreIds': item.genreIds,
-          'year': item.year,
-        },
-    ];
+    final payload = [for (final item in items.take(25)) cardToJson(item)];
     await Hive.box<String>(_prefsBoxName).put(
       'cachedDeck',
       jsonEncode({'key': cacheKey, 'items': payload}),
@@ -384,42 +445,7 @@ class HiveService {
       }
       return [
         for (final entry in list)
-          if (entry is Map<String, dynamic>)
-            entry['mediaType'] == 'tv'
-                ? MediaItem.tv(TvModel(
-                    id: (entry['id'] as num).toInt(),
-                    name: entry['title'] as String? ?? '',
-                    overview: entry['overview'] as String? ?? '',
-                    posterPath: entry['posterPath'] as String?,
-                    backdropPath: entry['backdropPath'] as String?,
-                    voteAverage:
-                        (entry['voteAverage'] as num?)?.toDouble() ?? 0.0,
-                    popularity:
-                        (entry['popularity'] as num?)?.toDouble() ?? 0.0,
-                    genreIds: (entry['genreIds'] as List? ?? const [])
-                        .map((e) => (e as num).toInt())
-                        .toList(),
-                    firstAirDate: (entry['year'] as num? ?? 0) > 0
-                        ? '${entry['year']}-01-01'
-                        : '',
-                  ))
-                : MediaItem.movie(MovieModel(
-                    id: (entry['id'] as num).toInt(),
-                    title: entry['title'] as String? ?? '',
-                    overview: entry['overview'] as String? ?? '',
-                    posterPath: entry['posterPath'] as String?,
-                    backdropPath: entry['backdropPath'] as String?,
-                    voteAverage:
-                        (entry['voteAverage'] as num?)?.toDouble() ?? 0.0,
-                    popularity:
-                        (entry['popularity'] as num?)?.toDouble() ?? 0.0,
-                    genreIds: (entry['genreIds'] as List? ?? const [])
-                        .map((e) => (e as num).toInt())
-                        .toList(),
-                    releaseDate: (entry['year'] as num? ?? 0) > 0
-                        ? '${entry['year']}-01-01'
-                        : '',
-                  )),
+          if (entry is Map<String, dynamic>) cardFromJson(entry),
       ];
     } catch (_) {
       return const [];

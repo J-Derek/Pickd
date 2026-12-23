@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +28,14 @@ void _expectClean(String json) {
   ]) {
     expect(json, isNot(contains(secret)));
   }
+}
+
+/// Reads as an error from a package the app does not import directly.
+class _Offline {
+  const _Offline(this.text);
+  final String text;
+  @override
+  String toString() => text;
 }
 
 class _Unprintable {
@@ -81,6 +90,18 @@ void main() {
     expect(sent.request!.headers, isEmpty);
     expect(sent.exceptions!.single.value, 'GET $_clean failed for [email] ([id])');
     expect(sent.eventId, event.eventId);
+  });
+
+  test('a Pick Together room code does not leave the phone', () {
+    const text = 'channel realtime:pickd-room:K7QM timed out';
+    final sent = scrub(SentryEvent(
+      exceptions: [SentryException(type: 'Exception', value: text)],
+      breadcrumbs: [Breadcrumb(message: text, data: {'topic': text})],
+    ));
+
+    expect(_sent(sent), isNot(contains('K7QM')));
+    expect(sent!.exceptions!.single.value,
+        'channel realtime:pickd-room:[code] timed out');
   });
 
   test('keeps what is needed to read a stack trace', () {
@@ -156,6 +177,9 @@ void main() {
         error: TimeoutException('slow'),
       ),
       TimeoutException('slow'),
+      // A Pick Together room losing its connection.
+      const WebSocketException('down'),
+      const _Offline('WebSocketChannelException: down'),
     ]) {
       expect(scrub(SentryEvent(throwable: error)), isNull, reason: '$error');
     }

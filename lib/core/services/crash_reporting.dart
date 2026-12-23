@@ -119,7 +119,8 @@ bool _isOffline(Object? error) {
 
 final _offlineText = RegExp(
   r'^(SocketException|HandshakeException|HttpException|TimeoutException|'
-  r'ClientException|AuthRetryableFetchException)\b',
+  r'ClientException|AuthRetryableFetchException|WebSocketException|'
+  r'WebSocketChannelException)\b',
 );
 
 final _secrets = [
@@ -132,6 +133,8 @@ final _secrets = [
   (RegExp(
       r'\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b',
       caseSensitive: false), '[id]'),
+  // A Pick Together room code, which would let a stranger join.
+  (RegExp(r'pickd-room:\w+'), 'pickd-room:[code]'),
 ];
 
 final _droppedKey = RegExp(

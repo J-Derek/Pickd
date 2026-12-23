@@ -20,7 +20,7 @@ import 'quick_peek_sheet.dart';
 typedef DeckCallback = void Function(
     MediaItem item, CardSwiperDirection direction);
 
-/// The swipe deck used by Discover and Hidden gems.
+/// The swipe deck used by Discover, Hidden gems and Pick Together.
 class MediaDeck extends StatefulWidget {
   final Widget header;
   final List<MediaItem> items;
@@ -39,6 +39,9 @@ class MediaDeck extends StatefulWidget {
   /// Card to start on, so a rebuilt screen resumes where the deck left off.
   final int startIndex;
 
+  /// A right swipe reads "Like", not "Save": in a room nothing is saved.
+  final bool likeWording;
+
   const MediaDeck({
     super.key,
     required this.header,
@@ -49,6 +52,7 @@ class MediaDeck extends StatefulWidget {
     this.allDirections = false,
     this.hint,
     this.startIndex = 0,
+    this.likeWording = false,
   });
 
   @override
@@ -205,8 +209,8 @@ class _MediaDeckState extends State<MediaDeck> {
                       AppTheme.gutter, 4, AppTheme.gutter, 0),
                   child: CinemaSurface(
                     radius: AppTheme.radiusSmall,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 7),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                     child: Text(
                       widget.hint!,
                       textAlign: TextAlign.center,
@@ -314,7 +318,7 @@ class _MediaDeckState extends State<MediaDeck> {
                   initialIndex: _index,
                   numberOfCardsDisplayed: items.length < 2 ? items.length : 2,
                   isLoop: false,
-                    duration: _flight,
+                  duration: _flight,
                   padding: EdgeInsets.zero,
                   maxAngle: 9,
                   threshold: 60,
@@ -326,33 +330,35 @@ class _MediaDeckState extends State<MediaDeck> {
                   onSwipe: _onSwipe,
                   onUndo: _onUndo,
                   cardBuilder: (context, index, x, y) {
-                      if (index == _index) {
-                        _frontX = x;
-                        _frontY = y;
-                        // Coming back reports no end: it is over when the card,
-                        // having been away, is back in its place.
-                        if (_returning && (x != 0 || y != 0)) {
-                          _away = true;
-                        } else if (_returning && _away) {
-                          _away = false;
-                          WidgetsBinding.instance
-                              .addPostFrameCallback((_) => _land());
-                        }
+                    if (index == _index) {
+                      _frontX = x;
+                      _frontY = y;
+                      // Coming back reports no end: it is over when the card,
+                      // having been away, is back in its place.
+                      if (_returning && (x != 0 || y != 0)) {
+                        _away = true;
+                      } else if (_returning && _away) {
+                        _away = false;
+                        WidgetsBinding.instance
+                            .addPostFrameCallback((_) => _land());
                       }
-                      return _DeckCard(
-                    item: items[index],
-                    isFront: index == _index,
-                    poster: _posters[(items[index], index == _index)] ??= RepaintBoundary(
-                      child: Poster(items[index],
-                          radius: AppTheme.radiusPosterHero,
-                          elevated: index == _index),
-                    ),
-                    dragX: (x / 100).clamp(-1.0, 1.0).toDouble(),
-                    dragY: widget.allDirections
-                        ? (y / 100).clamp(-1.0, 1.0).toDouble()
-                        : 0,
-                  );
-                    },
+                    }
+                    return _DeckCard(
+                      item: items[index],
+                      isFront: index == _index,
+                      poster: _posters[(items[index], index == _index)] ??=
+                          RepaintBoundary(
+                        child: Poster(items[index],
+                            radius: AppTheme.radiusPosterHero,
+                            elevated: index == _index),
+                      ),
+                      dragX: (x / 100).clamp(-1.0, 1.0).toDouble(),
+                      dragY: widget.allDirections
+                          ? (y / 100).clamp(-1.0, 1.0).toDouble()
+                          : 0,
+                      likeWording: widget.likeWording,
+                    );
+                  },
                 ),
               ),
             ),
@@ -385,6 +391,7 @@ class _MediaDeckState extends State<MediaDeck> {
             ),
             const SizedBox(width: 8),
             _RailSavePill(
+              likeWording: widget.likeWording,
               onPressed: () => _move(CardSwiperDirection.right),
             ),
             if (widget.allDirections) ...[
@@ -408,6 +415,7 @@ class _DeckCard extends StatelessWidget {
   final Widget poster;
   final double dragX;
   final double dragY;
+  final bool likeWording;
 
   const _DeckCard({
     required this.item,
@@ -415,6 +423,7 @@ class _DeckCard extends StatelessWidget {
     required this.poster,
     required this.dragX,
     required this.dragY,
+    required this.likeWording,
   });
 
   @override
@@ -423,7 +432,9 @@ class _DeckCard extends StatelessWidget {
     final strength = horizontal ? dragX.abs() : dragY.abs();
     final (label, icon, stampColor) = horizontal
         ? (dragX > 0
-            ? ('SAVED', Icons.bookmark_rounded, AppTheme.pick)
+            ? (likeWording
+                ? ('LIKED', Icons.favorite_rounded, AppTheme.pick)
+                : ('SAVED', Icons.bookmark_rounded, AppTheme.pick))
             : ('SKIP', LucideIcons.x, AppTheme.error))
         : (dragY < 0
             ? ('SEEN IT', LucideIcons.eye, AppTheme.textPrimary)
@@ -454,7 +465,8 @@ class _DeckCard extends StatelessWidget {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
                 decoration: BoxDecoration(
-                  color: AppTheme.bgPrimary.withValues(alpha: isFront ? 0 : .48),
+                  color:
+                      AppTheme.bgPrimary.withValues(alpha: isFront ? 0 : .48),
                   borderRadius:
                       BorderRadius.circular(AppTheme.radiusPosterHero),
                 ),
@@ -486,7 +498,8 @@ class _DeckCard extends StatelessWidget {
                   borderRadius:
                       BorderRadius.circular(AppTheme.radiusPosterHero),
                   border: Border.all(
-                      color: stampColor.withValues(alpha: strength), width: 2.5),
+                      color: stampColor.withValues(alpha: strength),
+                      width: 2.5),
                 ),
               ),
               Align(
@@ -590,14 +603,16 @@ class _RailSquareAction extends StatelessWidget {
 
 class _RailSavePill extends StatelessWidget {
   final VoidCallback onPressed;
+  final bool likeWording;
 
-  const _RailSavePill({required this.onPressed});
+  const _RailSavePill({required this.onPressed, required this.likeWording});
 
   @override
   Widget build(BuildContext context) {
+    final label = likeWording ? 'Like' : 'Save';
     return Semantics(
       button: true,
-      label: 'Save',
+      label: label,
       onTap: onPressed,
       excludeSemantics: true,
       child: BouncyTap(
@@ -613,13 +628,15 @@ class _RailSavePill extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.bookmark_rounded,
-                  size: 19, color: AppTheme.bgPrimary),
+              Icon(
+                  likeWording ? Icons.favorite_rounded : Icons.bookmark_rounded,
+                  size: 19,
+                  color: AppTheme.bgPrimary),
               const SizedBox(width: 7),
               Text(
-                'Save',
-                style: AppTheme.text(15,
-                    weight: 700, color: AppTheme.bgPrimary),
+                label,
+                style:
+                    AppTheme.text(15, weight: 700, color: AppTheme.bgPrimary),
               ),
             ],
           ),

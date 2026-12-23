@@ -1,0 +1,100 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:pickd/core/services/together_room_service.dart';
+
+/// Stands in for Realtime. Messages go through JSON, arrive later, never come
+/// back to their sender and are lost on a phone that is not connected.
+class FakeHub {
+  final List<FakeRoomChannel> channels = [];
+
+  /// Everything sent, also what nobody received.
+  final List<(String, String, Map<String, dynamic>)> sent = [];
+
+  RoomChannel connect(String code, String peerId) {
+    final channel = FakeRoomChannel(this, code, peerId);
+    channels.add(channel);
+    return channel;
+  }
+
+  Iterable<FakeRoomChannel> inRoom(String code) =>
+      channels.where((c) => c.code == code && c.online);
+
+  void syncPresence(String code) {
+    final roles = {
+      for (final c in inRoom(code))
+        if (c.role != null) c.peerId: c.role!,
+    };
+    for (final c in inRoom(code)) {
+      scheduleMicrotask(() => c.onPresence?.call(roles));
+    }
+  }
+}
+
+class FakeRoomChannel implements RoomChannel {
+  final FakeHub hub;
+  final String code;
+  final String peerId;
+  bool online = false;
+  bool closed = false;
+  String? role;
+  void Function(String, Map<String, dynamic>)? onMessage;
+  void Function(bool)? onStatus;
+  void Function(Map<String, String>)? onPresence;
+
+  FakeRoomChannel(this.hub, this.code, this.peerId);
+
+  @override
+  void open({
+    required void Function(String event, Map<String, dynamic> body) onMessage,
+    required void Function(bool subscribed) onStatus,
+    required void Function(Map<String, String> roles) onPresence,
+  }) {
+    this.onMessage = onMessage;
+    this.onStatus = onStatus;
+    this.onPresence = onPresence;
+    reconnect();
+  }
+
+  void reconnect() => scheduleMicrotask(() {
+        if (closed) return;
+        online = true;
+        onStatus?.call(true);
+        hub.syncPresence(code);
+      });
+
+  void disconnect() {
+    online = false;
+    role = null;
+    onStatus?.call(false);
+    hub.syncPresence(code);
+  }
+
+  @override
+  Future<void> send(String event, Map<String, dynamic> body) async {
+    final wire = jsonEncode(body);
+    hub.sent.add((peerId, event, jsonDecode(wire) as Map<String, dynamic>));
+    if (!online) return;
+    for (final c in hub.inRoom(code)) {
+      if (identical(c, this)) continue;
+      scheduleMicrotask(() {
+        if (c.online) {
+          c.onMessage?.call(event, jsonDecode(wire) as Map<String, dynamic>);
+        }
+      });
+    }
+  }
+
+  @override
+  Future<void> track(Map<String, dynamic> body) async {
+    if (!online) return;
+    role = body['role'] as String;
+    hub.syncPresence(code);
+  }
+
+  @override
+  Future<void> close() async {
+    closed = true;
+    disconnect();
+  }
+}
