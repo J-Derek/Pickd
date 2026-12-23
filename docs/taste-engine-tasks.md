@@ -83,6 +83,14 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [ ] On the Sentry site: the test event arrived clean, and IP addresses are not stored
 - [ ] Phone check: the app starts as fast as before, a forced crash arrives, being offline sends nothing
 
+## Lag fixes (23 December, branch `claude/lag-hunt-0d7e61`)
+
+- [x] Find why it still lags (findings in the handover)
+- [x] Fewer repaints (details scroll, card drag), quick swipes count, shorter picture fades, old glow dropped, swipe history kept in memory, emulator code out of the release APK
+- [ ] Measure on the phone, Impeller against Skia (two test apps ready; 21 agreed, waiting for the phone by cable)
+- [ ] Phone check of the fixes after a build (list in the handover)
+- [ ] Review and merge into `dev`
+
 ## 5. Release (only when 21 says so)
 
 - [x] Merge `feature/v2-quick-wins` into `dev`

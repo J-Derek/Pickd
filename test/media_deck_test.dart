@@ -181,7 +181,8 @@ void main() {
     }
 
     for (final gap in [0, 40, 100]) {
-      testWidgets('a second swipe $gap ms after the first counts',
+      // flick() draws one more frame after lifting, so 0 is one frame.
+      testWidgets('a second swipe a frame and $gap ms after the first counts',
           (tester) async {
         await pumpDeck(tester, count: 4);
         await flick(tester, const Offset(200, 0));

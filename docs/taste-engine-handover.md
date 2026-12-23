@@ -2,6 +2,25 @@
 
 ## Latest status (23 December): start here
 
+**23 December, lag fixes (branch `claude/lag-hunt-0d7e61`, local only, not merged):** seven fixes from the findings below, one commit each. 202/202 tests, only the `anonKey` note. **Not tried on a phone, and no APK built.**
+
+| Fix | Before | After (computer counts) |
+|---|---|---|
+| Details page, scrolling: elements repainted per frame | 453 | 2 |
+| Discover, dragging a card: repainted per frame | 219 | 44 |
+| Second swipe 50 to 200 ms after the first | lost | counts |
+| Picture fade in / placeholder out | 500 / 1000 ms | 150 / 150 ms |
+| Glow pictures drawn at rest after a swipe | 2 | 1 |
+| Reading the swipe history at 50 / 300 / 1,000 swipes | 2.5 / 13.5 / 54 ms | 0.7 / 1.8 / 7.4 ms |
+| Emulator code in the release APK | about 23 MB | left out in the build file, size not measured |
+
+- **Quick swipes:** the card now leaves in 140 ms instead of 200 (undo and snap-back too). The deck holds a swipe or button press made while a card is moving and does it when it lands. A swipe that begins while a card is flying does not drag the next card; it flies when the finger lifts.
+- **Still lost:** a swipe that begins before the phone has drawn one frame after the last lift. That is under 16 ms normally, longer only if the phone stalls.
+- **Preparing the next page of cards** got clearly faster only at 1,000 swipes (200 to 100 ms on the computer).
+- **To check on a phone:** swipe fast, then Undo and the buttons fast; swipe to the last card; pictures appear without a flash; scroll a details page; after a release build, that it installs on a 32-bit and a 64-bit phone.
+- **Release builds no longer run on emulators.** Debug builds do.
+- **Left for later:** showing the saved deck at once, the details still's shader mask, Impeller against Skia, the unused packages and picture.
+
 **23 December, why it still lags: findings, nothing changed in the app (branch `claude/lag-hunt-0d7e61`):** measured on the computer at `9cf9e06` (beta 3), no phone connected. Counts carry over to a phone, computer times do not. Ranked:
 
 1. **Details page, scrolling (measured):** every scroll step repaints the whole page, 453 elements per frame. One `RepaintBoundary` round the scrolled column makes it 2. Same look, low risk.
