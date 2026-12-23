@@ -388,6 +388,57 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a guest told there is no room gets in when the host comes back',
+      (tester) async {
+    smallPhone(tester);
+    await tester.pumpWidget(phone(_Films()));
+    await settle(tester);
+    await join(tester, 'ABCD');
+    await tester.pump(kRoomSearchTime);
+    expect(find.text('No room found'), findsOneWidget);
+    expect(find.textContaining('right now'), findsOneWidget);
+
+    // The host was in a chat app, sending the invite.
+    final host = TogetherRoomSession.host(
+        connect: hub.connect,
+        buildDeck: (_) async => [_film(1)],
+        code: 'ABCD');
+    addTearDown(host.dispose);
+    await host.start();
+    await settle(tester);
+    expect(find.text('Film 1'), findsWidgets);
+    expect(find.text('No room found'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('waiting for films, a guest offline is not told the host is away',
+      (tester) async {
+    smallPhone(tester);
+    var first = true;
+    final host = TogetherRoomSession.host(
+        connect: hub.connect,
+        // The second batch is still being built.
+        buildDeck: (_) {
+          if (!first) return Completer<List<MediaItem>>().future;
+          first = false;
+          return Future.value([_film(1)]);
+        },
+        code: 'ABCD');
+    addTearDown(host.dispose);
+    unawaited(host.start());
+    await settle(tester);
+    await tester.pumpWidget(phone(_Films()));
+    await settle(tester);
+    await join(tester, 'ABCD');
+    await tap(tester, label('Skip'));
+    expect(find.text('Getting more films'), findsOneWidget);
+    hub.channels.last.disconnect();
+    await settle(tester);
+    expect(find.textContaining('Reconnecting.'), findsOneWidget);
+    expect(find.textContaining("friend's phone"), findsNothing);
+    await close(tester);
+  });
+
   testWidgets('a failed later build can be retried from the end of the deck',
       (tester) async {
     smallPhone(tester);

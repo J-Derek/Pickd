@@ -96,6 +96,14 @@ With 20dp margins there are 320dp. At `184` for All/Movies/TV plus the 48dp butt
 
 Measured on 23 December with the real fonts, at 360 wide, 156 for the pill: "Movies" fits; the mood text gets 54px, so "Crime +1" (67.5px) and "Tonight" (57px) are cut at 1.3x, and longer labels also at 1.0x. Today's layout (204, no button) gives 62px and already cuts "Crime +1" at 1.3x. **Not built until 21 decides.**
 
+- **No width split works at 360 with 1.3x text.** "Movies" needs a pill of about 144.5px, which leaves the mood 65.5px, and "Crime +1" needs 67.5px. So either some cut-off is accepted, or something other than the pill width changes.
+- **The 380dp breakpoint is too low.** At 381 with a 184 pill, "Crime +1" is cut at normal text size.
+
+Of 44 mood labels ("Mood", "Tonight", and every mood alone, "+1" and "+2"), those that fit today but would be cut with the button, at 360 wide:
+
+- **1.0x (13 more; 15 are cut today):** Action +1, Action +2, Adventure, Animation, Drama +1, Drama +2, Family +1, Family +2, Horror +1, Horror +2, Romance, Thriller +1, Thriller +2.
+- **1.3x (3 more; 33 are cut today):** Tonight, Fantasy, Mystery.
+
 ---
 
 ## 8. Edge Cases

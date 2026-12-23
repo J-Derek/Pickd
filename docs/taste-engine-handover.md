@@ -6,7 +6,7 @@
 
 - **Step 1 done:** `DiscoveryService.buildDeck` takes optional `history`, `providerIds`, `watchRegion` and `shortRuntimeOnly` (favourites were already arguments); left out, the deck is the same as before. A build with its own `history` does not clear Discover's "Because you liked" reasons. The card save/load code is now `HiveService.cardToJson` / `cardFromJson`. `allowOldMovies` still comes from the phone's profile (the plan does not mention it). Tests: `test/room_deck_test.dart`; 151/151 passed.
 - **Step 2 done:** `lib/core/services/together_room_service.dart` (room code, `TogetherMatchTracker`, `TogetherRoomSession`, and `RoomChannel` with its Supabase version) and the last guest room in `HiveService`. Tests on a fake channel: `test/together_room_test.dart`; **177/177** pass. `SupabaseRoomChannel` has never run against Supabase.
-- **Step 3 done:** `/together` (`lib/features/together/screens/together_screen.dart`, lobby to deck on one screen) and the match and matches sheets (`widgets/together_match_sheet.dart`); `MediaDeck` has `likeWording`; the session has `hostHere`. Choices made: the lobby starts from the phone's mood and filters and never writes them back; "My services" is one switch for the saved services (they are chosen on Discover); no mood is allowed; a guest is told "No room found" after 10 seconds. Tests: `test/together_screen_test.dart` (a two-phone run on the fake channel), plus additions to `room_deck_test.dart` and `media_deck_test.dart`; **203/203** pass. Nothing tried on a phone or against Supabase.
+- **Step 3 done:** `/together` (`lib/features/together/screens/together_screen.dart`, lobby to deck on one screen) and the match and matches sheets (`widgets/together_match_sheet.dart`); `MediaDeck` has `likeWording`; the session has `hostHere`. Choices made: the lobby starts from the phone's mood and filters and never writes them back; "My services" is one switch for the saved services (they are chosen on Discover); no mood is allowed; a guest is told "No room found" after 10 seconds. Tests: `test/together_screen_test.dart` (a two-phone run on the fake channel), plus additions to `room_deck_test.dart` and `media_deck_test.dart`; **205/205** pass. Nothing tried on a phone or against Supabase.
 - **Step 4 not built: waiting for 21.** At 360 wide with 1.3x text the mood label would be cut off beside a 48px button: it gets 54px, "Crime +1" needs 67.5 and "Tonight" 57 (measured with the real fonts; "Movies" fits). Today's Discover already cuts "Crime +1" there (62px). Until this is decided **nothing in the app opens `/together`**.
 - **Known gap:** a guest who types a wrong code overwrites the saved room, so returning to the earlier room afterwards shows "Room is full".
 
@@ -34,8 +34,8 @@
 - **Third review by Claude Code (23 December), `f1a4edf`: passed, ready for the phone test.** 142/142 tests pass on a rerun and the analyzer shows only the `anonKey` note. The late brightness test fails on the old code, as it should. The update window does stay open on an outside tap and on the back button during a download, but its new test does not prove that: it still passes with the protection removed.
   - [x] Test only, does not block the phone test: in `test/v2_offline_peek_update_test.dart`, after `tapAt`, call `pump()`, `pump(const Duration(seconds: 1))`, `pump()` before the checks, and add the same check for the back button. **Done (23 December):** two tests, outside tap and back button (simulated with `handlePopRoute`); both fail with the protection removed and pass with it. 143/143 tests pass; no app code changed, APK not rebuilt.
 - **Current test build:** the GitHub pre-release `v2.0.0-beta.2`, from `feature/trailer-controls`. Not yet tried on a phone.
-- **`feature/omdb-ratings` (from `dev`):** the OMDb key is activated and returns real scores (checked outside the app). Scores not yet seen in the app. The planning session is handling this branch.
-- **Next, one at a time:** the phone test of `v2.0.0-beta.2`; the Pick Together Discover button (step 4 of `docs/pick-together-plan.md`, on `feature/pick-together`; see above), OMDb ratings (`feature/omdb-ratings`), Shareable Cinema DNA Card (`#13`), and Google Auth (queued for the end).
+- **`feature/omdb-ratings`:** merged into `dev` (pull request 7, `e7c1fcd`). The OMDb key returns real scores (checked outside the app); not yet seen in the app. `feature/pick-together` does not have these commits, and merging `dev` will conflict in this file and the tasks file only.
+- **Next, one at a time:** the phone test of `v2.0.0-beta.2`; the Pick Together Discover button (step 4 of `docs/pick-together-plan.md`, on `feature/pick-together`; see above), Shareable Cinema DNA Card (`#13`), and Google Auth (queued for the end).
 - **Phone check to do:** first swipe after the guest prompt, Watchlist, credit on Profile, data kept after a restart, crash log, country picker, sign-in (the user types the email and password), plus:
   - Trailer: slides start from the real level, volume works beside the film info, brightness resets on exit. The slides do not appear when the black bars beside the video are very narrow.
   - Hold-to-Peek on a card.
@@ -50,11 +50,11 @@ Updated 23 December 2026 by Claude Code. Open work is in [taste-engine-tasks.md]
 ## Where things stand
 
 - **Folder:** `C:\Projects\pickd`
-- **Merged into `dev` (`origin/dev` is at `6cab9f0`, `main` untouched):**
+- **Merged into `dev` (`origin/dev` is at `e7c1fcd` on 23 December, `main` untouched):** pull requests 6 and 7 (above), and before them:
   - `feature/taste-engine` — Taste Engine v2 (`78ab49d`, `0d5cc8a`), `How Pickd works` sheet + updated `README.md` (`235090a`), YouTube trailer Error 152/153 fix + loading/timeout fallback (`b4fa37a`, `bd4f000`, `756f59a`), external TMDB links on Detail (`63f7028`), and `docs/v2-roadmap-ideas.md` (`e6642f4`).
 - **`feature/v2-quick-wins`** (Phase A) is merged into `dev` after a review by Claude Code. See "Review of Phase A" below.
-- **`release/2.0.0`** (local only) prepares version 2.0.0 with a permanent signing key. It was installed and checked on the phone.
-- **`fix/pre-release`** (local only) starts from `release/2.0.0`. See "Fixes before the release" below.
+- **`release/2.0.0`** (in `dev`; the branch itself is not on GitHub) prepares version 2.0.0 with a permanent signing key. It was installed and checked on the phone.
+- **`fix/pre-release`** (in `dev`; the branch itself is not on GitHub) starts from `release/2.0.0`. See "Fixes before the release" below.
 - **Checks:** `flutter analyze` shows only the known `anonKey` note. `flutter test` passes 113 of 113 on `fix/pre-release`. For `feature/trailer-controls`, see "Latest status".
 - **Private keys:** new keys go in `scripts/keys.local.json`, which Git ignores. `scripts/run.ps1` is public on GitHub, so never add a key there.
 

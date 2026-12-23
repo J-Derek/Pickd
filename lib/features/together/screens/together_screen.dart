@@ -297,7 +297,8 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
       return _page(StateMessage(
         title: room.connected ? 'No room found' : 'Could not connect',
         message: room.connected
-            ? 'Nobody is in room ${room.code}. Check the code with your friend.'
+            ? 'Nobody is in room ${room.code} right now. Check the code, or ask '
+                'your friend to open Pickd.'
             : 'Check your connection and try again.',
         actionLabel: 'Try again',
         onAction: _leaveRoom,
@@ -356,9 +357,12 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     if (!room.atEnd) {
       return StateMessage(
         title: 'Getting more films',
-        message: room.partnerHere || room.isHost
-            ? 'Hang on a moment.'
-            : "They come from your friend's phone, which is away.",
+        // Our own connection first, as in the header.
+        message: !room.connected
+            ? 'Reconnecting. They arrive when you are back online.'
+            : room.partnerHere || room.isHost
+                ? 'Hang on a moment.'
+                : "They come from your friend's phone, which is away.",
       );
     }
     final found = room.matches.length;
