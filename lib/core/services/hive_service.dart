@@ -92,13 +92,40 @@ class HiveService {
         // ignore malformed entries
       }
     }
-    // Sort by timestamp descending
-    results.sort((a, b) {
-      final tA = DateTime.tryParse(a['timestamp'] ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
-      final tB = DateTime.tryParse(b['timestamp'] ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
-      return tB.compareTo(tA);
-    });
-    return results;
+    // Newest first. Each date is read once: inside the sort it was read about
+    // 20,000 times for 1,000 swipes, which took longer than all the rest.
+    final dated = [
+      for (final row in results)
+        (
+          DateTime.tryParse(row['timestamp'] ?? '') ??
+              DateTime.fromMillisecondsSinceEpoch(0),
+          row,
+        ),
+    ]..sort((a, b) => b.$1.compareTo(a.$1));
+    return [for (final (_, row) in dated) row];
+  }
+
+  /// Whether [mediaKey] was swiped or saved on this phone as a title to watch.
+  static bool isSavedInHistory(String mediaKey) {
+    final value = _swipeHistoryBox.get(mediaKey);
+    if (value == null) return false;
+    try {
+      final action = (jsonDecode(value) as Map<String, dynamic>)['action'];
+      return action == 'save' || action == 'heart';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// The same for a title marked as seen.
+  static bool isWatchedInHistory(String mediaKey) {
+    final value = _swipeHistoryBox.get(mediaKey);
+    if (value == null) return false;
+    try {
+      return (jsonDecode(value) as Map<String, dynamic>)['action'] == 'watched';
+    } catch (_) {
+      return false;
+    }
   }
   static List<Map<String, dynamic>> getPendingSyncSwipes() {
     final List<Map<String, dynamic>> results = [];

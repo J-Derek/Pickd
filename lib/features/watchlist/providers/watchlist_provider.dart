@@ -76,9 +76,7 @@ class WatchlistNotifier extends StateNotifier<List<MediaItem>> {
       final user = ref.read(currentUserProvider);
       if (user != null && !user.isAnonymous) {
         await ref.read(supabaseDbServiceProvider).addToWatchlist(user.id, item);
-      } else if (!HiveService.getSwipeHistoryList().any((row) =>
-          (row['action'] == 'save' || row['action'] == 'heart') &&
-          '${row['mediaType']}_${row['id']}' == item.mediaKey)) {
+      } else if (!HiveService.isSavedInHistory(item.mediaKey)) {
         // Saved outside Discover. Rewriting a swipe would drop its sync flag.
         await HiveService.addToSwipeHistory(item, 'save');
       }
