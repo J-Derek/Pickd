@@ -36,6 +36,8 @@ class QuickPeekSheet extends StatelessWidget {
                   aspectRatio: 16 / 9,
                   child: CachedNetworkImage(
                     imageUrl: item.backdropUrl,
+                    memCacheWidth: pixelsFor(context,
+                        MediaQuery.sizeOf(context).width - AppTheme.gutter * 2),
                     fit: BoxFit.cover,
                     errorWidget: (_, __, ___) => const ColoredBox(
                       color: AppTheme.bgElevated,

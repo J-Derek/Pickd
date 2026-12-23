@@ -6,13 +6,23 @@ import '../config/env.dart';
 import '../models/media_item.dart';
 import 'motion.dart';
 
+/// Screen pixels across [width], so a picture is decoded no bigger than shown.
+int pixelsFor(BuildContext context, double width) =>
+    (width * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(1, 4096);
+
+/// The decode width for a poster [pixels] across, or null for the whole file.
+/// Large posters are left whole: the gain is small, and the deck card changes
+/// size when its hint goes, which would load the picture again and flash.
+int? posterDecodeWidth(int pixels) => pixels < 400 ? pixels : null;
+
 /// A whole, uncropped 2:3 poster with a crisp 1px hairline rim.
 class Poster extends StatelessWidget {
   final MediaItem item;
   final double radius;
   final bool elevated;
 
-  /// Asks for a smaller image, for grids of many small posters.
+  /// Downloads the smaller image when it is sharp enough, for grids of many
+  /// small posters.
   final bool compact;
 
   const Poster(
@@ -77,15 +87,19 @@ class Poster extends StatelessWidget {
             borderRadius: borderRadius,
             child: item.posterPath == null
                 ? fallback
-                : CachedNetworkImage(
-                    imageUrl: compact
-                        ? '${Env.tmdbImageBaseW342}${item.posterPath}'
-                        : item.posterUrl,
-                    fit: BoxFit.cover,
-                    placeholder: (_, __) =>
-                        const ColoredBox(color: AppTheme.bgSurface),
-                    errorWidget: (_, __, ___) => fallback,
-                  ),
+                : LayoutBuilder(builder: (context, box) {
+                    final pixels = pixelsFor(context, box.maxWidth);
+                    return CachedNetworkImage(
+                      imageUrl: compact && pixels <= 342
+                          ? '${Env.tmdbImageBaseW342}${item.posterPath}'
+                          : item.posterUrl,
+                      memCacheWidth: posterDecodeWidth(pixels),
+                      fit: BoxFit.cover,
+                      placeholder: (_, __) =>
+                          const ColoredBox(color: AppTheme.bgSurface),
+                      errorWidget: (_, __, ___) => fallback,
+                    );
+                  }),
           ),
         ),
       ),
@@ -117,7 +131,7 @@ class PosterButton extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         haptic: TapHaptic.light,
-        child: Poster(item),
+        child: Poster(item, compact: true),
       ),
     );
   }
