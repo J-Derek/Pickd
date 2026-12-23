@@ -25,6 +25,22 @@ String sizedBackdrop(String url, int pixels) => url.replaceFirst(
 /// size when its hint goes, which would load the picture again and flash.
 int? posterDecodeWidth(int pixels) => pixels < 400 ? pixels : null;
 
+/// Loads the posters coming up in a deck whose cards are [pixels] across. The
+/// first one is waited for, so the others never slow the card being looked at.
+Future<void> preloadPosters(
+    BuildContext context, List<MediaItem> items, int pixels) async {
+  Future<void> load(MediaItem item) async {
+    if (item.posterPath == null || !context.mounted) return;
+    final image = ResizeImage.resizeIfNeeded(posterDecodeWidth(pixels), null,
+        CachedNetworkImageProvider(item.posterUrl));
+    // The card shows its own fallback when this fails.
+    await precacheImage(image, context, onError: (_, __) {});
+  }
+
+  if (items.isEmpty) return;
+  await load(items.first);
+  await Future.wait(items.skip(1).map(load));
+}
 
 /// A whole, uncropped 2:3 poster with a crisp 1px hairline rim.
 class Poster extends StatelessWidget {

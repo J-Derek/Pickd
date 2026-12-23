@@ -55,6 +55,7 @@ class _MediaDeckState extends State<MediaDeck> {
   final _controller = CardSwiperController();
   late int _index = widget.startIndex;
   bool _swiped = false;
+  int? _preloaded;
 
   @override
   void dispose() {
@@ -178,6 +179,15 @@ class _MediaDeckState extends State<MediaDeck> {
         final maxWidth = box.maxWidth - AppTheme.gutter * 2;
         final height =
             (box.maxHeight - peek - 8).clamp(0.0, maxWidth * 1.5).toDouble();
+        if (_preloaded != _index) {
+          _preloaded = _index;
+          // The card in front, then the three after it.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
+            preloadPosters(context, items.skip(_index).take(4).toList(),
+                pixelsFor(context, height / 1.5));
+          });
+        }
         return Align(
           alignment: Alignment.topCenter,
           child: Container(
