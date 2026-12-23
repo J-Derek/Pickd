@@ -2,7 +2,42 @@
 
 ## Latest status (23 December): start here
 
-**23 December, trailers open in full screen (branch `claude/trailer-opens-fullscreen-8ef7b3` from `dev` `9cf9e06`, local commit, not pushed or merged, 201/201 tests, only the `anonKey` note, no APK built, not tried on a phone):**
+**23 December, lag fixes (branch `claude/lag-hunt-0d7e61`, checked and merged into `dev`):** seven fixes from the findings below, one commit each. 205/205 tests, only the `anonKey` note. **Not tried on a phone, and no APK built.**
+
+| Fix | Before | After (computer counts) |
+|---|---|---|
+| Details page, scrolling: elements repainted per frame | 453 | 2 |
+| Discover, dragging a card: repainted per frame | 219 | 44 |
+| Second swipe 50 to 200 ms after the first | lost | counts |
+| Picture fade in / placeholder out | 500 / 1000 ms | 150 / 150 ms |
+| Glow pictures drawn at rest after a swipe | 2 | 1 |
+| Reading the swipe history at 50 / 300 / 1,000 swipes | 2.5 / 13.5 / 54 ms | 0.7 / 1.8 / 7.4 ms |
+| Emulator code in the release APK | about 23 MB | left out in the build file; **never compiled**, size not measured |
+
+- **Quick swipes:** the card now leaves in 140 ms instead of 200 (undo and snap-back too). The deck holds a swipe or button press made while a card is moving and does it when it lands. A swipe that begins while a card is flying does not drag the next card; it flies when the finger lifts.
+- **Still lost:** a swipe that begins before the phone has drawn one frame after the last lift. That is under 16 ms normally, longer only if the phone stalls.
+- **Preparing the next page of cards** got clearly faster only at 1,000 swipes (200 to 100 ms on the computer).
+- **First thing once builds are allowed:** a debug build and a release build. A mistake in the new Gradle lines would break both.
+- **To check on a phone:** swipe fast, then Undo and the buttons fast; swipe to the last card; pictures appear without a flash; scroll a details page; after a release build, that it installs on a 32-bit and a 64-bit phone.
+- **Release builds no longer run on emulators.** Debug builds do.
+- **Left for later:** showing the saved deck at once, the details still's shader mask, Impeller against Skia, the unused packages and picture.
+
+**23 December, why it still lags: findings, nothing changed in the app (branch `claude/lag-hunt-0d7e61`):** measured on the computer at `9cf9e06` (beta 3), no phone connected. Counts carry over to a phone, computer times do not. Ranked:
+
+1. **Details page, scrolling (measured):** every scroll step repaints the whole page, 453 elements per frame. One `RepaintBoundary` round the scrolled column makes it 2. Same look, low risk.
+2. **Discover, dragging (measured):** every drag step lays out and repaints the whole page, 219 elements per frame. A `RepaintBoundary` with `SizedBox.expand` inside round the card area, plus one round each poster, makes it 43. A boundary alone does not help. Same look, low risk.
+3. **Quick swipes (measured):** a second swipe within 200 ms of the first is thrown away by `flutter_card_swiper`. Shorten its leaving animation, or replace it later.
+4. **First deck (measured and read):** 13 to 14 film requests must all finish before the first card, after the splash, guest sign-in and two account reads. The deck saved from last time is used only offline; it could show at once.
+5. **Pictures (read):** each fades in for 500 ms while its placeholder fades out for 1000 ms. Shorter fades change the look slightly.
+6. **Graphics chip (needs the phone):** the details still uses a `ShaderMask`, and there are about 33 clips a frame. PowerVR chips older than CXT run Impeller on OpenGL ES (Flutter's source); the phone's chip is not recorded.
+7. **After a swipe (measured):** the old glow picture stays drawn under the new one for good. Drop it when the fade ends. Same look.
+8. **Loading more cards (measured):** the whole swipe history is decoded again for each page, so it slows down with use (3 to 46 ms on the computer from 50 to 1,000 swipes).
+
+- **Not causes:** no screen works while idle, no hidden player stays alive, and unused code is left out of the app when built.
+- **Unused:** packages `riverpod_annotation`, `freezed_annotation`, `json_annotation`, `equatable`, `freezed`, `riverpod_generator`, `json_serializable`; `assets/logo.jpg` (0.42 MB). About 23 of the APK's 69 MB is for emulators only (x86_64).
+- **Needs the phone:** real frame times, and Impeller against Skia. A script and two separate test apps are ready on 21's computer. They install beside the beta and do not touch its data.
+
+**23 December, trailers open in full screen (branch `claude/trailer-opens-fullscreen-8ef7b3` from `dev` `9cf9e06`, merged into `dev` as pull request 11, 201/201 tests, only the `anonKey` note, no APK built, not tried on a phone):**
 
 - The Trailer button, a clip and the floating window's "Full screen" open sideways at once; a start position is kept. Full screen is entered once, when the dialog opens, so nothing pulls the viewer back in. On the web it opens upright as before (a browser needs a tap); that branch was only read, not run.
 - Ways out: the player's own button, Android Back, or two buttons in the bar beside the video (upright view, small window), shown with the film info by a tap. Upright is unchanged; Back again closes.

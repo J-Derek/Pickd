@@ -82,29 +82,37 @@ class HiveService {
 
   static Future<void> clearSwipeHistory() async {
     await _swipeHistoryBox.clear();
+    _read.clear();
   }
 
+  // Each entry as last read, so only new and changed ones are decoded again.
+  // The stored text is compared, which covers every way the box gets written.
+  static final _read = <String, (String, DateTime, Map<String, dynamic>)>{};
+
+  /// Newest first. The rows are copies.
   static List<Map<String, dynamic>> getSwipeHistoryList() {
-    final List<Map<String, dynamic>> results = [];
-    for (final value in _swipeHistoryBox.values) {
-      try {
-        final map = jsonDecode(value) as Map<String, dynamic>;
-        results.add(map);
-      } catch (e) {
-        // ignore malformed entries
+    final box = _swipeHistoryBox;
+    final dated = <(DateTime, Map<String, dynamic>)>[];
+    for (final key in box.keys.cast<String>()) {
+      final value = box.get(key)!;
+      var entry = _read[key];
+      if (entry == null || entry.$1 != value) {
+        try {
+          final row = jsonDecode(value) as Map<String, dynamic>;
+          // Each date is read once: inside the sort it was read about 20,000
+          // times for 1,000 swipes, which took longer than all the rest.
+          final time = DateTime.tryParse(row['timestamp'] ?? '') ??
+              DateTime.fromMillisecondsSinceEpoch(0);
+          entry = _read[key] = (value, time, row);
+        } catch (e) {
+          // ignore malformed entries
+          continue;
+        }
       }
+      dated.add((entry.$2, entry.$3));
     }
-    // Newest first. Each date is read once: inside the sort it was read about
-    // 20,000 times for 1,000 swipes, which took longer than all the rest.
-    final dated = [
-      for (final row in results)
-        (
-          DateTime.tryParse(row['timestamp'] ?? '') ??
-              DateTime.fromMillisecondsSinceEpoch(0),
-          row,
-        ),
-    ]..sort((a, b) => b.$1.compareTo(a.$1));
-    return [for (final (_, row) in dated) row];
+    dated.sort((a, b) => b.$1.compareTo(a.$1));
+    return [for (final (_, row) in dated) {...row}];
   }
 
   /// Whether [mediaKey] was swiped or saved on this phone as a title to watch.
@@ -208,6 +216,7 @@ class HiveService {
   static Future<void> clearAllUserData() async {
     await _profileBox.clear();
     await _swipeHistoryBox.clear();
+    _read.clear();
     // Intentionally leaving recent searches since they are app-wide, 
     // or we can clear them too if required. We will clear them.
     await _recentSearchesBox.clear();

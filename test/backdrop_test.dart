@@ -67,11 +67,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(RawImage), findsNWidgets(2));
     await tester.pumpAndSettle();
+    // The old glow is gone once the new one is in.
+    expect(find.byType(RawImage), findsOneWidget);
 
     await _show(tester, null);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(RawImage), findsOneWidget);
     await tester.pumpAndSettle();
-    expect(
-        tester.widgetList<RawImage>(find.byType(RawImage)).single.opacity!.value,
-        0);
+    expect(find.byType(RawImage), findsNothing);
   });
 }
