@@ -16,10 +16,12 @@ class HiveService {
   static const _prefsBoxName = 'appPrefs';
 
   static Future<void> openBoxes() async {
-    await Hive.openBox<UserProfileModel>(_userProfileBoxName);
-    await Hive.openBox<String>(_swipeHistoryBoxName);
-    await Hive.openBox<String>(_recentSearchesBoxName);
-    await Hive.openBox<String>(_prefsBoxName);
+    await Future.wait([
+      Hive.openBox<UserProfileModel>(_userProfileBoxName),
+      Hive.openBox<String>(_swipeHistoryBoxName),
+      Hive.openBox<String>(_recentSearchesBoxName),
+      Hive.openBox<String>(_prefsBoxName),
+    ]);
   }
 
   // ─── User Profile ─────────────────────────────────────────────

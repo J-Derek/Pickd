@@ -24,11 +24,14 @@ Future<void> main() async {
     throw Exception('Missing Supabase credentials in --dart-define. Env.supabaseUrl and Env.supabaseAnonKey must be provided.');
   }
 
-  // Initialize Supabase
-  await Supabase.initialize(
-    url: Env.supabaseUrl,
-    anonKey: Env.supabaseAnonKey,
-  );
+  // Neither needs the other, so the first frame does not wait for them in turn.
+  await Future.wait([
+    Supabase.initialize(
+      url: Env.supabaseUrl,
+      anonKey: Env.supabaseAnonKey,
+    ),
+    _openStorage(),
+  ]);
 
   // Status bar style — dark cinematic
   SystemChrome.setSystemUIOverlayStyle(
@@ -40,16 +43,17 @@ Future<void> main() async {
     ),
   );
 
-  // Initialize Hive
-  await Hive.initFlutter();
-  Hive.registerAdapter(MovieModelAdapter());
-  Hive.registerAdapter(TvModelAdapter());
-  Hive.registerAdapter(UserProfileModelAdapter());
-  await HiveService.openBoxes();
-
   runApp(
     const ProviderScope(
       child: PickdApp(),
     ),
   );
+}
+
+Future<void> _openStorage() async {
+  await Hive.initFlutter();
+  Hive.registerAdapter(MovieModelAdapter());
+  Hive.registerAdapter(TvModelAdapter());
+  Hive.registerAdapter(UserProfileModelAdapter());
+  await HiveService.openBoxes();
 }
