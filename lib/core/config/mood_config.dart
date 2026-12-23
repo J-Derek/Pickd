@@ -201,7 +201,8 @@ const Map<int, String> kGenreLabels = {
   10768: 'War & Politics',
 };
 
-/// Major TMDB streaming provider IDs for the Watchable Tonight filter.
+/// The best known streaming services by TMDB id. Always offered where a country
+/// has them, and the list to fall back on without a connection.
 const List<(int, String)> kStreamingProviders = [
   (8, 'Netflix'),
   (9, 'Prime Video'),
@@ -211,3 +212,16 @@ const List<(int, String)> kStreamingProviders = [
   (15, 'Hulu'),
   (2303, 'Paramount+'),
 ];
+
+/// Shops that only rent or sell. Nearly every film is in them, so choosing one
+/// would filter nothing.
+const Set<int> kShopProviders = {
+  2, // Apple TV Store
+  3, // Google Play Movies
+  7, // Fandango at Home, once Vudu
+  10, // Amazon Video
+  68, // Microsoft Store
+  130, // Sky Store
+  192, // YouTube's rentals
+  2784, // JustWatch TV Store
+};

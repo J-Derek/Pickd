@@ -1,6 +1,10 @@
 import 'dart:convert';
+import 'dart:ui';
 import 'package:hive_flutter/hive_flutter.dart';
+import '../config/mood_config.dart';
 import '../models/media_item.dart';
+import '../models/movie_model.dart';
+import '../models/tv_model.dart';
 
 import '../models/user_profile_model.dart';
 
@@ -183,13 +187,31 @@ class HiveService {
     }
   }
 
+  // ─── Reset recommendations ───────────────────────────────────
+  /// When this account last pressed Reset recommendations on this phone.
+  static DateTime? getTasteResetAt(String userId) {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return null;
+    return DateTime.tryParse(
+        Hive.box<String>(_prefsBoxName).get('tasteResetAt_$userId') ?? '');
+  }
+
+  static Future<void> setTasteResetAt(String userId, DateTime time) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    await Hive.box<String>(_prefsBoxName)
+        .put('tasteResetAt_$userId', time.toUtc().toIso8601String());
+  }
+
   // ─── Watchable Tonight Preferences ───────────────────────────
+  /// Shops chosen before they were left out of the list are dropped here.
   static List<int> getStreamingProviderIds() {
     if (!Hive.isBoxOpen(_prefsBoxName)) return const [];
     final raw = Hive.box<String>(_prefsBoxName).get('streamingProviderIds');
     if (raw == null || raw.isEmpty) return const [];
     try {
-      return (jsonDecode(raw) as List).map((e) => (e as num).toInt()).toList();
+      return [
+        for (final id in jsonDecode(raw) as List)
+          if (!kShopProviders.contains(id)) (id as num).toInt(),
+      ];
     } catch (_) {
       return const [];
     }
@@ -215,8 +237,154 @@ class HiveService {
   static bool get tonightFilterActive =>
       getStreamingProviderIds().isNotEmpty || getShortRuntimeOnly();
 
-  static String getWatchRegion() {
-    if (!Hive.isBoxOpen(_prefsBoxName)) return 'US';
-    return Hive.box<String>(_prefsBoxName).get('watchRegion') ?? 'US';
+  /// The country for streaming services: the chosen one, else the one in the
+  /// phone's own language settings, else the United States.
+  static String getWatchRegion({Locale? phone}) {
+    final saved = Hive.isBoxOpen(_prefsBoxName)
+        ? Hive.box<String>(_prefsBoxName).get('watchRegion')
+        : null;
+    if (saved != null) return saved;
+    final country = (phone ?? PlatformDispatcher.instance.locale).countryCode;
+    // A locale can also carry a number for a wider area, such as 419.
+    return country?.length == 2 ? country!.toUpperCase() : 'US';
+  }
+
+  static Future<void> setWatchRegion(String code) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    await Hive.box<String>(_prefsBoxName).put('watchRegion', code);
+  }
+
+  // ─── Update Checker Preferences ──────────────────────────────
+  static bool get isPrefsOpen => Hive.isBoxOpen(_prefsBoxName);
+
+  static DateTime? getLastUpdateCheckAt() {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return null;
+    final raw = Hive.box<String>(_prefsBoxName).get('lastUpdateCheckAt');
+    return raw == null ? null : DateTime.tryParse(raw);
+  }
+
+  static Future<void> setLastUpdateCheckAt(DateTime time) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    await Hive.box<String>(_prefsBoxName)
+        .put('lastUpdateCheckAt', time.toIso8601String());
+  }
+
+  static String? getDismissedUpdateVersion() {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return null;
+    return Hive.box<String>(_prefsBoxName).get('dismissedUpdateVersion');
+  }
+
+  static Future<void> setDismissedUpdateVersion(String version) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    await Hive.box<String>(_prefsBoxName)
+        .put('dismissedUpdateVersion', version);
+  }
+
+  // ─── Offline Deck Pre-Cache (up to 25 cards) ─────────────────
+  static String deckCacheKey({
+    required String filter,
+    required List<String> moodIds,
+    required List<int> providerIds,
+    required String watchRegion,
+    required bool shortRuntimeOnly,
+    required bool allowOldMovies,
+  }) {
+    final sortedMoods = [...moodIds]..sort();
+    final sortedProviders = [...providerIds]..sort();
+    return jsonEncode({
+      'filter': filter,
+      'moodIds': sortedMoods,
+      'providerIds': sortedProviders,
+      'watchRegion': watchRegion,
+      'shortRuntimeOnly': shortRuntimeOnly,
+      'allowOldMovies': allowOldMovies,
+    });
+  }
+
+  static Future<void> saveCachedDeck(
+    List<MediaItem> items, {
+    String? cacheKey,
+  }) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    final payload = [
+      for (final item in items.take(25))
+        {
+          'id': item.id,
+          'mediaType': item.isTv ? 'tv' : 'movie',
+          'title': item.title,
+          'overview': item.overview,
+          'posterPath': item.posterPath,
+          'backdropPath': item.backdropPath,
+          'voteAverage': item.voteAverage,
+          'popularity': item.popularity,
+          'genreIds': item.genreIds,
+          'year': item.year,
+        },
+    ];
+    await Hive.box<String>(_prefsBoxName).put(
+      'cachedDeck',
+      jsonEncode({'key': cacheKey, 'items': payload}),
+    );
+  }
+
+  static List<MediaItem> getCachedDeck({String? cacheKey}) {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return const [];
+    final raw = Hive.box<String>(_prefsBoxName).get('cachedDeck');
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      final List list;
+      if (decoded is Map<String, dynamic>) {
+        if (cacheKey != null && decoded['key'] != cacheKey) {
+          return const [];
+        }
+        list = decoded['items'] as List? ?? const [];
+      } else if (decoded is List && cacheKey == null) {
+        list = decoded;
+      } else {
+        return const [];
+      }
+      return [
+        for (final entry in list)
+          if (entry is Map<String, dynamic>)
+            entry['mediaType'] == 'tv'
+                ? MediaItem.tv(TvModel(
+                    id: (entry['id'] as num).toInt(),
+                    name: entry['title'] as String? ?? '',
+                    overview: entry['overview'] as String? ?? '',
+                    posterPath: entry['posterPath'] as String?,
+                    backdropPath: entry['backdropPath'] as String?,
+                    voteAverage:
+                        (entry['voteAverage'] as num?)?.toDouble() ?? 0.0,
+                    popularity:
+                        (entry['popularity'] as num?)?.toDouble() ?? 0.0,
+                    genreIds: (entry['genreIds'] as List? ?? const [])
+                        .map((e) => (e as num).toInt())
+                        .toList(),
+                    firstAirDate: (entry['year'] as num? ?? 0) > 0
+                        ? '${entry['year']}-01-01'
+                        : '',
+                  ))
+                : MediaItem.movie(MovieModel(
+                    id: (entry['id'] as num).toInt(),
+                    title: entry['title'] as String? ?? '',
+                    overview: entry['overview'] as String? ?? '',
+                    posterPath: entry['posterPath'] as String?,
+                    backdropPath: entry['backdropPath'] as String?,
+                    voteAverage:
+                        (entry['voteAverage'] as num?)?.toDouble() ?? 0.0,
+                    popularity:
+                        (entry['popularity'] as num?)?.toDouble() ?? 0.0,
+                    genreIds: (entry['genreIds'] as List? ?? const [])
+                        .map((e) => (e as num).toInt())
+                        .toList(),
+                    releaseDate: (entry['year'] as num? ?? 0) > 0
+                        ? '${entry['year']}-01-01'
+                        : '',
+                  )),
+      ];
+    } catch (_) {
+      return const [];
+    }
   }
 }

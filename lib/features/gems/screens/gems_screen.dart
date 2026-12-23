@@ -27,6 +27,9 @@ class _GemsScreenState extends ConsumerState<GemsScreen> {
   bool _loading = true;
   String? _error;
   int _page = 1;
+  // Counts reloads, so a late answer never replaces a newer list.
+  int _load = 0;
+  List<Map<String, dynamic>> _accountRows = const [];
 
   @override
   void initState() {
@@ -58,24 +61,29 @@ class _GemsScreenState extends ConsumerState<GemsScreen> {
       gemsMode: true,
       page: page,
       seenKeys: seenKeys,
+      accountRows: _accountRows,
     );
   }
 
   Future<void> _loadGems() async {
+    final load = ++_load;
     setState(() {
       _loading = true;
       _error = null;
       _page = 1;
     });
     try {
+      final rows = await ref.read(swipeDeckProvider.notifier).accountLikes();
+      if (!mounted || load != _load) return;
+      _accountRows = rows;
       final gems = await _fetch(1);
-      if (!mounted) return;
+      if (!mounted || load != _load) return;
       setState(() {
         _gems = gems;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || load != _load) return;
       setState(() {
         _error = 'Check your connection and try again.';
         _loading = false;
@@ -84,9 +92,10 @@ class _GemsScreenState extends ConsumerState<GemsScreen> {
   }
 
   Future<void> _loadMoreGems() async {
+    final load = _load;
     try {
       final more = await _fetch(++_page);
-      if (!mounted) return;
+      if (!mounted || load != _load) return;
       final shown = _gems.map((g) => g.mediaKey).toSet();
       setState(
           () => _gems.addAll(more.where((g) => !shown.contains(g.mediaKey))));

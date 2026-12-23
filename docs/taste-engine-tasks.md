@@ -1,5 +1,7 @@
 # Taste Engine & V2 Tasks
 
+> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Open now, in order: real phone test on `feature/trailer-controls` (cleanup done; 21 does not have the phone right now), merge into `dev`, then Pick Together. **143/143** tests pass; `flutter analyze` shows only the 1 known `anonKey` info.
+
 Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md).
 
 ## Done
@@ -19,35 +21,54 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
   - [x] `#7` "Watchable Tonight" Filter (`My Services` + `< 95m`)
   - [x] `#10` "Spin a Deck From This Film" (`MicroDeckScreen`)
 
+## 0. Now: `feature/trailer-controls`
+
+- [x] Film info, brightness and volume slides in the full-screen trailer
+- [x] Update checker and in-app updater
+- [x] Four review findings fixed (`4aa5a58`, `8a8b74f`, `8dde39b`, `c19a882`) and reviewed again by Claude Code
+- [x] Small cleanup (`f1a4edf`): two analyzer notes, outside tap during a download, late brightness reply. Reviewed by Claude Code
+- [x] Strengthen the outside-tap test and add a back-button check (143/143 tests pass)
+- [x] Rebuild the release APK after the cleanup
+- [ ] Phone test on `TECNO_BG7` (list in the handover)
+- [ ] Merge into `dev`
+
 ## 1. Phone check of Phase A
 
 - [x] Installed on `TECNO_BG7` and all four features checked
 - [x] Cast link opens TMDB in the browser
 - [x] Favourites are kept out of Discover
-- [ ] Let people choose their country for streaming services (United States only today)
+- [x] Let people choose their country for streaming services (`fix/pre-release`)
+- [ ] Check on the phone: change the country, Apply, and look at Discover, Gems and "Where to watch"
+- [x] Leave shops such as "Apple TV Store" out of the service list (`69103f3`)
+- [ ] Count a swipe that starts within 0.2 seconds of the last one
 
 ## 2. Task 3 — Signed-in test (needs 21's email and password)
 
 - [ ] Sign up from a guest and check that the picks carry over.
 - [ ] Sign out and in again, and on a cleared app: do the picks still match?
-- [ ] Hidden gems should read the account's lists too.
-- [ ] Decide whether Reset should last after a restart for signed-in users.
+- [x] Hidden gems read the account's lists too (`fix/pre-release`).
+- [x] Reset lasts after a restart for signed-in users (`fix/pre-release`).
+- [ ] Check both with a real account.
 
 ## 3. Phase B — OMDb Multi-Source Ratings (`#1`)
 
-- [ ] Get `OMDB_API_KEY` (21 says it is in his Gmail from 21 December 2026) and keep it in `scripts/keys.local.json` (ignored by Git, as `run.ps1` is public).
-- [x] `TmdbService.getImdbId` and `lib/core/services/omdb_service.dart`, cached until the app closes.
-- [x] Render **IMDb · Rotten Tomatoes · Metacritic** in a `CinemaSurface` strip on `MovieDetailScreen` (hidden gracefully when key is empty).
+- [ ] 21 opens the activation link in the OMDb email. The key is kept in `scripts/keys.local.json` (ignored by Git, as `run.ps1` is public).
+- [x] (`feature/omdb-ratings`, `2c8cfbc`) Look up the IMDb ID through TMDB (`tmdb_service.dart`) + cached `lib/core/services/omdb_service.dart`.
+- [x] (`feature/omdb-ratings`, `2c8cfbc`) Render **IMDb · Rotten Tomatoes · Metacritic** in a `CinemaSurface` strip on `MovieDetailScreen` (hidden gracefully when key is empty).
+- [ ] Check real scores, then merge `feature/omdb-ratings` into `dev`.
 
 ## 4. Phase C — Tier 3 Flagship (`feature/v2-flagship`, after 21's yes)
 
-- [ ] `#11` **"Pick Together" Live Match Rooms** — Supabase Realtime Broadcast + Presence (0 new Postgres tables, 4-char code, guest-friendly).
+- [ ] `#11` **"Pick Together" Live Match Rooms** — Supabase Realtime Broadcast + Presence (0 new Postgres tables, 4-char code, guest-friendly). Plan reviewed and updated: `docs/pick-together-plan.md`. Not started; waits for the phone test and merge above, then the user's go-ahead.
 - [ ] `#13` **Shareable 9:16 Cinema DNA Card** — `RepaintBoundary.toImage` (ask 21 before adding `share_plus` + `path_provider`).
-- [ ] `#12` **Hold-to-Peek Quick Preview** — instant darkroom preview sheet (backdrop, 2-line hook, streaming badges, runtime/commitment badge, 1-tap `Play trailer`) instead of WebView-in-swiper.
-- [ ] `#14` **Offline 25-Card Deck Pre-Cache** — Hive snapshot + `DefaultCacheManager` poster warm-up + offline save queue.
+- [x] (`9f9eba1`) `#12` **Hold-to-Peek Quick Preview** — instant darkroom preview sheet (backdrop, 2-line hook, streaming badges, runtime/commitment badge, 1-tap `Play trailer`) instead of WebView-in-swiper.
+- [x] (`9f9eba1`, `4aa5a58`) `#14` **Offline Deck Pre-Cache** — Hive snapshot of the latest deck (up to 25 cards, 20 in practice).
+  - [ ] Not built: poster warm-up and offline save queue.
 
 ## 5. Release (only when 21 says so)
 
 - [x] Merge `feature/v2-quick-wins` into `dev`
+- [ ] 21 backs up the signing key and its password
+- [ ] Publish 2.0.0 on GitHub (the file must be named `app-release.apk`)
 - [ ] Merge `dev` into `main`
 - [ ] New TMDB key, and ask TMDB about its terms

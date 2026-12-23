@@ -4,14 +4,22 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/config/app_theme.dart';
+import '../../core/services/hive_service.dart';
+import '../../core/services/update_service.dart';
+import '../../core/widgets/update_dialog.dart';
 
 /// Grounded, edge-to-edge bottom navigation around the five main screens.
 /// Each tab keeps its own state, so switching tabs does not rebuild a screen.
-class MainShell extends StatelessWidget {
+class MainShell extends StatefulWidget {
   final StatefulNavigationShell navigationShell;
 
   const MainShell({super.key, required this.navigationShell});
 
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
   static const _tabs = [
     (LucideIcons.clapperboard, 'Discover'),
     (LucideIcons.search, 'Search'),
@@ -20,15 +28,29 @@ class MainShell extends StatelessWidget {
     (LucideIcons.user, 'Profile'),
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdate());
+  }
+
+  Future<void> _checkUpdate() async {
+    if (!HiveService.isPrefsOpen) return;
+    final info = await UpdateService.checkForUpdate();
+    if (info != null && mounted) {
+      await showUpdateDialog(context, info);
+    }
+  }
+
   /// Leaving a tab closes its keyboard, since the tab stays alive behind it.
   void _goTab(int index) {
     FocusManager.instance.primaryFocus?.unfocus();
-    navigationShell.goBranch(index);
+    widget.navigationShell.goBranch(index);
   }
 
   @override
   Widget build(BuildContext context) {
-    final index = navigationShell.currentIndex;
+    final index = widget.navigationShell.currentIndex;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
@@ -56,7 +78,7 @@ class MainShell extends StatelessWidget {
         if (leave == true) SystemNavigator.pop();
       },
       child: Scaffold(
-        body: navigationShell,
+        body: widget.navigationShell,
         bottomNavigationBar: DecoratedBox(
           decoration: const BoxDecoration(
             color: AppTheme.bgPrimary,

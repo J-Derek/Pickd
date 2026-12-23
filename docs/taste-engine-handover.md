@@ -1,15 +1,71 @@
 # Taste Engine & V2 Handover
 
-Updated 21 December 2026, from **Antigravity to Claude Code**. Open work is in [taste-engine-tasks.md](taste-engine-tasks.md). The full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md). UI redesign history is in [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-phone-report.md](ui-redesign-phone-report.md).
+## Latest status (22 December): start here
+
+**`feature/trailer-controls` passed review and waits for the real phone test on `TECNO_BG7`. 21 does not have the phone right now.** Nothing below is merged into `dev`. GitHub has this branch up to `5bfe712`; the newer commits (from `b3c92ff` on) are only on this computer.
+
+- **`fix/pre-release` (`eea682f`):** done and reviewed, 113 tests pass. Includes `release/2.0.0`. Not tried on a phone.
+- **`feature/trailer-controls` (from `fix/pre-release`, current branch):**
+  - Shops left out of the services list: committed (`69103f3`) and reviewed.
+  - Film info in the full-screen trailer: finished and passing tests (`test/trailer_test.dart`).
+  - Brightness and volume slides: finished via `com.pickd.pickd/player_controls` platform channel in `MainActivity.kt` + `lib/core/services/player_controls.dart` (no new package). Left strip controls brightness, right strip controls volume, both stay outside the video `Rect`, and brightness resets to system on fullscreen exit, close, `dispose()`, and app background.
+  - GitHub Release update checker & in-app updater: `getAppVersion`, `getCacheDir`, and `installApk` in `MainActivity.kt` + `lib/core/services/update_service.dart` (24h throttle, `.apk` asset URL, dismissible) + auto-check on launch in `MainShell` + in-app `.apk` download with progress bar in `lib/core/widgets/update_dialog.dart` + Android `FileProvider` Package Installer handoff (`REQUEST_INSTALL_PACKAGES` in `AndroidManifest.xml`, `android/app/src/main/res/xml/file_paths.xml`) + `Check for updates` row in Profile.
+  - Hold-to-Peek Quick Preview (`#12`): `lib/core/widgets/quick_peek_sheet.dart` on long-press of any card in `MediaDeck` (instant darkroom sheet, zero WebView lag).
+  - Offline 25-Card Deck Pre-Cache (`#14`): `HiveService.saveCachedDeck` / `getCachedDeck` (caps at 25, preserves overview/backdrop/genres/popularity) + automatic fallback in `SwipeDeckNotifier.loadDeck`.
+  - `flutter analyze` clean (only the known `anonKey` note); `flutter test` passed **128/128** at `5bfe712`. See the second review below for the current numbers.
+- **Review of `117bf27`, `9f9eba1`, `5bfe712` by Claude Code (22 December):** 128/128 tests pass, nothing tried on a phone. All four findings are now fixed:
+  1. **Offline deck shows the wrong films — FIXED.** Added `TmdbService.isReachable()` (`noCache: true` bypassing `_CacheInterceptor`) and `HiveService.deckCacheKey(...)` keying the cached deck by filter, moods, streaming services, country, short runtime, and `allowOldMovies`. `loadDeck` only falls back when TMDB is unreachable and the key matches. Tested in `test/v2_offline_peek_update_test.dart` (failed on old code, passes now).
+  2. **"Pickd is up to date" when the check failed — FIXED.** Added `UpdateCheckStatus` / `UpdateCheckResult` and `UpdateService.checkForUpdateResult(...)`. Profile shows `'Could not check for updates. Check your connection and try again.'` on failure and `'Pickd is up to date'` only on a real match; launch auto-check stays silent on failure. Tested in `test/v2_offline_peek_update_test.dart`.
+  3. **The update downloads again after the permission step — FIXED.** Added `canRequestPackageInstalls` and `openInstallPermissionSettings` to `MainActivity.kt` + `PlayerControls`. `UpdateDialog` now checks and requests install permission before downloading, cancels in-flight downloads on close/replace so two writes never target `pickd-update.apk` concurrently, and ignores cancel exceptions instead of opening the browser. Tested in `test/v2_offline_peek_update_test.dart`.
+  4. Smaller — **FIXED.** Trailer fullscreen now pre-fetches and waits for real brightness/volume before sending the first drag change, keeps the volume slide active beside the film info (strictly outside the video `Rect`), and adds screen reader `Brightness` / `Volume` `Semantics` actions (`increase` / `decrease`). Tested in `test/trailer_test.dart`.
+- **Second review by Claude Code (22 December), `4aa5a58` to `c19a882`: passed, ready for the phone check.** 140/140 tests pass on a rerun, and the tests for fixes 3 and 4 fail when those fixes are broken on purpose. The analyzer shows 3 notes, not 1: the known `anonKey` note plus two in test files (unused `_SlowAdapter` in `v2_offline_peek_update_test.dart`, deprecated `pipelineOwner` in `trailer_test.dart`). Clean those two up before merging. Nothing tried on a phone yet.
+- **Small cleanup before the phone test — DONE.**
+  1. Cleared both analyzer notes in test files (`_SlowAdapter` removed from `v2_offline_peek_update_test.dart`; deprecated `pipelineOwner` replaced with `bNode.owner!` / `vNode.owner!` in `trailer_test.dart`). `flutter analyze` now reports only the 1 pre-existing `anonKey` info.
+  2. `update_dialog.dart`: set `barrierDismissible: false` and wrapped in `PopScope(canPop: !_downloading, ...)`, with a `Cancel` button while downloading that cancels the token and closes the dialog. Tested in `test/v2_offline_peek_update_test.dart` (failed on old code, passes now).
+  3. `trailer_fullscreen_dialog.dart`: added `_fullscreenEpoch` guard so late `getBrightness()` / `getVolume()` replies after leaving fullscreen are ignored and cannot change brightness after reset. Tested in `test/trailer_test.dart` (failed on old code, passes now).
+- **Third review by Claude Code (23 December), `f1a4edf`: passed, ready for the phone test.** 142/142 tests pass on a rerun and the analyzer shows only the `anonKey` note. The late brightness test fails on the old code, as it should. The update window does stay open on an outside tap and on the back button during a download, but its new test does not prove that: it still passes with the protection removed.
+  - [x] Test only, does not block the phone test: in `test/v2_offline_peek_update_test.dart`, after `tapAt`, call `pump()`, `pump(const Duration(seconds: 1))`, `pump()` before the checks, and add the same check for the back button. **Done (23 December):** two tests, outside tap and back button (simulated with `handlePopRoute`); both fail with the protection removed and pass with it. 143/143 tests pass; no app code changed, APK not rebuilt.
+- **Current APK:** `build/app/outputs/flutter-apk/app-release.apk`, version 2.0.0, 63,230,078 bytes, built 22 December 19:19 from the cleanup commit. Not published. Ready for the phone test.
+- **`feature/omdb-ratings` (`2c8cfbc`, from `dev`):** built, waiting for the user to activate the OMDb key. Real scores not seen yet.
+- **Next, one at a time:** the phone test, merge into `dev`, then the Pick Together build (`docs/pick-together-plan.md` is ready; coding waits for the user's go-ahead), OMDb activation (`feature/omdb-ratings`), Shareable Cinema DNA Card (`#13`), and Google Auth (queued for the end).
+- **Phone check to do:** first swipe after the guest prompt, Watchlist, credit on Profile, data kept after a restart, crash log, country picker, sign-in (the user types the email and password), plus:
+  - Trailer: slides start from the real level, volume works beside the film info, brightness resets on exit. The slides do not appear when the black bars beside the video are very narrow.
+  - Hold-to-Peek on a card.
+  - Offline deck with the same and with changed choices, and how long it takes to load on a weak connection.
+  - "Check for updates" online and offline. Android may close Pickd when the install permission is changed. A full update cannot be tested until a version newer than 2.0.0 is on GitHub.
+  - Afterwards, clear the test picks from the phone.
+- **Then:** merge into `dev`. Publishing 2.0.0 or touching `main` needs the user's own yes. The user should back up the signing key and password.
+- **After every finished task:** update this file and the tasks file.
+
+Updated 23 December 2026 by Claude Code. Open work is in [taste-engine-tasks.md](taste-engine-tasks.md). The full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md). UI redesign history is in [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-phone-report.md](ui-redesign-phone-report.md).
 
 ## Where things stand
 
 - **Folder:** `C:\Projects\pickd`
-- **Merged into `dev` (`35c7747`, pushed to `origin/dev`, `main` untouched):**
+- **Merged into `dev` (`origin/dev` is at `6cab9f0`, `main` untouched):**
   - `feature/taste-engine` — Taste Engine v2 (`78ab49d`, `0d5cc8a`), `How Pickd works` sheet + updated `README.md` (`235090a`), YouTube trailer Error 152/153 fix + loading/timeout fallback (`b4fa37a`, `bd4f000`, `756f59a`), external TMDB links on Detail (`63f7028`), and `docs/v2-roadmap-ideas.md` (`e6642f4`).
 - **`feature/v2-quick-wins`** (Phase A) is merged into `dev` after a review by Claude Code. See "Review of Phase A" below.
-- **Checks:** `flutter analyze` shows only the known `anonKey` note. `flutter test` passes 95 of 95.
+- **`release/2.0.0`** (local only) prepares version 2.0.0 with a permanent signing key. It was installed and checked on the phone.
+- **`fix/pre-release`** (local only) starts from `release/2.0.0`. See "Fixes before the release" below.
+- **Checks:** `flutter analyze` shows only the known `anonKey` note. `flutter test` passes 113 of 113 on `fix/pre-release`. For `feature/trailer-controls`, see "Latest status".
 - **Private keys:** new keys go in `scripts/keys.local.json`, which Git ignores. `scripts/run.ps1` is public on GitHub, so never add a key there.
+
+## Fixes before the release (`fix/pre-release`)
+
+- **Swipe after the guest prompt:** it was never lost. The browser test script read an outdated card label and saw one title twice. The title on screen and the swipe count were right. `test/guest_prompt_test.dart` now guards this.
+- **Hidden gems** learn from the signed-in account's lists, as Discover does.
+- **Reset recommendations** lasts after a restart. The phone keeps the time of the reset for each account, and only titles saved after it count. Signing out clears it.
+- **Country for streaming services:** tap the country next to "Watchable tonight". "Where to watch" follows it. It starts from the country in the phone's language settings, or the United States if there is none. The countries and services come from TMDB. Services the new country lacks are dropped.
+
+Not tested: none of this was tried on a phone or with a real account, only in automated tests.
+
+Good to know:
+
+- A title that was already in the account before Reset keeps its old date. Saving it again does not make the account's copy count.
+- The reset time uses the phone's clock, and the account's dates use the server's clock.
+- TMDB lists no services for India at the moment, and ranks shops such as "Apple TV Store" high in some countries. The sheet shows TMDB's first eight, plus the best known ones and the ones already chosen.
+- Signing out also clears the country, so it goes back to the phone's own.
+- A swipe that starts within 0.2 seconds of the last one is not counted. This comes from the card package and is not fixed. Seen in automated tests, not checked on a phone.
 
 ## Review of Phase A (Claude Code, 21 December)
 
@@ -22,9 +78,9 @@ Faults found and fixed before merging:
 - Favourites are no longer suggested in Discover.
 - Signing out now clears the chosen services. The mood button counts the filter.
 
-Checked on `TECNO_BG7`: the filter, Spin deck with save and Undo, Pick for me with one reroll, the canceled-show badge, a cast link, and no crashes. The later label and message changes were not rechecked there.
+Checked on `TECNO_BG7`: the filter, Spin deck with save and Undo, Pick for me with one reroll, the canceled-show badge, a cast link, and no crashes.
 
-Known limits: streaming services are for the United States only, here and on the details page. TMDB's running-time filter lets a few films through up to 99 minutes, so the chip says "~90 min or less".
+Known limit: TMDB's running-time filter lets a few films through up to 99 minutes, so the chip says "~90 min or less".
 
 ## Rules from the user (21)
 
@@ -69,6 +125,7 @@ Known limits: streaming services are for the United States only, here and on the
 ## Not tested on a real phone yet
 
 - Signed-in cloud sync flows (**Task 3**).
+- Everything in `fix/pre-release`.
 
 ## Known gotchas & notes
 

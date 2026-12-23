@@ -11,10 +11,12 @@ import '../../../core/services/hive_service.dart';
 import '../../../core/services/supabase_auth_service.dart';
 import '../../../core/services/supabase_db_service.dart';
 import '../../../core/services/tmdb_service.dart';
+import '../../../core/services/update_service.dart';
 import '../../../core/widgets/cinema_surface.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/custom_snackbar.dart';
 import '../../../core/widgets/poster.dart';
+import '../../../core/widgets/update_dialog.dart';
 import '../../swipe/providers/swipe_provider.dart';
 import '../../watchlist/providers/watched_vault_provider.dart';
 import '../../watchlist/providers/watchlist_provider.dart';
@@ -129,6 +131,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  Future<void> _checkForUpdates() async {
+    final result = await UpdateService.checkForUpdateResult(force: true);
+    if (!mounted) return;
+    switch (result.status) {
+      case UpdateCheckStatus.available:
+        await showUpdateDialog(context, result.info!);
+      case UpdateCheckStatus.upToDate:
+        showCustomSnackBar(context,
+            message: 'Pickd is up to date', isSuccess: true);
+      case UpdateCheckStatus.failed:
+        showCustomSnackBar(context,
+            message:
+                'Could not check for updates. Check your connection and try again.',
+            isError: true);
+    }
+  }
+
   Future<void> _signOut() async {
     final sure = await confirm(
       context,
@@ -213,6 +232,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   _row(LucideIcons.info, 'How Pickd works',
                       () => _showSheet(const HowToUseSheet())),
                   const Divider(height: 1, color: AppTheme.line),
+                  _row(LucideIcons.download, 'Check for updates',
+                      _checkForUpdates),
+                  const Divider(height: 1, color: AppTheme.line),
                   _row(LucideIcons.rotateCcw, 'Reset recommendations',
                       _resetHistory),
                   if (!isGuest) ...[
@@ -225,6 +247,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ],
                 ],
               ),
+            ),
+            const SizedBox(height: 16),
+            // Both credits are required by the TMDB terms.
+            Text(
+              'This product uses the TMDB API but is not endorsed or certified '
+              'by TMDB. Streaming information is from JustWatch.',
+              textAlign: TextAlign.center,
+              style: AppTheme.text(12, color: AppTheme.textSecondary),
             ),
           ],
         ),
