@@ -99,6 +99,12 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [ ] Phone check of the fixes after a build (list in the handover)
 - [x] Review and merge into `dev` (pull request 12)
 
+## Beta 5 fixes (24 December, branch `feature/beta-5-fixes`)
+
+- [x] Edit beside YOUR TOP 3, one name per thing, swipe down does nothing, small and faint text
+- [ ] Review and merge (together with the groups branch)
+- [ ] Phone check: edit favourites, drag a card down, read the details screen over a bright poster
+
 ## 5. Release (only when 21 says so)
 
 - [x] Merge `feature/v2-quick-wins` into `dev`

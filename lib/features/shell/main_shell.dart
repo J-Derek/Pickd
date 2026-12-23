@@ -141,7 +141,7 @@ class _MainShellState extends State<MainShell> {
                 textScaler: MediaQuery.textScalerOf(context)
                     .clamp(maxScaleFactor: 1.2),
                 style: AppTheme.text(
-                  10.5,
+                  12,
                   weight: selected ? 700 : 500,
                   color: selected ? AppTheme.textPrimary : AppTheme.textMuted,
                 ),

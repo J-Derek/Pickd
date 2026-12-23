@@ -142,7 +142,6 @@ void main() {
       Offset(250, 0),
       Offset(-250, 0),
       Offset(0, -250),
-      Offset(0, 250),
     ]) {
       await tester.drag(find.byType(CardSwiper), offset);
       await tester.pumpAndSettle();
@@ -151,8 +150,36 @@ void main() {
       'swipe 1 right',
       'swipe 2 left',
       'swipe 3 top',
-      'swipe 4 bottom',
     ]);
+  });
+
+  testWidgets('a swipe down does nothing and the card returns',
+      (tester) async {
+    await pumpDeck(tester);
+    final card = find.byWidgetPredicate(
+        (w) => w is Poster && w.item.mediaKey == 'movie_1');
+    final start = tester.getCenter(card);
+    await tester.drag(find.byType(CardSwiper), const Offset(0, 250));
+    await tester.pumpAndSettle();
+    expect(log, isEmpty);
+    expect(tester.getCenter(card), start);
+    expect(find.text('LOVE IT'), findsNothing);
+  });
+
+  testWidgets('a swipe down held while a card is moving is dropped',
+      (tester) async {
+    await pumpDeck(tester, count: 4);
+    await tester.tap(find.bySemanticsLabel('Save'));
+    await tester.pump(const Duration(milliseconds: 16));
+    final finger = await tester
+        .startGesture(tester.getCenter(find.byType(CardSwiper)));
+    for (var i = 0; i < 4; i++) {
+      await finger.moveBy(const Offset(0, 60));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(log, ['swipe 1 right']);
   });
 
   testWidgets('a rebuilt deck starts on the card the provider left off',

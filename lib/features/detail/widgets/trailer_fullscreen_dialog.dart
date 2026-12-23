@@ -684,7 +684,7 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
           const SizedBox(height: 8),
           Text(
             '$pct%',
-            style: AppTheme.text(11, weight: 600, color: AppTheme.textSecondary),
+            style: AppTheme.text(12, weight: 600, color: AppTheme.textSecondary),
           ),
         ],
       ),
@@ -822,7 +822,7 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
           // With no video there is nothing to turn the phone for.
           if (!failed) ...[
             _headerOrb(
-              tooltip: 'Fullscreen',
+              tooltip: 'Full screen',
               icon: Icons.fullscreen_rounded,
               onTap: () => _controller.enterFullScreen(),
             ),

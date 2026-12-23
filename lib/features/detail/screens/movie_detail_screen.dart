@@ -142,7 +142,7 @@ class _SeenItButton extends ConsumerWidget {
     final isWatched =
         ref.watch(watchedVaultProvider).any((w) => w.mediaKey == item.mediaKey);
     final isSaved = ref.watch(isInWatchlistProvider(item.mediaKey));
-    final label = isWatched ? 'Marked as watched' : 'Seen it';
+    final label = isWatched ? 'Watched' : 'Seen it';
     void tap() => onToggle(isWatched, isSaved);
     return Semantics(
       button: true,
@@ -390,7 +390,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     if (!mounted) return;
     showCustomSnackBar(
       context,
-      message: isWatched ? 'Removed from Watched' : 'Marked as watched',
+      message: isWatched ? 'Removed from Watched' : 'Added to Watched',
       isSuccess: true,
     );
   }
@@ -862,7 +862,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
         padding: const EdgeInsets.only(top: 24, bottom: 10),
         child: Semantics(
           header: true,
-          child: Text(text.toUpperCase(), style: AppTheme.kicker()),
+          child: Text(text.toUpperCase(),
+              style: AppTheme.kicker(AppTheme.textSecondary)),
         ),
       );
 
@@ -995,7 +996,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(label, style: AppTheme.kicker()),
+                      Text(label, style: AppTheme.kicker(AppTheme.textSecondary)),
                       const SizedBox(height: 4),
                       if (onTap != null)
                         BouncyTap(
@@ -1120,7 +1121,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
             children: [
               for (var i = 0; i < groups.length; i++) ...[
                 if (i > 0) const SizedBox(height: 14),
-                Text(groups[i].$1.toUpperCase(), style: AppTheme.kicker()),
+                Text(groups[i].$1.toUpperCase(),
+                    style: AppTheme.kicker(AppTheme.textSecondary)),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -1272,7 +1274,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                             size: 13, color: AppTheme.pick),
                         const SizedBox(width: 6),
                         Text(
-                          'Spin deck',
+                          'Swipe these',
                           style: AppTheme.text(12,
                               weight: 600, color: AppTheme.pick),
                         ),

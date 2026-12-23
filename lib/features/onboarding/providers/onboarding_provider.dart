@@ -38,6 +38,20 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
 
   OnboardingNotifier(this.ref) : super(const OnboardingState());
 
+  /// Starts editing saved favourites: the picks of an earlier visit are gone,
+  /// and the mood stays what it is.
+  void startEditing(List<String> moodIds) =>
+      state = OnboardingState(selectedMoodIds: moodIds);
+
+  /// Puts the saved favourites ahead of anything picked while they loaded.
+  void addSaved(List<MediaItem> saved) {
+    final ids = {for (final m in saved) m.id};
+    state = state.copyWith(tasteMedia: [
+      ...saved,
+      ...state.tasteMedia.where((m) => !ids.contains(m.id)),
+    ]);
+  }
+
   void toggleMood(String moodId) {
     final current = List<String>.from(state.selectedMoodIds);
     if (current.contains(moodId)) {
@@ -63,19 +77,24 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
   }
 
   /// Persist onboarding selections to Hive and mark complete
-  Future<void> completeOnboarding() async {
+  /// [keepMovieIds] and [keepTvIds] are saved favourites whose details could
+  /// not be loaded: they are not in the picks but must not be lost.
+  Future<void> completeOnboarding({
+    List<int> keepMovieIds = const [],
+    List<int> keepTvIds = const [],
+  }) async {
     final profile = HiveService.getProfile();
-    
-    final movieIds = state.tasteMedia
-        .where((m) => m.isMovie)
-        .map((m) => m.id)
-        .toList();
-        
-    final tvIds = state.tasteMedia
-        .where((m) => m.isTv)
-        .map((m) => m.id)
-        .toList();
-        
+
+    final movieIds = <int>{
+      ...keepMovieIds,
+      ...state.tasteMedia.where((m) => m.isMovie).map((m) => m.id),
+    }.toList();
+
+    final tvIds = <int>{
+      ...keepTvIds,
+      ...state.tasteMedia.where((m) => m.isTv).map((m) => m.id),
+    }.toList();
+
     profile.tasteSeedMovieIds = movieIds;
     profile.tasteSeedTvIds = tvIds;
     profile.selectedMoodIds = state.selectedMoodIds;
@@ -84,7 +103,9 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
 
     final user = ref.read(currentUserProvider);
     if (user != null) {
-      await ref.read(supabaseDbServiceProvider).syncTasteSeeds(user.id, movieIds, tvIds);
+      await ref
+          .read(supabaseDbServiceProvider)
+          .syncTasteSeeds(user.id, movieIds, tvIds);
     }
   }
 }

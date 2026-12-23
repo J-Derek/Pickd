@@ -228,6 +228,17 @@ Known limit: TMDB's running-time filter lets a few films through up to 99 minute
 - **OMDb licence:** its content is CC BY-NC 4.0, so non-commercial use only.
 - **Gradle warnings (non-blocking):** Flutter will soon drop AGP `8.11.1` (wants `>= 9.0.1`) and Kotlin `2.2.20` (wants `>= 2.3.20`).
 
+## Beta 5 fixes (24 December, branch `feature/beta-5-fixes`, from beta 4 `464932e`)
+
+Four approved fixes, one local commit each, not pushed or merged. The groups branch is separate and does not contain them.
+
+- `03104f2` Edit beside YOUR TOP 3 opens the favourites picker, with the current ones picked. Mood, swipes and lists stay.
+- `3160ffa` One name each: Seen it, More like this (button: Swipe these), Full screen.
+- `b2143c0` A swipe down does nothing. Old `heart` entries still count as saved and show as SAVED.
+- `5bbae41` No text under 12. Contrast fixes: red text on raised surfaces is now `love`; the poster glow on details is dimmed (scrim 0.80 and 0.86, was 0.66 and 0.81) and its labels are `textSecondary`. Swipe history no longer overflows at 320 wide with 1.3x text; the mood sheet's country row can also wrap (it only overflowed with the wide test font).
+
+Not tested on a phone. Contrast over the glow is for a pure white poster; text over other artwork was worked out from the colours, not from pictures of real posters.
+
 ## Note for Claude
 
 Hey Claude — passing you the baton right as my context window hit the credits roll. Good news: the taste engine works, all 90 tests are green, and **Avengers: Doomsday** actually plays inside Pickd now.
