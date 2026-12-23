@@ -119,7 +119,8 @@ bool _isOffline(Object? error) {
 
 final _offlineText = RegExp(
   r'^(SocketException|HandshakeException|HttpException|TimeoutException|'
-  r'ClientException|AuthRetryableFetchException)\b',
+  r'ClientException|AuthRetryableFetchException|WebSocketException|'
+  r'WebSocketChannelException)\b',
 );
 
 final _secrets = [

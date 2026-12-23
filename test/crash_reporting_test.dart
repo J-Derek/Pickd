@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +28,14 @@ void _expectClean(String json) {
   ]) {
     expect(json, isNot(contains(secret)));
   }
+}
+
+/// Reads as an error from a package the app does not import directly.
+class _Offline {
+  const _Offline(this.text);
+  final String text;
+  @override
+  String toString() => text;
 }
 
 class _Unprintable {
@@ -168,6 +177,9 @@ void main() {
         error: TimeoutException('slow'),
       ),
       TimeoutException('slow'),
+      // A Pick Together room losing its connection.
+      const WebSocketException('down'),
+      const _Offline('WebSocketChannelException: down'),
     ]) {
       expect(scrub(SentryEvent(throwable: error)), isNull, reason: '$error');
     }
