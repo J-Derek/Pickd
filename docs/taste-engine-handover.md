@@ -6,10 +6,10 @@
 - **Reviewed:**
   - `feature/beta-5-fixes` (`464932e..3458e9d`): all four approved fixes (`03104f2` Edit favourites picker, `3160ffa` consistent wording, `b2143c0` swipe down does nothing, `5bbae41` legibility min size 12 and 4.5:1 contrast) are focused and covered by their own tests. No code faults found.
   - `feature/pick-together-groups` (`d9a9262`): clean group matching rule (`full ? 2 : 3` so empty seats still require 3, filled rooms match down to 2, never 1 alone) with unit, session, and widget tests.
-- **Untracked scratch file kept untouched:** `test/zz_dry_test.dart` (from the last Claude worker).
-- **Checks on `beta-5-local`:**
-  - `flutter analyze`: **1 repo issue** (known `anonKey` deprecation in `lib/main.dart:54:7`) plus 1 unused import note in the untracked scratch file `test/zz_dry_test.dart:7:8`.
-  - `flutter test --no-pub`: **400/400 real tests passed**. `test/zz_dry_test.dart` reported 1 failure (`FAIL 4b silent signal loss`).
+- **Checks on `beta-5-local` (24 December, after the swipe fix):**
+  - `flutter analyze`: **1 issue** (known `anonKey` deprecation in `lib/main.dart:54:7`).
+  - `flutter test`: **412/412 passed**.
+  - The scratch file `test/zz_dry_test.dart` is gone. Its 4b failure was its own stand-in for a lost signal, which disconnected at once; with a silent one the full rehearsal passes.
 - **Not done / waiting for 21:** live room test, pushing, merging into `dev`, building and publishing beta 5, and real-phone testing.
 
 ## Previous status (23 December)

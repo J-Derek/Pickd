@@ -214,6 +214,21 @@ void main() {
     expect(log, isEmpty);
   });
 
+  for (final drift in [12.0, -12.0, 40.0]) {
+    testWidgets('no stamp on a drag down that drifts $drift sideways',
+        (tester) async {
+      await pumpDeck(tester);
+      final finger =
+          await drag(tester, [const Offset(0, 40), Offset(drift, 250)]);
+      for (final stamp in ['SEEN IT', 'SAVED', 'SKIP']) {
+        expect(find.text(stamp), findsNothing, reason: stamp);
+      }
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(log, isEmpty);
+    });
+  }
+
   testWidgets('down and then right still saves', (tester) async {
     await pumpDeck(tester);
     final finger = await drag(tester, const [

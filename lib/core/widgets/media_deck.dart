@@ -349,6 +349,10 @@ class _MediaDeckState extends State<MediaDeck> {
                             .addPostFrameCallback((_) => _land());
                       }
                     }
+                    // A finger going down drifts sideways: no stamp for that,
+                    // short of where letting go would save or skip.
+                    final goingDown =
+                        widget.allDirections && y > x.abs() && x.abs() <= 100;
                     return _DeckCard(
                       item: items[index],
                       isFront: index == _index,
@@ -358,7 +362,8 @@ class _MediaDeckState extends State<MediaDeck> {
                             radius: AppTheme.radiusPosterHero,
                             elevated: index == _index),
                       ),
-                      dragX: (x / 100).clamp(-1.0, 1.0).toDouble(),
+                      dragX:
+                          goingDown ? 0 : (x / 100).clamp(-1.0, 1.0).toDouble(),
                       dragY: widget.allDirections
                           ? (y / 100).clamp(-1.0, 0.0).toDouble()
                           : 0,
