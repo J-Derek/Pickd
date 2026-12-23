@@ -84,13 +84,24 @@ void main() {
   });
 
   test('keeps what is needed to read a stack trace', () {
+    const release = 'com.pickd.pickd@2.0.0+3'; // looks like an email
+    const library = '/data/app/~~a1==/com.pickd.pickd-b2==/base.apk';
     final event = SentryEvent(
+      release: release,
       exceptions: [
         SentryException(
           type: 'StateError',
           value: 'Bad state: broken?',
           stackTrace: SentryStackTrace(
-            frames: [SentryStackFrame(fileName: 'main.dart', lineNo: 7)],
+            frames: [
+              SentryStackFrame(
+                fileName: 'main.dart',
+                absPath: 'package:pickd/main.dart',
+                package: library,
+                instructionAddr: '0x7a1b2c3d',
+                lineNo: 7,
+              ),
+            ],
           ),
         ),
       ],
@@ -102,7 +113,12 @@ void main() {
     final sent = scrub(event)!;
 
     expect(sent.exceptions!.single.value, 'Bad state: broken?');
-    expect(sent.exceptions!.single.stackTrace!.frames.single.lineNo, 7);
+    expect(sent.release, release);
+    final frame = sent.exceptions!.single.stackTrace!.frames.single;
+    expect(frame.lineNo, 7);
+    expect(frame.absPath, 'package:pickd/main.dart');
+    expect(frame.package, library);
+    expect(frame.instructionAddr, '0x7a1b2c3d');
     expect(sent.debugMeta!.images.single.debugId, _account);
   });
 

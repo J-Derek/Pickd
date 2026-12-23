@@ -78,8 +78,11 @@ SentryEvent? scrubEvent(SentryEvent event, Hint hint) {
     (json['contexts']?['device'] as Map?)?.remove('id');
     // Debug IDs look like account IDs and are needed to read stack traces.
     final debugMeta = json.remove('debug_meta');
+    // name@version reads as an email address.
+    final release = json.remove('release');
     return SentryEvent.fromJson({
       ..._scrubMap(json),
+      if (release != null) 'release': release,
       if (debugMeta != null) 'debug_meta': debugMeta,
     });
   } catch (_) {

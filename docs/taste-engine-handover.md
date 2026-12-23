@@ -9,7 +9,7 @@
 - **Native (Java, C++, app not responding) reports skip that cleaning.** They hold the error message as Java wrote it (it could contain an address or other text), stack traces of the threads, the same phone and app details, the app's permissions and where it was installed from. The user and device ID is the word `anonymous` for everyone (`MainActivity.onCreate` writes the file Sentry reads it from; recheck this when upgrading Sentry).
 - **Turned off:** personal data, tracing, profiling, session replay, screenshots, view hierarchy, logs, metrics, session tracking, breadcrumbs, client reports.
 - **On the Sentry site, check:** "Prevent Storing of IP Addresses" is on (the app sends no address of its own, the server sees the connection).
-- **Test event:** one `Pickd setup test` (environment `setup-test`) was accepted on 23 December. It was sent from the computer through the same options and cleaning, not through Android.
+- **Test event:** one `Pickd setup test` (environment `setup-test`) was accepted on 23 December. It was sent from the computer through the same options and cleaning, not through Android. It was sent before a fix to the cleaning, so its release reads `[email]+3`; later reports keep the real release name.
 - **Updater:** it compares only `2.0.0`, not the build number or `-beta.3`, and GitHub's "latest release" skips pre-releases. Beta users are not offered beta 3, and would not be offered a final `2.0.0` either; give the final release a higher version such as `2.0.1`, or tell testers to install it by hand.
 - **Building in a fresh worktree:** also copy `android/app/src/main/res/mipmap-*/launcher_icon.png` from the main folder; `*.png` is ignored by Git, so the build fails without them.
 
