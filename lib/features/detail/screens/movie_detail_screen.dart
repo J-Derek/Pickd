@@ -862,7 +862,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
         padding: const EdgeInsets.only(top: 24, bottom: 10),
         child: Semantics(
           header: true,
-          child: Text(text.toUpperCase(), style: AppTheme.kicker()),
+          child: Text(text.toUpperCase(),
+              style: AppTheme.kicker(AppTheme.textSecondary)),
         ),
       );
 
@@ -995,7 +996,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(label, style: AppTheme.kicker()),
+                      Text(label, style: AppTheme.kicker(AppTheme.textSecondary)),
                       const SizedBox(height: 4),
                       if (onTap != null)
                         BouncyTap(
@@ -1120,7 +1121,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
             children: [
               for (var i = 0; i < groups.length; i++) ...[
                 if (i > 0) const SizedBox(height: 14),
-                Text(groups[i].$1.toUpperCase(), style: AppTheme.kicker()),
+                Text(groups[i].$1.toUpperCase(),
+                    style: AppTheme.kicker(AppTheme.textSecondary)),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,

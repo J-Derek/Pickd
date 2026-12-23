@@ -27,12 +27,14 @@ The values below live in `lib/core/config/app_theme.dart`. Use `AppTheme` and th
 | `pickTint` / `pickMuted` / `pickBright` | `aqua @ 11%` / `#2B8A91` / `#9AF3F7` | Selected fills, subtle tracks, sheen peak |
 | `error` / `errorTint` / `love` | `#E05252` / `crimson @ 13%` / `#FF8A80` | Destructive actions, errors, Love stamp |
 
+Text directly on a poster glow is `textSecondary` or brighter, never `textMuted`.
+
 ## Type
 
 Bundled in `assets/fonts` under the SIL Open Font License:
 - `AppTheme.title(size)`: Sofia Sans Extra Condensed, `w800`, tight `0.98` line height.
-- `AppTheme.kicker()`: Sofia Sans, `11px`, `w700`, uppercase, `letterSpacing: 1.4`.
-- `AppTheme.text(size)`: Sofia Sans (`15–16px` body, `14px` meta, `10.5–12px` labels).
+- `AppTheme.kicker()`: Sofia Sans, `12px`, `w700`, uppercase, `letterSpacing: 1.4`.
+- `AppTheme.text(size)`: Sofia Sans (`15–16px` body, `14px` meta, `12px` labels, nothing smaller).
 
 ## Shared widgets (`lib/core/widgets`)
 

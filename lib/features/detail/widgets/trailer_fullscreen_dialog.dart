@@ -684,7 +684,7 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
           const SizedBox(height: 8),
           Text(
             '$pct%',
-            style: AppTheme.text(11, weight: 600, color: AppTheme.textSecondary),
+            style: AppTheme.text(12, weight: 600, color: AppTheme.textSecondary),
           ),
         ],
       ),

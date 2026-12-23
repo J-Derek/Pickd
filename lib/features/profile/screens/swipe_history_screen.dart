@@ -65,7 +65,10 @@ class _SwipeHistoryScreenState extends ConsumerState<SwipeHistoryScreen> {
                   child: MediaRow(
                     item,
                     compact: true,
-                    detail: Row(
+                    detail: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -78,7 +81,6 @@ class _SwipeHistoryScreenState extends ConsumerState<SwipeHistoryScreen> {
                           child: Text(label,
                               style: AppTheme.kicker(textColor)),
                         ),
-                        const SizedBox(width: 8),
                         Text(item.isTv ? 'TV series' : 'Movie',
                             style: AppTheme.text(13,
                                 color: AppTheme.textSecondary)),

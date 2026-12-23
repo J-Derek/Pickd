@@ -46,7 +46,7 @@ class AppTheme {
   /// Tracked uppercase editorial kicker for section labels and step counters.
   static TextStyle kicker([Color color = textMuted]) => TextStyle(
         fontFamily: 'SofiaSans',
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: FontWeight.w700,
         fontVariations: const [FontVariation('wght', 700)],
         letterSpacing: 1.4,

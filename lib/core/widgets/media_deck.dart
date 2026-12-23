@@ -586,7 +586,7 @@ class _RailSquareAction extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTheme.text(10.5,
+                  style: AppTheme.text(12,
                       weight: 600, color: AppTheme.textSecondary),
                 ),
               ],

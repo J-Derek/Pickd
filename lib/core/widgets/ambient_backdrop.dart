@@ -15,6 +15,11 @@ class AmbientBackdrop extends StatefulWidget {
 
   const AmbientBackdrop({super.key, required this.imageUrl});
 
+  /// How much page colour covers the picture, at the top and halfway down.
+  /// Strong enough for secondary text to reach 4.5 to 1 over a white poster.
+  static const scrimTop = 0.80;
+  static const scrimMiddle = 0.86;
+
   @override
   State<AmbientBackdrop> createState() => _AmbientBackdropState();
 }
@@ -172,7 +177,7 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
                         _picture(leaving,
                             shown == null ? ReverseAnimation(_fade) : null),
                       if (shown != null) _picture(shown, _fade),
-                      // The page colour over the picture, leaving 0.34 of it at
+                      // The page colour over the picture, leaving a fifth of it at
                       // the top and none at the bottom.
                       DecoratedBox(
                         decoration: BoxDecoration(
@@ -181,8 +186,10 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
                             end: Alignment.bottomCenter,
                             stops: const [0.0, 0.52, 1.0],
                             colors: [
-                              AppTheme.bgPrimary.withValues(alpha: 0.66),
-                              AppTheme.bgPrimary.withValues(alpha: 0.813),
+                              AppTheme.bgPrimary
+                                  .withValues(alpha: AmbientBackdrop.scrimTop),
+                              AppTheme.bgPrimary.withValues(
+                                  alpha: AmbientBackdrop.scrimMiddle),
                               AppTheme.bgPrimary,
                             ],
                           ),

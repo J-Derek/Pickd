@@ -348,7 +348,7 @@ class _CollectionState extends ConsumerState<_Collection> {
                     value: () => _clear(items.length),
                     child: Text('Clear all',
                         style: AppTheme.text(16,
-                            weight: 600, color: AppTheme.error)),
+                            weight: 600, color: AppTheme.love)),
                   ),
                 ],
               ),
@@ -412,7 +412,7 @@ class _CollectionState extends ConsumerState<_Collection> {
                                 '★ ${item.voteAverage.toStringAsFixed(1)}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: AppTheme.text(11.5,
+                                style: AppTheme.text(12,
                                     weight: 600, color: AppTheme.pick),
                               ),
                           ],
@@ -516,7 +516,7 @@ class _CollectionState extends ConsumerState<_Collection> {
         PopupMenuItem(
           value: () => _remove(item),
           child: Text('Remove',
-              style: AppTheme.text(15, weight: 600, color: AppTheme.error)),
+              style: AppTheme.text(15, weight: 600, color: AppTheme.love)),
         ),
       ];
 
