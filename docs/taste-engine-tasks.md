@@ -1,6 +1,6 @@
 # Taste Engine & V2 Tasks
 
-> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Open now: real phone test on `feature/trailer-controls` (cleanup done; 21 does not have the phone right now), then merge into `dev`. Pick Together steps 1 and 2 are done on `feature/pick-together`; the screens are next. **177/177** tests pass there; `flutter analyze` shows only the 1 known `anonKey` info.
+> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Open now: 21 tests the `v2.0.0-beta.2` pre-release (`feature/trailer-controls`, already merged into `dev`) on the phone. Pick Together steps 1 and 2 are done on `feature/pick-together`; the screens are next. **177/177** tests pass there; `flutter analyze` shows only the 1 known `anonKey` info.
 
 Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md).
 
@@ -30,7 +30,7 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [x] Strengthen the outside-tap test and add a back-button check (143/143 tests pass)
 - [x] Rebuild the release APK after the cleanup
 - [ ] Phone test on `TECNO_BG7` (list in the handover)
-- [ ] Merge into `dev`
+- [x] Merge into `dev` (pull request 6, `5f5c9c5`), published as pre-release `v2.0.0-beta.2`
 
 ## 1. Phone check of Phase A
 
@@ -52,10 +52,10 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 ## 3. Phase B — OMDb Multi-Source Ratings (`#1`)
 
-- [ ] 21 opens the activation link in the OMDb email. The key is kept in `scripts/keys.local.json` (ignored by Git, as `run.ps1` is public).
+- [x] OMDb key activated; it returns real scores (checked outside the app). It is kept in `scripts/keys.local.json` (ignored by Git, as `run.ps1` is public).
 - [x] (`feature/omdb-ratings`, `2c8cfbc`) Look up the IMDb ID through TMDB (`tmdb_service.dart`) + cached `lib/core/services/omdb_service.dart`.
 - [x] (`feature/omdb-ratings`, `2c8cfbc`) Render **IMDb · Rotten Tomatoes · Metacritic** in a `CinemaSurface` strip on `MovieDetailScreen` (hidden gracefully when key is empty).
-- [ ] Check real scores, then merge `feature/omdb-ratings` into `dev`.
+- [ ] Check real scores in the app, then merge `feature/omdb-ratings` into `dev` (the planning session is on it).
 
 ## 4. Phase C — Tier 3 Flagship (`feature/v2-flagship`, after 21's yes)
 
@@ -68,7 +68,8 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 ## 5. Release (only when 21 says so)
 
 - [x] Merge `feature/v2-quick-wins` into `dev`
-- [ ] 21 backs up the signing key and its password
+- [x] 21 backed up the signing key file
+- [ ] 21 confirms the signing key password is kept somewhere safe
 - [ ] Publish 2.0.0 on GitHub (the file must be named `app-release.apk`)
 - [ ] Merge `dev` into `main`
 - [ ] New TMDB key, and ask TMDB about its terms

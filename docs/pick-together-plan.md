@@ -1,7 +1,7 @@
 # Pick Together: 2-Person Live Match Room Plan
 
 Status: **Reviewed by Claude Code on 22 December. Building since 23 December on 21's go-ahead: steps 1 and 2 of section 10 are done.**
-Branch: `feature/pick-together`, on top of `feature/trailer-controls` (`8c7d9aa`), which is reviewed but not yet checked on a phone or merged. 21 asked to start before that.
+Branch: `feature/pick-together`, on top of `feature/trailer-controls` (`8c7d9aa`), which is merged into `dev` (`5f5c9c5`) but not yet checked on a phone. 21 asked to start before that.
 Dependencies added: **None** (reuses `supabase_flutter: ^2.16.0`)
 Database changes: **None** (0 Postgres tables; Supabase Realtime Broadcast + Presence)
 
@@ -129,5 +129,5 @@ With 20dp margins there are 320dp. At `184` for All/Movies/TV plus the 48dp butt
 One commit per step, each with updated handoff and tasks documents. Built in a worker session and checked by the planning session.
 
 **Before starting:**
-- `feature/trailer-controls` is reviewed and its cleanup is done (23 December). Still to do: check it on a phone, and merge.
-- In the Supabase dashboard, confirm that Realtime allows public access to channels. Not checked yet.
+- `feature/trailer-controls` is merged into `dev` (23 December) and published as `v2.0.0-beta.2`. Still to do: check it on a phone.
+- Supabase Realtime public access to channels: confirmed on (23 December).

@@ -1,17 +1,17 @@
 # Taste Engine & V2 Handover
 
-## Latest status (22 December): start here
+## Latest status (23 December): start here
 
-**Pick Together is being built on `feature/pick-together` (from `feature/trailer-controls` at `8c7d9aa`), on 21's go-ahead of 23 December, before the phone test.** Local only, not pushed. The APK was not rebuilt, so it still matches `feature/trailer-controls`.
+**Pick Together is being built on `feature/pick-together` (from `feature/trailer-controls` at `8c7d9aa`), on 21's go-ahead of 23 December, before the phone test.** Local only, not pushed. No new APK was built for it.
 
 - **Step 1 done:** `DiscoveryService.buildDeck` takes optional `history`, `providerIds`, `watchRegion` and `shortRuntimeOnly` (favourites were already arguments); left out, the deck is the same as before. A build with its own `history` does not clear Discover's "Because you liked" reasons. The card save/load code is now `HiveService.cardToJson` / `cardFromJson`. `allowOldMovies` still comes from the phone's profile (the plan does not mention it). Tests: `test/room_deck_test.dart`; 151/151 passed.
 - **Step 2 done:** `lib/core/services/together_room_service.dart` (room code, `TogetherMatchTracker`, `TogetherRoomSession`, and `RoomChannel` with its Supabase version) and the last guest room in `HiveService`. Tests on a fake channel: `test/together_room_test.dart`; **177/177** pass. `SupabaseRoomChannel` has never run against Supabase.
 - **For step 3 (screens):** pass `(code, peerId) => SupabaseRoomChannel(client, code, peerId)`; call `start()`, `swipe` / `undo`, `dispose()`. The host's `buildDeck` callback must call `DiscoveryService.buildDeck` with `history: const []`, no favourites, and **always** `providerIds`, `watchRegion` and `shortRuntimeOnly` (`[]` and `false` when nothing was chosen): left out, they are `null` and read the host's saved filters. It adds watched titles to `seenKeys`. It must move `page` forward and try later pages before returning empty, as `SwipeDeckNotifier.loadMore` does (up to page 10), or the room ends long before 100 cards. It must **throw** when TMDB is unreachable (`TmdbService.isReachable()`), because an empty list ends the room. A guest passes its watched keys as `hidden`. A guest who types a code with no host sees no deck and no error, so the lobby needs to handle that. A guest who returns after a crash keeps the matches but loses unmatched likes and starts the deck again.
 
-**`feature/trailer-controls` passed review and waits for the real phone test on `TECNO_BG7`. 21 does not have the phone right now.** Nothing below is merged into `dev`. GitHub has this branch up to `5bfe712`; the newer commits (from `b3c92ff` on) are only on this computer.
+**`feature/trailer-controls` is merged into `dev` (pull request 6, `5f5c9c5`) and pushed.** Its APK is the GitHub pre-release `v2.0.0-beta.2`; 21 will test it on `TECNO_BG7` from that download. `main` is untouched. Supabase Realtime public channel access is confirmed on.
 
 - **`fix/pre-release` (`eea682f`):** done and reviewed, 113 tests pass. Includes `release/2.0.0`. Not tried on a phone.
-- **`feature/trailer-controls` (from `fix/pre-release`, current branch):**
+- **`feature/trailer-controls` (from `fix/pre-release`, merged into `dev`):**
   - Shops left out of the services list: committed (`69103f3`) and reviewed.
   - Film info in the full-screen trailer: finished and passing tests (`test/trailer_test.dart`).
   - Brightness and volume slides: finished via `com.pickd.pickd/player_controls` platform channel in `MainActivity.kt` + `lib/core/services/player_controls.dart` (no new package). Left strip controls brightness, right strip controls volume, both stay outside the video `Rect`, and brightness resets to system on fullscreen exit, close, `dispose()`, and app background.
@@ -31,16 +31,16 @@
   3. `trailer_fullscreen_dialog.dart`: added `_fullscreenEpoch` guard so late `getBrightness()` / `getVolume()` replies after leaving fullscreen are ignored and cannot change brightness after reset. Tested in `test/trailer_test.dart` (failed on old code, passes now).
 - **Third review by Claude Code (23 December), `f1a4edf`: passed, ready for the phone test.** 142/142 tests pass on a rerun and the analyzer shows only the `anonKey` note. The late brightness test fails on the old code, as it should. The update window does stay open on an outside tap and on the back button during a download, but its new test does not prove that: it still passes with the protection removed.
   - [x] Test only, does not block the phone test: in `test/v2_offline_peek_update_test.dart`, after `tapAt`, call `pump()`, `pump(const Duration(seconds: 1))`, `pump()` before the checks, and add the same check for the back button. **Done (23 December):** two tests, outside tap and back button (simulated with `handlePopRoute`); both fail with the protection removed and pass with it. 143/143 tests pass; no app code changed, APK not rebuilt.
-- **Current APK:** `build/app/outputs/flutter-apk/app-release.apk`, version 2.0.0, 63,230,078 bytes, built 22 December 19:19 from the cleanup commit. Not published. Ready for the phone test.
-- **`feature/omdb-ratings` (`2c8cfbc`, from `dev`):** built, waiting for the user to activate the OMDb key. Real scores not seen yet.
-- **Next, one at a time:** the phone test and merge into `dev`; the Pick Together screens (steps 3 and 4 of `docs/pick-together-plan.md`, on `feature/pick-together`), OMDb activation (`feature/omdb-ratings`), Shareable Cinema DNA Card (`#13`), and Google Auth (queued for the end).
+- **Current test build:** the GitHub pre-release `v2.0.0-beta.2`, from `feature/trailer-controls`. Not yet tried on a phone.
+- **`feature/omdb-ratings` (from `dev`):** the OMDb key is activated and returns real scores (checked outside the app). Scores not yet seen in the app. The planning session is handling this branch.
+- **Next, one at a time:** the phone test of `v2.0.0-beta.2`; the Pick Together screens (steps 3 and 4 of `docs/pick-together-plan.md`, on `feature/pick-together`), OMDb ratings (`feature/omdb-ratings`), Shareable Cinema DNA Card (`#13`), and Google Auth (queued for the end).
 - **Phone check to do:** first swipe after the guest prompt, Watchlist, credit on Profile, data kept after a restart, crash log, country picker, sign-in (the user types the email and password), plus:
   - Trailer: slides start from the real level, volume works beside the film info, brightness resets on exit. The slides do not appear when the black bars beside the video are very narrow.
   - Hold-to-Peek on a card.
   - Offline deck with the same and with changed choices, and how long it takes to load on a weak connection.
   - "Check for updates" online and offline. Android may close Pickd when the install permission is changed. A full update cannot be tested until a version newer than 2.0.0 is on GitHub.
   - Afterwards, clear the test picks from the phone.
-- **Then:** merge into `dev`. Publishing 2.0.0 or touching `main` needs the user's own yes. The user should back up the signing key and password.
+- **Then:** publishing 2.0.0 as a full release or touching `main` needs the user's own yes. The signing key file is backed up; check that its password is too.
 - **After every finished task:** update this file and the tasks file.
 
 Updated 23 December 2026 by Claude Code. Open work is in [taste-engine-tasks.md](taste-engine-tasks.md). The full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md). UI redesign history is in [ui-redesign-handover.md](ui-redesign-handover.md) and [ui-redesign-phone-report.md](ui-redesign-phone-report.md).
@@ -135,7 +135,7 @@ Known limit: TMDB's running-time filter lets a few films through up to 99 minute
 
 ## Known gotchas & notes
 
-- **OMDb key:** it is in `scripts/keys.local.json` on 21's computer. It answers "Invalid API key" until 21 opens the activation link in the OMDb email.
+- **OMDb key:** it is in `scripts/keys.local.json` on 21's computer. It is activated and returns real scores.
 - **OMDb licence:** its content is CC BY-NC 4.0, so non-commercial use only.
 - **Gradle warnings (non-blocking):** Flutter will soon drop AGP `8.11.1` (wants `>= 9.0.1`) and Kotlin `2.2.20` (wants `>= 2.3.20`).
 
