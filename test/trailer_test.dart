@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show GestureSettings;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -617,6 +618,41 @@ void main() {
       await later(tester);
       expect(sent, isEmpty);
       expect(sought(), isTrue);
+      await close(tester);
+    });
+
+    testWidgets("with a phone's small touch slop, no finger does both",
+        (tester) async {
+      tester.view.gestureSettings =
+          const GestureSettings(physicalTouchSlop: 8);
+      final sent = levels();
+      await goFull(tester, const Size(806, 360));
+
+      Future<void> path(List<Offset> moves) async {
+        sent.clear();
+        web.scripts.clear();
+        final finger = await tester.startGesture(onLeft);
+        for (final move in moves) {
+          await finger.moveBy(move);
+        }
+        await finger.up();
+        await later(tester);
+      }
+
+      // Sideways first, then up: the seek's, not a level.
+      await path(const [Offset(9, 0), Offset(0, -30), Offset(0, -60)]);
+      expect(sent, isEmpty);
+      expect(sought(), isTrue);
+      // One slanted jump.
+      await path(const [Offset(25, -60), Offset(0, -60)]);
+      expect(sent, isEmpty);
+      // Slanted at first, then straight up.
+      await path(const [Offset(6, -10), Offset(0, -30), Offset(0, -60)]);
+      expect(sent, isNotEmpty);
+      expect(sought(), isFalse);
+      // A short straight swipe starts as soon as the phone would see it.
+      await path(const [Offset(0, -10), Offset(0, -20)]);
+      expect(sent.single.$2, closeTo(0.5 + 20 / 234, 0.001));
       await close(tester);
     });
 

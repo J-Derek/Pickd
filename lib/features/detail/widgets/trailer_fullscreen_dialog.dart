@@ -327,6 +327,10 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
     }
   }
 
+  // The phone's own, as the player's gestures use: much less than kTouchSlop.
+  double get _slop =>
+      MediaQuery.gestureSettingsOf(context).touchSlop ?? kTouchSlop;
+
   /// A swipe starts once it is clearly up or down, then follows the finger.
   /// [area] is where one may start, and [middle] parts the two levels.
   void _onPointerMove(
@@ -341,12 +345,16 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
       return;
     }
     final by = move.localPosition - down.localPosition;
-    if (_moved || math.max(by.dx.abs(), by.dy.abs()) <= kTouchSlop) return;
-    // Decided once: a sideways or slanted drag stays one until it lifts.
+    final slop = _slop;
+    if (math.max(by.dx.abs(), by.dy.abs()) <= slop) return;
     _moved = true;
-    if (by.dy.abs() < 2 * by.dx.abs() || !area.contains(down.localPosition)) {
+    // Past the slop sideways, the player's seek has the finger.
+    if (by.dx.abs() > slop || !area.contains(down.localPosition)) {
+      _down = null;
       return;
     }
+    // Still slanted: it may yet straighten out.
+    if (by.dy.abs() < 2 * by.dx.abs()) return;
     _swipeLeft = down.localPosition.dx < middle;
     _swipeLeft! ? _onBrightnessDragStart() : _onVolumeDragStart();
   }
@@ -361,7 +369,7 @@ class _TrailerFullScreenDialogState extends State<TrailerFullScreenDialog>
       _scheduleHideMeters();
     } else if (_full &&
         !_moved &&
-        (up.position - down!.position).distance <= kTouchSlop &&
+        (up.position - down!.position).distance <= _slop &&
         up.timeStamp - down.timeStamp <= kLongPressTimeout) {
       setState(() => _info = !_info);
       _hideInfoLater();
