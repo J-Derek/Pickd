@@ -1,21 +1,17 @@
 # Taste Engine & V2 Handover
 
-## Latest status (24 December, Antigravity takeover): start here
+## Latest status (24 December, beta 5): start here
 
-- **Current local branch:** `beta-5-local` (created from `feature/pick-together-groups`, with `origin/dev` and `feature/beta-5-fixes` merged together). Nothing pushed, merged to `dev`/`main`, or published.
-- **Reviewed:**
-  - `feature/beta-5-fixes` (`464932e..3458e9d`): all four approved fixes (`03104f2` Edit favourites picker, `3160ffa` consistent wording, `b2143c0` swipe down does nothing, `5bbae41` legibility min size 12 and 4.5:1 contrast) are focused and covered by their own tests. No code faults found.
-  - `feature/pick-together-groups` (`d9a9262`): clean group matching rule (`full ? 2 : 3` so empty seats still require 3, filled rooms match down to 2, never 1 alone) with unit, session, and widget tests.
-- **Checks on `beta-5-local` (24 December, after the group fixes):**
-  - `flutter analyze`: **1 issue** (known `anonKey` deprecation in `lib/main.dart:54:7`).
-  - `flutter test`: **424/424 passed**.
-  - The scratch file `test/zz_dry_test.dart` is gone. Its 4b failure was its own stand-in for a lost signal, which disconnected at once; with a silent one the full rehearsal passes.
-- **Live group run on `e0676d0` (24 December, run by the planning session):** 24 of 25 passed. G7 failed: all six phones finished 100 cards but did not agree within 60 s.
-  - **Cause (reproduced in the rehearsal, to be confirmed live):** Realtime does not keep the order of a map's keys, so ties in the closest picks came out differently on each phone. Fixed in `97fffc0`.
-  - `9d56be5`: a lost message is recovered. A phone's last state is sent once more after 8 quiet seconds; the creator's state says how many films it holds, and a guest that is behind says hello again.
-  - `b6a37d2`: in a room of six, the creator's return sent the films once per guest (150 deliveries in a second in the rehearsal, limit 100). Now 72, with no films resent. A batch that reaches no guest is asked for by one of them, not all five (`0f47da1`).
-  - **Next:** run `live_room6_test.dart` (side-session notes, `pick-together-groups/`).
-- **Not done / waiting for 21:** another live room test, pushing, merging into `dev`, building and publishing beta 5, and real-phone testing.
+- **Beta 5 is beta 4 plus rooms of 2 to 6 and four fixes** (Edit opens the favourites picker, one name per action, a swipe down does nothing, no text under 12 with 4.5 to 1 contrast). It goes into `dev` from `feature/beta-5`. Next: build 2.0.0+5, check it, publish it as a pre-release. The simpler layout (`simplify-plan.md`) comes after beta 5.
+- **Checks:** `flutter test` 424/424, `flutter analyze` only the known `anonKey` note. Reviewed by the planning session and by Antigravity.
+- **Found in review and fixed:** a swipe up that began with a small wobble down was lost (`1a39097`, `e0676d0`).
+- **Live group test on the real Supabase (24 December, with the user's approval, run by the planning session on one computer, Broadcast and Presence only):**
+  - First run on `e0676d0`: 24 of 25. Six phones reached 100 cards but did not agree.
+  - **Cause, confirmed live:** Realtime does not keep the order of a map's keys (880 of 880 updates arrived in another order), so tied closest picks were listed differently on each phone. Never rely on the order of a map that came over Realtime. Fixed in `97fffc0`.
+  - Also fixed: a lost message is recovered (`9d56be5`), and a creator returning to a full room no longer sends the films once per guest (`b6a37d2`, `0f47da1`).
+  - Second run on `457acf0`: the room of six 6 of 6 (creator back in 12.0 s, peak 78 messages in a second), then the full script 25 of 25 (peak 66; the free limit is 100). No server refusals. Largest deck message 109,642 bytes.
+- **Known limits:** a guest asks for missing films once per batch, so if that answer is lost too it waits for the next batch or a reconnect. A lost first hello when joining is not recovered. A phone that vanishes silently is noticed after about 60 s, then stops counting after another 30 s.
+- **Not tested:** real phones, mobile data, and several full rooms at the same time (they share the project's message limit).
 
 ## Previous status (23 December)
 

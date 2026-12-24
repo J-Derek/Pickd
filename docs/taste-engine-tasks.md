@@ -1,6 +1,6 @@
 # Taste Engine & V2 Tasks
 
-> **Start with "Latest status" at the top of `taste-engine-handover.md`.** `beta-5-local` merges `origin/dev`, `feature/pick-together-groups` (`d9a9262`), and `feature/beta-5-fixes` (`3458e9d`). **400/400** real tests pass; `flutter analyze` shows only the 1 known `anonKey` repo info (plus 1 unused import in untracked `test/zz_dry_test.dart`). Nothing pushed, merged to `dev`, or published. Waiting for 21 before live test, beta 5 build, and publish.
+> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Beta 5 (rooms of 2 to 6 and four fixes) is reviewed, passed its live test and is going into `dev`. **424/424** tests pass; `flutter analyze` shows only the 1 known `anonKey` info. Next: build 2.0.0+5, check and publish it, then test on real phones.
 
 Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md).
 
