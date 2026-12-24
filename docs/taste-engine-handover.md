@@ -6,11 +6,16 @@
 - **Reviewed:**
   - `feature/beta-5-fixes` (`464932e..3458e9d`): all four approved fixes (`03104f2` Edit favourites picker, `3160ffa` consistent wording, `b2143c0` swipe down does nothing, `5bbae41` legibility min size 12 and 4.5:1 contrast) are focused and covered by their own tests. No code faults found.
   - `feature/pick-together-groups` (`d9a9262`): clean group matching rule (`full ? 2 : 3` so empty seats still require 3, filled rooms match down to 2, never 1 alone) with unit, session, and widget tests.
-- **Checks on `beta-5-local` (24 December, after the swipe fix):**
+- **Checks on `beta-5-local` (24 December, after the group fixes):**
   - `flutter analyze`: **1 issue** (known `anonKey` deprecation in `lib/main.dart:54:7`).
-  - `flutter test`: **412/412 passed**.
+  - `flutter test`: **423/423 passed**.
   - The scratch file `test/zz_dry_test.dart` is gone. Its 4b failure was its own stand-in for a lost signal, which disconnected at once; with a silent one the full rehearsal passes.
-- **Not done / waiting for 21:** live room test, pushing, merging into `dev`, building and publishing beta 5, and real-phone testing.
+- **Live group run on `e0676d0` (24 December, run by the planning session):** 24 of 25 passed. G7 failed: all six phones finished 100 cards but did not agree within 60 s.
+  - **Cause (reproduced in the rehearsal, to be confirmed live):** Realtime does not keep the order of a map's keys, so ties in the closest picks came out differently on each phone. Fixed in `97fffc0`.
+  - `9d56be5`: a lost message is recovered. A phone's last state is sent once more after 8 quiet seconds; the creator's state says how many films it holds, and a guest that is behind says hello again.
+  - `b6a37d2`: in a room of six, the creator's return sent the films once per guest (150 deliveries in a second in the rehearsal, limit 100). Now 72, with no films resent.
+  - **Next:** run `live_room6_test.dart` (side-session notes, `pick-together-groups/`).
+- **Not done / waiting for 21:** another live room test, pushing, merging into `dev`, building and publishing beta 5, and real-phone testing.
 
 ## Previous status (23 December)
 
