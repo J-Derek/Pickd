@@ -90,6 +90,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
 
   // The lobby. Choices start from this phone's, and are never written back.
   bool _joining = false;
+  int _size = 2;
   MediaFilter _filter = MediaFilter.both;
   late final Set<String> _moods = {
     for (final genre in kGenres)
@@ -151,6 +152,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
       connect: ref.read(roomChannelProvider),
       buildDeck: ref.read(roomDeckProvider)(choices, _watched),
       label: _label(),
+      size: _size,
     ));
   }
 
@@ -162,8 +164,8 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     }
     FocusScope.of(context).unfocus();
     _codeError = null;
-    _searchTimer = Timer(
-        kRoomSearchTime, () => setState(() => _searchedLong = true));
+    _searchTimer =
+        Timer(kRoomSearchTime, () => setState(() => _searchedLong = true));
     _enter(TogetherRoomSession.guest(
       connect: ref.read(roomChannelProvider),
       code: code,
@@ -242,12 +244,32 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     if (mounted) setState(() {});
   }
 
+  /// In a group, how many want [item].
+  String? _wanted(MediaItem item) {
+    final room = _room!;
+    if (!room.isGroup) return null;
+    final all = room.matchedBy(item.mediaKey);
+    if (all != null) return '$all of $all here';
+    for (final (close, count) in room.closest) {
+      if (close.mediaKey == item.mediaKey) {
+        return '$count of ${room.counted} want this';
+      }
+    }
+    return null;
+  }
+
   Future<void> _openMatch(MediaItem item) async {
+    final room = _room!;
+    final wanted = _wanted(item);
+    final closest = room.isGroup && room.matchedBy(item.mediaKey) == null;
     final details = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => TogetherMatchSheet(item: item),
+      builder: (_) => TogetherMatchSheet(
+          item: item,
+          kicker: closest ? 'CLOSEST PICK' : "TONIGHT'S PICK",
+          wanted: wanted),
     );
     if (details == true && mounted) {
       await context.push('/movie/${item.id}', extra: item);
@@ -259,7 +281,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
           context: context,
           isScrollControlled: true,
           useSafeArea: true,
-          builder: (_) => TogetherMatchesSheet(matches: _room!.matches),
+          builder: (_) => TogetherMatchesSheet(room: _room!),
         );
         if (item != null && mounted) await _openMatch(item);
       });
@@ -288,8 +310,8 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     if (room == null) return _page(_lobby());
     if (room.isFull) {
       return _page(StateMessage(
-        title: 'Room is full (2/2)',
-        message: 'This room is for two right now. Groups are coming soon.',
+        title: 'Room is full (${room.size}/${room.size})',
+        message: 'This room is for ${room.size} and every place is taken.',
         actionLabel: 'Back to lobby',
         onAction: _leaveRoom,
       ));
@@ -363,17 +385,25 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
             ? 'Reconnecting. They arrive when you are back online.'
             : room.partnerHere || room.isHost
                 ? 'Hang on a moment.'
-                : "They come from your friend's phone, which is away.",
+                : "They come from ${room.isGroup ? "the creator's" : "your friend's"} "
+                    'phone, which is away.',
       );
     }
     final found = room.matches.length;
+    final near = found == 0 && room.closest.isNotEmpty;
     return StateMessage(
       title: 'No more films',
-      message: found == 0
-          ? 'No match so far. A new room with other choices may find one.'
-          : 'You matched on $found.',
-      actionLabel: found == 0 ? 'Leave room' : 'See matches',
-      onAction: found == 0 ? _askToLeave : _openMatches,
+      message: found > 0
+          ? 'You matched on $found.'
+          : near
+              ? 'Nothing everyone likes yet. See what most of you want.'
+              : 'No match so far. A new room with other choices may find one.',
+      actionLabel: found > 0
+          ? 'See matches'
+          : near
+              ? 'See closest picks'
+              : 'Leave room',
+      onAction: found > 0 || near ? _openMatches : _askToLeave,
     );
   }
 
@@ -470,8 +500,17 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
         );
     return [
       Text(
-        'Two phones, one deck. When you both like a title, that is the pick.',
+        _size == 2
+            ? 'Two phones, one deck. When you both like a title, that is the pick.'
+            : 'One deck for everyone. When everyone likes a title, that is the '
+                'pick.',
         style: Theme.of(context).textTheme.bodyMedium,
+      ),
+      kicker('PEOPLE'),
+      SlidingSegmentedPill<int>(
+        items: [for (var n = 2; n <= kMaxRoomSize; n++) (n, '$n')],
+        selected: _size,
+        onSelected: (v) => setState(() => _size = v),
       ),
       kicker('SHOW'),
       SlidingSegmentedPill<MediaFilter>(
@@ -503,7 +542,8 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
       ),
       const SizedBox(height: 6),
       Text(
-        'Follows your country ($_region), also for your friend.',
+        'Follows your country ($_region), also for your '
+        '${_size == 2 ? 'friend' : 'friends'}.',
         style: Theme.of(context).textTheme.bodySmall,
       ),
       kicker('MOOD'),
@@ -515,9 +555,8 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
             FilterChip(
               label: Text(genre.label),
               selected: _moods.contains('${genre.id}'),
-              onSelected: (v) => setState(() => v
-                  ? _moods.add('${genre.id}')
-                  : _moods.remove('${genre.id}')),
+              onSelected: (v) => setState(() =>
+                  v ? _moods.add('${genre.id}') : _moods.remove('${genre.id}')),
             ),
         ],
       ),
@@ -556,15 +595,15 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
         child: Column(
           children: [
             CinemaSurface(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 32, vertical: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 20),
               child: Column(
                 children: [
                   Text('ROOM CODE', style: AppTheme.kicker()),
                   const SizedBox(height: 8),
                   Text(
                     room.code,
-                    semanticsLabel: 'Room code ${room.code.split('').join(' ')}',
+                    semanticsLabel:
+                        'Room code ${room.code.split('').join(' ')}',
                     style: AppTheme.title(72, color: AppTheme.pick),
                   ),
                 ],
@@ -590,15 +629,22 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
               child: Column(
                 children: [
                   Text(
-                    room.connected ? 'Waiting for friend…' : 'Connecting…',
+                    !room.connected
+                        ? 'Connecting…'
+                        : room.isGroup
+                            ? 'Waiting for friends…'
+                            : 'Waiting for friend…',
                     textAlign: TextAlign.center,
                     style: AppTheme.title(30),
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    room.hasDeck
-                        ? 'Your films are ready.'
-                        : 'Getting your films ready.',
+                    [
+                      if (room.isGroup) 'Room for ${room.size}.',
+                      room.hasDeck
+                          ? 'Your films are ready.'
+                          : 'Getting your films ready.',
+                    ].join(' '),
                     textAlign: TextAlign.center,
                     style: body,
                   ),
@@ -613,19 +659,31 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     );
   }
 
+  (String, Color) _groupStatus(TogetherRoomSession room) {
+    if (!room.isHost && !room.hostHere) {
+      return ('Creator away', AppTheme.love);
+    }
+    return (
+      '${room.here} of ${room.size} in room',
+      room.here > 1 ? AppTheme.pick : AppTheme.textMuted,
+    );
+  }
+
   Widget _deckHeader(TogetherRoomSession room) {
     // Our own connection first: without it we cannot know about the friend.
     final (status, color) = !room.connected
         ? ('Reconnecting…', AppTheme.textMuted)
-        : room.partnerHere
-            ? ('2 in room', AppTheme.pick)
-            : room.hasPartner
-                ? ('Partner disconnected', AppTheme.love)
-                : ('Waiting for friend…', AppTheme.textMuted);
+        : room.isGroup
+            ? _groupStatus(room)
+            : room.partnerHere
+                ? ('2 in room', AppTheme.pick)
+                : room.hasPartner
+                    ? ('Partner disconnected', AppTheme.love)
+                    : ('Waiting for friend…', AppTheme.textMuted);
     final count = room.matches.length;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-          AppTheme.gutter, 8, AppTheme.gutter, 0),
+    final header = Padding(
+      padding:
+          const EdgeInsets.fromLTRB(AppTheme.gutter, 8, AppTheme.gutter, 0),
       child: Row(
         children: [
           _backButton(),
@@ -677,5 +735,9 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
         ],
       ),
     );
+    // Very large text would cut off a group's count on a narrow phone.
+    return room.isGroup
+        ? MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: header)
+        : header;
   }
 }

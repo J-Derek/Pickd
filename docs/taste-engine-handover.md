@@ -1,6 +1,19 @@
 # Taste Engine & V2 Handover
 
-## Latest status (23 December): start here
+## Latest status (24 December, beta 5): start here
+
+- **Beta 5 is beta 4 plus rooms of 2 to 6 and four fixes** (Edit opens the favourites picker, one name per action, a swipe down does nothing, no text under 12 with 4.5 to 1 contrast). It goes into `dev` from `feature/beta-5`. Next: build 2.0.0+5, check it, publish it as a pre-release. The simpler layout (`simplify-plan.md`) comes after beta 5.
+- **Checks:** `flutter test` 424/424, `flutter analyze` only the known `anonKey` note. Reviewed by the planning session and by Antigravity.
+- **Found in review and fixed:** a swipe up that began with a small wobble down was lost (`1a39097`, `e0676d0`).
+- **Live group test on the real Supabase (24 December, with the user's approval, run by the planning session on one computer, Broadcast and Presence only):**
+  - First run on `e0676d0`: 24 of 25. Six phones reached 100 cards but did not agree.
+  - **Cause, confirmed live:** Realtime does not keep the order of a map's keys (880 of 880 updates arrived in another order), so tied closest picks were listed differently on each phone. Never rely on the order of a map that came over Realtime. Fixed in `97fffc0`.
+  - Also fixed: a lost message is recovered (`9d56be5`), and a creator returning to a full room no longer sends the films once per guest (`b6a37d2`, `0f47da1`).
+  - Second run on `457acf0`: the room of six 6 of 6 (creator back in 12.0 s, peak 78 messages in a second), then the full script 25 of 25 (peak 66; the free limit is 100). No server refusals. Largest deck message 109,642 bytes.
+- **Known limits:** a guest asks for missing films once per batch, so if that answer is lost too it waits for the next batch or a reconnect. A lost first hello when joining is not recovered. A phone that vanishes silently is noticed after about 60 s, then stops counting after another 30 s.
+- **Not tested:** real phones, mobile data, and several full rooms at the same time (they share the project's message limit).
+
+## Previous status (23 December)
 
 **Beta 4 (build 2.0.0+4, branch `claude/beta-4` from `dev` `b10348c`):** pull requests 11 (full-screen trailers), 12 (lag fixes) and 13 (Pick Together for two) are merged into `dev`. The APK is built for the planning session to check and publish. Not tried on a phone. The paragraphs below that call these branches unmerged or unbuilt are older.
 
@@ -12,6 +25,8 @@
 - **Step 4 done:** Discover has a 48px `Pick together` button that opens `/together`. The planning session chose the layout (not 21; easy to undo): the slider icon is gone from the mood pill, which keeps a border and the screen-reader label `Change mood, <mood>`. The All/Movies/TV pill is 156 wide below 460 and 184 from 460 up. Rendered with the real fonts at 360, 381, 412 and 430 wide, 1.0x and 1.3x text: no label that fits without the button is cut, and "Movies" is whole. Some long mood labels are still cut, never worse than before. Test: `test/discover_top_bar_test.dart`; **220/220** pass. Not tried on a phone.
 - **Wrong code fixed:** a guest's new room is kept apart until the films arrive, so a wrong code no longer replaces the saved room (`test/together_room_test.dart`).
 - **Beta 4 is two people (user's decision, 23 December); groups come in beta 5.** A third phone is told "This room is for two right now. Groups are coming soon."
+- **Groups of 2 to 6 are built (`feature/pick-together-groups`, from `39f3348`; local, not pushed):** size picker (starts at 2), "3 of 4 in room", full match when everyone likes a title (at least 3 people while places are empty; once every place was taken, everyone still there, from 2), Closest picks, and a 30 s wait before someone gone stops counting. A room of two behaves as before; its full-room text is now "This room is for 2 and every place is taken." A returning guest gets their likes back from the host. **324/324** tests, only the `anonKey` note. Tested on the fake channel only, with screenshots at 320 and 412 wide: **not run against Supabase or on phones.** Beta 4 (`39f3348`) and this build were run against each other on the fake channel. The uncommitted live script has checks for 3 to 6 phones; ask the user before running it.
+- **Known, not fixed:** at 2x text on a 320 wide phone the big room code on the waiting screen wraps onto two lines, in rooms of two as well.
 - **Live room test passed (23 December, `6e9a829`):** run on one computer by the planning session, with the user's approval, through the real Supabase project with the public key, Broadcast and Presence only. All 11 checks passed, in about 4 minutes.
   - Join: the guest had the films in 2,951 ms, the same 20 of 20. A match took 515 ms. A third phone was told the room was full after 2,509 ms and the first two were undisturbed.
   - Guest cut off and back: rejoined in 13.6 s, and the like made offline counted. Silent signal loss: the guest noticed after 36 s and the host after 61 s, rejoined in 13.1 s, and the like counted. App reopened: same seat, films in 3.0 s, 3 of 3 matches.
@@ -225,6 +240,18 @@ Known limit: TMDB's running-time filter lets a few films through up to 99 minute
 - **Building with OMDb:** add `--dart-define-from-file=scripts/keys.local.json` to the build command. `scripts/run.ps1` does this by itself. Without it the scores are simply left out.
 - **OMDb licence:** its content is CC BY-NC 4.0, so non-commercial use only.
 - **Gradle warnings (non-blocking):** Flutter will soon drop AGP `8.11.1` (wants `>= 9.0.1`) and Kotlin `2.2.20` (wants `>= 2.3.20`).
+
+## Beta 5 fixes (24 December, branch `feature/beta-5-fixes`, from beta 4 `464932e`)
+
+Four approved fixes, one local commit each, not pushed or merged. The groups branch is separate and does not contain them.
+
+- `03104f2` Edit beside YOUR TOP 3 opens the favourites picker, with the current ones picked. Mood, swipes and lists stay.
+- `3160ffa` One name each: Seen it, More like this (button: Swipe these), Full screen.
+- `b2143c0` A swipe down does nothing. Old `heart` entries still count as saved and show as SAVED.
+- Fixed after review (24 December, `beta-5-local`): in `b2143c0` a small wobble down stopped a swipe up from counting, showed the SEEN IT stamp on a card held below its place, and locked the deck for a second after a swipe down. `_NoDownSwipe` in `media_deck.dart` lets the card move down and refuses it only on release.
+- `5bbae41` No text under 12. Contrast fixes: red text on raised surfaces is now `love`; the poster glow on details is dimmed (scrim 0.80 and 0.86, was 0.66 and 0.81) and its labels are `textSecondary`. Swipe history no longer overflows at 320 wide with 1.3x text; the mood sheet's country row can also wrap (it only overflowed with the wide test font).
+
+Not tested on a phone. Contrast over the glow is for a pure white poster; text over other artwork was worked out from the colours, not from pictures of real posters.
 
 ## Note for Claude
 

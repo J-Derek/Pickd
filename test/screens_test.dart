@@ -21,8 +21,8 @@ import 'package:pickd/features/swipe/screens/auth_gate_sheet.dart';
 import 'package:pickd/features/swipe/screens/mood_sheet.dart';
 import 'package:pickd/features/watchlist/screens/watchlist_screen.dart';
 
-/// Opens each screen as a guest without a connection, on a small phone with
-/// large text, and checks that nothing overflows or throws.
+/// Opens each screen as a guest without a connection, on three phone widths at
+/// two text sizes, and checks that nothing overflows or throws.
 void main() {
   late Directory dir;
 
@@ -60,28 +60,33 @@ void main() {
     ),
   };
 
-  for (final MapEntry(key: name, value: (screen, text)) in screens.entries) {
-    testWidgets('$name screen', (tester) async {
-      tester.view.physicalSize = const Size(360, 640);
-      tester.view.devicePixelRatio = 1;
-      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
-      addTearDown(tester.view.reset);
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  for (final (size, scale) in [
+    for (final width in [320.0, 360.0, 412.0])
+      for (final scale in [1.0, 1.3]) (Size(width, 640), scale)
+  ]) {
+    for (final MapEntry(key: name, value: (screen, text)) in screens.entries) {
+      testWidgets('$name screen, $size at ${scale}x', (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-      await tester.pumpWidget(ProviderScope(
-        overrides: [currentUserProvider.overrideWithValue(null)],
-        child: MaterialApp.router(
-          theme: AppTheme.theme,
-          routerConfig: GoRouter(
-              routes: [GoRoute(path: '/', builder: (_, __) => screen)]),
-        ),
-      ));
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump(const Duration(seconds: 1));
+        await tester.pumpWidget(ProviderScope(
+          overrides: [currentUserProvider.overrideWithValue(null)],
+          child: MaterialApp.router(
+            theme: AppTheme.theme,
+            routerConfig: GoRouter(
+                routes: [GoRoute(path: '/', builder: (_, __) => screen)]),
+          ),
+        ));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
 
-      expect(find.text(text), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+        expect(find.text(text), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
   }
 
   testWidgets('the mood sheet saves the mood and keeps the favorites',

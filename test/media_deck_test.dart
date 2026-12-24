@@ -142,7 +142,6 @@ void main() {
       Offset(250, 0),
       Offset(-250, 0),
       Offset(0, -250),
-      Offset(0, 250),
     ]) {
       await tester.drag(find.byType(CardSwiper), offset);
       await tester.pumpAndSettle();
@@ -151,8 +150,133 @@ void main() {
       'swipe 1 right',
       'swipe 2 left',
       'swipe 3 top',
-      'swipe 4 bottom',
     ]);
+  });
+
+  testWidgets('a swipe down does nothing and the card returns',
+      (tester) async {
+    await pumpDeck(tester);
+    final card = find.byWidgetPredicate(
+        (w) => w is Poster && w.item.mediaKey == 'movie_1');
+    final start = tester.getCenter(card);
+    await tester.drag(find.byType(CardSwiper), const Offset(0, 250));
+    await tester.pumpAndSettle();
+    expect(log, isEmpty);
+    expect(tester.getCenter(card), start);
+    expect(find.text('LOVE IT'), findsNothing);
+  });
+
+  /// One finger through [moves], a frame of [frame] after each. The first move
+  /// is only what it takes for the drag to be noticed.
+  Future<TestGesture> drag(WidgetTester tester, List<Offset> moves,
+      {int frame = 16}) async {
+    final finger =
+        await tester.startGesture(tester.getCenter(find.byType(CardSwiper)));
+    for (final by in moves) {
+      await finger.moveBy(by);
+      await tester.pump(Duration(milliseconds: frame));
+    }
+    return finger;
+  }
+
+  for (final (name, frame, steps) in [('slowly', 100, 10), ('quickly', 8, 2)]) {
+    for (final wobble in [4.0, 30.0, 80.0]) {
+      testWidgets('$wobble down and then up, $name, is Seen it',
+          (tester) async {
+        await pumpDeck(tester);
+        final finger = await drag(
+            tester,
+            [
+              const Offset(0, 40),
+              Offset(0, wobble),
+              for (var i = 0; i < steps; i++) Offset(0, -(wobble + 240) / steps),
+            ],
+            frame: frame);
+        expect(find.text('SEEN IT'), findsOneWidget);
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(log, ['swipe 1 top']);
+      });
+    }
+  }
+
+  testWidgets('no stamp shows on a card dragged down', (tester) async {
+    await pumpDeck(tester);
+    final finger = await drag(tester, const [Offset(0, 40), Offset(0, 250)]);
+    for (final stamp in ['SEEN IT', 'SAVED', 'SKIP']) {
+      expect(find.text(stamp), findsNothing, reason: stamp);
+    }
+    await finger.moveBy(const Offset(0, -240)); // still a little below
+    await tester.pump();
+    expect(find.text('SEEN IT'), findsNothing);
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(log, isEmpty);
+  });
+
+  for (final drift in [12.0, -12.0, 40.0]) {
+    testWidgets('no stamp on a drag down that drifts $drift sideways',
+        (tester) async {
+      await pumpDeck(tester);
+      final finger =
+          await drag(tester, [const Offset(0, 40), Offset(drift, 250)]);
+      for (final stamp in ['SEEN IT', 'SAVED', 'SKIP']) {
+        expect(find.text(stamp), findsNothing, reason: stamp);
+      }
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(log, isEmpty);
+    });
+  }
+
+  testWidgets('down and then right still saves', (tester) async {
+    await pumpDeck(tester);
+    final finger = await drag(tester, const [
+      Offset(0, 40),
+      Offset(0, 40),
+      Offset(100, 0),
+      Offset(100, 0),
+    ]);
+    expect(find.text('SAVED'), findsOneWidget);
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(log, ['swipe 1 right']);
+  });
+
+  testWidgets('a swipe down leaves the deck ready and nothing to undo',
+      (tester) async {
+    await pumpDeck(tester);
+    final card = find.byWidgetPredicate(
+        (w) => w is Poster && w.item.mediaKey == 'movie_1');
+    final start = tester.getCenter(card);
+    final finger = await drag(tester, const [Offset(0, 40), Offset(0, 250)]);
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(card), start);
+    await tester.tap(find.bySemanticsLabel('Undo'));
+    await tester.pumpAndSettle();
+    expect(log, isEmpty);
+    // At once, not after the deck gives up on a card that never left.
+    await tester.tap(find.bySemanticsLabel('Save'));
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(log, ['swipe 1 right']);
+  });
+
+  testWidgets('a swipe down held while a card is moving is dropped',
+      (tester) async {
+    await pumpDeck(tester, count: 4);
+    await tester.tap(find.bySemanticsLabel('Save'));
+    await tester.pump(const Duration(milliseconds: 16));
+    final finger = await tester
+        .startGesture(tester.getCenter(find.byType(CardSwiper)));
+    for (var i = 0; i < 4; i++) {
+      await finger.moveBy(const Offset(0, 60));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(log, ['swipe 1 right']);
   });
 
   testWidgets('a rebuilt deck starts on the card the provider left off',

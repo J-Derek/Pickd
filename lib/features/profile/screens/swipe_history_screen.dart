@@ -37,7 +37,7 @@ class _SwipeHistoryScreenState extends ConsumerState<SwipeHistoryScreen> {
       body: _history.isEmpty
           ? StateMessage(
               title: 'No swipes yet',
-              message: 'Titles you save, skip or mark as seen show up here.',
+              message: 'Titles you save, skip or tap Seen it on show up here.',
               actionLabel: 'Start swiping',
               onAction: () => context.go('/swipe'),
             )
@@ -52,9 +52,10 @@ class _SwipeHistoryScreenState extends ConsumerState<SwipeHistoryScreen> {
                         .asNameMap()[_history[index]['action']] ??
                     SwipeAction.skip;
                 final (label, textColor, bgColor) = switch (action) {
-                  SwipeAction.save => ('SAVED', AppTheme.pick, AppTheme.pickTint),
+                  // Heart is a swipe down from an older version: it saved too.
+                  SwipeAction.save ||
                   SwipeAction.heart =>
-                    ('LOVED', AppTheme.love, AppTheme.errorTint),
+                    ('SAVED', AppTheme.pick, AppTheme.pickTint),
                   SwipeAction.watched =>
                     ('SEEN', AppTheme.textPrimary, AppTheme.bgElevated),
                   SwipeAction.skip =>
@@ -64,7 +65,10 @@ class _SwipeHistoryScreenState extends ConsumerState<SwipeHistoryScreen> {
                   child: MediaRow(
                     item,
                     compact: true,
-                    detail: Row(
+                    detail: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -77,7 +81,6 @@ class _SwipeHistoryScreenState extends ConsumerState<SwipeHistoryScreen> {
                           child: Text(label,
                               style: AppTheme.kicker(textColor)),
                         ),
-                        const SizedBox(width: 8),
                         Text(item.isTv ? 'TV series' : 'Movie',
                             style: AppTheme.text(13,
                                 color: AppTheme.textSecondary)),

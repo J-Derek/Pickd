@@ -1,5 +1,6 @@
-/// Pick Together: two phones swipe one deck in a live room.
-/// The protocol is described in docs/pick-together-plan.md, sections 2 to 5.
+/// Pick Together: two to six phones swipe one deck in a live room.
+/// The protocol is described in docs/pick-together-plan.md, sections 2 to 5
+/// and "Groups". A room of two works as it did before groups.
 library;
 
 import 'dart:async';
@@ -87,6 +88,66 @@ class TogetherMatchTracker {
   }
 }
 
+// ─── Groups ────────────────────────────────────────────────────
+
+/// The largest room.
+const kMaxRoomSize = 6;
+
+/// How long someone who is gone still counts.
+const kAwayWait = Duration(seconds: 30);
+
+/// Works out, on the host's phone, what a room of three or more agrees on.
+/// Pure Dart.
+class TogetherGroupTally {
+  final Map<String, Set<String>> _likes = {};
+  final Map<String, int> _revs = {};
+
+  /// Everyone counted liked these, with how many that was. Never taken back.
+  final Map<String, int> matches = {};
+
+  /// Most of those counted like these. It changes both ways.
+  Map<String, int> closest = {};
+
+  /// One person's whole list. False, and ignored, when older than the last.
+  bool update(String peer, int rev, Set<String> likes) {
+    if (rev < (_revs[peer] ?? 0)) return false;
+    _revs[peer] = rev;
+    _likes[peer] = likes;
+    return true;
+  }
+
+  Set<String> likesOf(String peer) => _likes[peer] ?? const {};
+
+  /// Looks again at [deck] for the people counted now: the host, whose likes
+  /// are [hostLikes], and [guests]. [full] once every place has been taken.
+  /// True when anything changed.
+  bool settle(
+      Iterable<String> guests, Set<String> hostLikes, Iterable<String> deck,
+      {bool full = false}) {
+    final people = [
+      hostLikes,
+      for (final g in guests) _likes[g] ?? const <String>{},
+    ];
+    var changed = false;
+    final near = <String, int>{};
+    for (final key in deck) {
+      if (matches.containsKey(key)) continue;
+      final count = people.where((likes) => likes.contains(key)).length;
+      // With places empty, two early arrivals do not decide for the rest.
+      // Once all were taken, whoever still counts decides, but never one alone.
+      if (count == people.length && count >= (full ? 2 : 3)) {
+        matches[key] = count;
+        changed = true;
+      } else if (count >= 2 && count * 2 > people.length) {
+        near[key] = count;
+      }
+    }
+    if (!mapEquals(near, closest)) changed = true;
+    closest = near;
+    return changed;
+  }
+}
+
 // ─── Channel ───────────────────────────────────────────────────
 
 /// The little of a Realtime channel that a room needs, so tests can fake it.
@@ -133,8 +194,8 @@ class SupabaseRoomChannel implements RoomChannel {
         callback: (message) {
           // A message sent over REST can arrive wrapped in 'payload'.
           final inner = message['payload'];
-          onMessage(event,
-              inner is Map ? Map<String, dynamic>.from(inner) : message);
+          onMessage(
+              event, inner is Map ? Map<String, dynamic>.from(inner) : message);
         },
       );
     }
@@ -145,8 +206,8 @@ class SupabaseRoomChannel implements RoomChannel {
             entry.key: '${entry.presences.last.payload['role']}',
       });
     });
-    _channel.subscribe((status, _) =>
-        onStatus(status == RealtimeSubscribeStatus.subscribed));
+    _channel.subscribe(
+        (status, _) => onStatus(status == RealtimeSubscribeStatus.subscribed));
   }
 
   // `async` so each is a real Future<void>: an error handler on the library's
@@ -181,6 +242,13 @@ const _overviewLength = 180;
 const _labelLength = 80;
 final _mediaKey = RegExp(r'^(movie|tv)_[0-9]{1,10}$');
 
+/// How long a guest waits for films the creator has and it does not.
+const kCatchUpWait = Duration(seconds: 2);
+
+/// A phone's last picture is sent once more after this long with nothing new to
+/// say, in case a message was lost.
+const kRepeatAfter = Duration(seconds: 8);
+
 /// One phone's side of a room. It notifies when anything on screen may change.
 class TogetherRoomSession extends ChangeNotifier {
   final RoomChannelFactory _connect;
@@ -194,12 +262,28 @@ class TogetherRoomSession extends ChangeNotifier {
   final List<MediaItem> _deck = [];
   final Set<String> _deckKeys = {};
   Map<String, String> _roles = {};
-  Map<String, dynamic>? _heldState; // arrived before the first deck
+  // Arrived before the first deck, by sender.
+  final Map<String, Map<String, dynamic>> _heldStates = {};
   RoomChannel? _channel;
-  String? _partnerId;
-  int? _partnerLeft;
+  String? _partnerId; // on a guest: the host
+  int _size;
+  List<String> _seats = []; // the guests with a place, in the order they came
+  final Map<String, int> _lefts = {}; // cards left, by guest
+  final _tally = TogetherGroupTally(); // the host's, in a group
+  Map<String, int> _groupMatches = {};
+  Map<String, int> _closest = {};
+  final Set<String> _stopped = {}; // gone too long to count
+  final Map<String, Timer> _leaving = {};
+  final Duration _awayWait;
+  final Duration catchUpWait, repeatAfter;
   int _swiped = 0;
   int _rev = 0;
+  Timer? _repeat;
+  bool _unsent = false; // the host's: films no one has been sent
+  // A guest's: how many films the last deck brought, how many the creator has
+  // said it holds, and how many this phone has already asked about.
+  int _received = 0, _offered = 0, _askedFor = 0;
+  Timer? _catchUp;
   bool _subscribed = false;
   bool _hasDeck = false;
   bool _end = false;
@@ -216,7 +300,14 @@ class TogetherRoomSession extends ChangeNotifier {
     required RoomDeckBuilder buildDeck,
     this.label = '',
     String? code,
-  })  : _connect = connect,
+    int size = 2,
+    Duration awayWait = kAwayWait,
+    this.catchUpWait = kCatchUpWait,
+    this.repeatAfter = kRepeatAfter,
+  })  : assert(size >= 2 && size <= kMaxRoomSize),
+        _size = size,
+        _awayWait = awayWait,
+        _connect = connect,
         _buildDeck = buildDeck,
         _hidden = const {},
         _code = code ?? newRoomCode(),
@@ -228,7 +319,11 @@ class TogetherRoomSession extends ChangeNotifier {
     required RoomChannelFactory connect,
     required String code,
     Set<String> hidden = const {},
-  })  : _connect = connect,
+    this.catchUpWait = kCatchUpWait,
+    this.repeatAfter = kRepeatAfter,
+  })  : _size = 2,
+        _awayWait = kAwayWait,
+        _connect = connect,
         _buildDeck = null,
         _hidden = hidden,
         _code = code,
@@ -260,22 +355,58 @@ class TogetherRoomSession extends ChangeNotifier {
   /// Someone else has the guest seat. The session has left the room.
   bool get isFull => _full;
 
-  bool get hasPartner => _partnerId != null;
+  bool get hasPartner => isHost ? _seats.isNotEmpty : _partnerId != null;
+
+  /// How many people the room is for. A guest learns it with the films.
+  int get size => _size;
+  bool get isGroup => _size > 2;
+
+  /// Every place is taken.
+  bool get allSeated => _seats.length == _size - 1;
+
+  /// How many of the room's people are connected, this phone included.
+  int get here => !_subscribed
+      ? 0
+      : [
+          isHost ? peerId : _partnerId,
+          ..._seats,
+        ].where((id) => id == peerId || _roles.containsKey(id)).length;
 
   /// A host is in the room, though its films may not be here yet.
   bool get hostHere => _roles.containsValue('host');
-  bool get partnerHere => _roles.containsKey(_partnerId);
+  bool get partnerHere =>
+      isHost ? _seats.any(_roles.containsKey) : _roles.containsKey(_partnerId);
 
   /// The cards for this phone. The list only ever grows at the end.
-  List<MediaItem> get cards =>
-      [for (final c in _deck) if (!_hidden.contains(c.mediaKey)) c];
+  List<MediaItem> get cards => [
+        for (final c in _deck)
+          if (!_hidden.contains(c.mediaKey)) c
+      ];
 
   int get left => max(0, cards.length - _swiped);
 
   List<MediaItem> get matches {
     final byKey = {for (final c in _deck) c.mediaKey: c};
-    return [for (final key in _tracker.matches) byKey[key]!];
+    final keys = isGroup ? _groupMatches.keys : _tracker.matches;
+    return [for (final key in keys) byKey[key]!];
   }
+
+  /// In a group, how many wanted the title [key] when it matched.
+  int? matchedBy(String key) => _groupMatches[key];
+
+  /// In a group, the titles most people want, most wanted first, then in the
+  /// deck's order: the order a map arrives in differs from phone to phone.
+  List<(MediaItem, int)> get closest => [
+        for (var n = kMaxRoomSize; n > 0; n--)
+          for (final card in _deck)
+            if (_closest[card.mediaKey] == n &&
+                !_groupMatches.containsKey(card.mediaKey))
+              (card, n),
+      ];
+
+  /// In a group, how many people the counts are out of.
+  int get counted => _counted;
+  int _counted = 0;
 
   Future<void> start() async {
     _open();
@@ -291,8 +422,11 @@ class TogetherRoomSession extends ChangeNotifier {
 
   void swipe(MediaItem card, {required bool liked}) {
     _swiped++;
-    if (liked) _tracker.like(card.mediaKey);
-    if (liked || left == _lowCards) _sendState();
+    // Skipping a film liked before this phone started again takes it back.
+    final changed = liked || _tracker.myLikes.contains(card.mediaKey);
+    liked ? _tracker.like(card.mediaKey) : _tracker.unlike(card.mediaKey);
+    if (changed) _settleGroup();
+    if (changed || left == _lowCards) _sendState();
     _maybeBuild();
     _changed();
   }
@@ -302,6 +436,7 @@ class TogetherRoomSession extends ChangeNotifier {
     _swiped--;
     final wasLiked = _tracker.myLikes.contains(card.mediaKey);
     _tracker.unlike(card.mediaKey);
+    if (wasLiked) _settleGroup();
     if (wasLiked) _sendState();
     _changed();
   }
@@ -309,6 +444,7 @@ class TogetherRoomSession extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _forgetLeaving();
     _close();
     super.dispose();
   }
@@ -332,6 +468,9 @@ class TogetherRoomSession extends ChangeNotifier {
   }
 
   void _close() {
+    _repeat?.cancel();
+    _catchUp?.cancel();
+    _catchUp = null;
     final channel = _channel;
     _channel = null;
     _subscribed = false;
@@ -344,15 +483,64 @@ class TogetherRoomSession extends ChangeNotifier {
   void _onStatus(bool subscribed) {
     _subscribed = subscribed;
     if (subscribed) {
-      _channel
-          ?.track({'role': _role})
-          .catchError((Object e) => debugPrint('Room track: $e'));
+      _channel?.track({'role': _role}).catchError(
+          (Object e) => debugPrint('Room track: $e'));
       _sendHello();
+      if (_unsent) _sendDeck();
       _sendState();
     } else {
       _roles = {};
+      _repeat?.cancel();
+      // Without a connection nobody can be told apart from gone.
+      _forgetLeaving();
     }
     _changed();
+  }
+
+  void _forgetLeaving() {
+    for (final timer in _leaving.values) {
+      timer.cancel();
+    }
+    _leaving.clear();
+  }
+
+  /// The host's: starts and stops the wait for anyone who is not there.
+  void _watchSeats() {
+    if (!isHost || !isGroup || !_subscribed) return;
+    var back = false;
+    for (final seat in _seats) {
+      if (_roles.containsKey(seat)) {
+        _leaving.remove(seat)?.cancel();
+        back = _stopped.remove(seat) || back;
+      } else if (!_stopped.contains(seat)) {
+        _leaving[seat] ??= Timer(_awayWait, () {
+          _leaving.remove(seat);
+          _stopped.add(seat);
+          _lefts.remove(seat);
+          _settleGroup();
+          _sendState();
+          _maybeBuild();
+          _changed();
+        });
+      }
+    }
+    if (back) {
+      _settleGroup();
+      _sendState();
+    }
+  }
+
+  /// The host's: works the group's results out again. True when they changed.
+  bool _settleGroup() {
+    if (!isHost || !isGroup) return false;
+    final counting = _seats.where((s) => !_stopped.contains(s)).toList();
+    final changed =
+        _tally.settle(counting, _tracker.myLikes, _deckKeys, full: allSeated) ||
+            _counted != counting.length + 1;
+    _counted = counting.length + 1;
+    _groupMatches = Map.of(_tally.matches);
+    _closest = _tally.closest;
+    return changed;
   }
 
   void _onPresence(Map<String, String> roles) {
@@ -365,11 +553,14 @@ class TogetherRoomSession extends ChangeNotifier {
         _close();
         _code = newRoomCode();
         _newCode = true;
-        _partnerId = null;
-        _partnerLeft = null;
+        _seats = [];
+        _lefts.clear();
+        _stopped.clear();
+        _forgetLeaving();
         _open();
       }
     }
+    _watchSeats();
     _changed();
   }
 
@@ -383,9 +574,13 @@ class TogetherRoomSession extends ChangeNotifier {
         .catchError((Object e) => debugPrint('Room send: $e'));
   }
 
-  void _sendHello() => _send('hello', {'peerId': peerId, 'role': _role});
+  // `v` 2 is the first app that knows rooms of more than two.
+  void _sendHello() =>
+      _send('hello', {'peerId': peerId, 'role': _role, 'v': 2});
 
-  void _sendState() {
+  /// Once more after a quiet spell, unless this already is that once: nothing
+  /// says whether a message arrived. An unchanged picture is never answered.
+  void _sendState({bool repeat = false}) {
     // Before the first deck there is nothing to say, and 0 left would ask
     // the host for more.
     if (!_hasDeck) return;
@@ -394,16 +589,53 @@ class TogetherRoomSession extends ChangeNotifier {
       'peerId': peerId,
       'rev': _rev,
       'likes': _tracker.myLikes.toList(),
-      'matches': _tracker.matches,
+      'matches': isGroup ? _groupMatches.keys.toList() : _tracker.matches,
       'left': min(left, _maxCards),
+      // So that a guest can tell it has missed films. Older apps skip it.
+      if (isHost) 'cards': _deck.length,
+      if (isGroup && isHost)
+        'group': {
+          'of': _counted,
+          'full': _groupMatches,
+          'closest': _closest,
+        },
+    });
+    _repeat?.cancel();
+    if (!repeat && _subscribed) {
+      _repeat = Timer(repeatAfter, () => _sendState(repeat: true));
+    }
+  }
+
+  /// A guest's: the creator holds [cards] films. A batch still on its way gets
+  /// a moment, then one hello brings the whole deck again. The answer goes to
+  /// the whole room, so the guests wait their turn: seat by seat.
+  void _missing(int cards) {
+    _offered = cards;
+    if (cards <= _received || cards <= _askedFor) return;
+    _catchUp ??= Timer(catchUpWait * (1 + max(0, _seats.indexOf(peerId))), () {
+      _catchUp = null;
+      if (_offered <= _received) return;
+      _askedFor = _offered;
+      _sendHello();
     });
   }
 
   void _sendDeck() {
-    if (!_hasDeck || _partnerId == null) return;
+    // In a group also with no one seated: an older app must hear it is full.
+    if (!_hasDeck || (!isGroup && _seats.isEmpty)) return;
+    _unsent = !_subscribed;
     _send('deck', {
       'peerId': peerId,
-      'guestId': _partnerId,
+      // An app from before groups reads only this, and 'group' is nobody, so
+      // it leaves a bigger room with its "full" message.
+      'guestId': isGroup ? 'group' : _seats.first,
+      'size': _size,
+      'guestIds': _seats,
+      // So a phone that starts again gets back what it had liked.
+      if (isGroup)
+        'likes': {
+          for (final seat in _seats) seat: _tally.likesOf(seat).toList(),
+        },
       'label': String.fromCharCodes(label.runes.take(_labelLength)),
       'end': _end,
       'cards': [
@@ -424,7 +656,7 @@ class TogetherRoomSession extends ChangeNotifier {
     if (!_isId(from) || from == peerId) return;
     switch (event) {
       case 'hello':
-        _onHello(from as String, body['role']);
+        _onHello(from as String, body['role'], body['v']);
       case 'deck':
         if (!isHost) _onDeck(from as String, body);
       case 'state':
@@ -435,18 +667,27 @@ class TogetherRoomSession extends ChangeNotifier {
   static bool _isId(Object? value) =>
       value is String && value.isNotEmpty && value.length <= 64;
 
-  void _onHello(String from, Object? role) {
+  void _onHello(String from, Object? role, Object? version) {
     if (isHost) {
       if (role != 'guest') return;
-      _partnerId ??= from;
-      // A third phone gets the deck too: it names who has the seat.
+      // The host hears one hello at a time, so the last place goes to one.
+      // An app from before groups never gets a place in one.
+      final knows = !isGroup || (version is int && version >= 2);
+      if (knows && !_seats.contains(from) && _seats.length < _size - 1) {
+        _seats.add(from);
+      }
+      _watchSeats();
+      _settleGroup();
+      // A phone with no place gets the deck too: it names who has one.
       _sendDeck();
-      if (from == _partnerId) _sendState();
+      if (_seats.contains(from) || isGroup) _sendState();
     } else {
       if (role != 'host' || (_partnerId != null && from != _partnerId)) return;
       // The host may have missed everything while away. The host never answers
-      // a hello with a hello, so this cannot loop.
-      _sendHello();
+      // a hello with a hello, so this cannot loop. In a group the state is
+      // enough: a hello from each guest would bring the films once per guest,
+      // more than the server takes in a second.
+      if (!(isGroup && _hasDeck)) _sendHello();
       _sendState();
       return;
     }
@@ -459,7 +700,16 @@ class TogetherRoomSession extends ChangeNotifier {
     final newLabel = body['label'];
     final end = body['end'];
     final list = body['cards'];
+    // Neither is sent by an app from before groups.
+    final size = body['size'] ?? 2;
+    final seats = body['guestIds'] ?? [guestId];
     if (!_isId(guestId) ||
+        size is! int ||
+        size < 2 ||
+        size > kMaxRoomSize ||
+        seats is! List ||
+        seats.length >= kMaxRoomSize ||
+        !seats.every(_isId) ||
         newLabel is! String ||
         newLabel.length > 2 * _labelLength ||
         end is! bool ||
@@ -467,26 +717,36 @@ class TogetherRoomSession extends ChangeNotifier {
         list.length > _maxCards) {
       return;
     }
-    if (guestId != peerId) {
+    final seated = size == 2 ? guestId == peerId : seats.contains(peerId);
+    if (!seated) {
+      _size = size;
+      // With places still free, the host has just not heard this phone yet.
+      if (size > 2 && seats.length < size - 1) return;
       _full = true;
       _close();
       _changed();
       return;
     }
     _partnerId = from;
+    _size = size;
+    _seats = size == 2 ? [peerId] : seats.cast<String>().toList();
     label = newLabel;
     final first = !_hasDeck;
+    final likes = body['likes'];
+    if (first && size > 2 && likes is Map) {
+      _tracker.myLikes.addAll(_parseKeys(likes[peerId]) ?? const {});
+    }
     // Only now has joining succeeded.
     if (first) unawaited(HiveService.setLastRoom(_code, peerId));
     final added = _addCards(list.map(_parseCard).whereType<MediaItem>());
+    // Counted as sent: a card refused here is not one that went missing.
+    _received = list.length;
     _hasDeck = true;
     _end = end;
     var matched = _tracker.addToDeck(_deckKeys);
-    final held = _heldState;
-    _heldState = null;
-    if (held != null && held['peerId'] == from) {
-      matched = _applyState(held) || matched;
-    }
+    final held = _heldStates[from];
+    _heldStates.clear();
+    if (held != null) matched = _applyState(held) || matched;
     // New cards may all be hidden here, so the host is told if few are left.
     if (matched || ((first || added) && !_end && left <= _lowCards)) {
       _sendState();
@@ -505,25 +765,70 @@ class TogetherRoomSession extends ChangeNotifier {
         _parseKeys(body['matches']) == null) {
       return;
     }
+    final cards = body['cards'];
+    if (!isHost &&
+        cards is int &&
+        cards <= _maxCards &&
+        (_partnerId == null || from == _partnerId)) {
+      _missing(cards);
+    }
     if (!isHost && !_hasDeck) {
-      _heldState = body;
+      if (_heldStates.length < kMaxRoomSize || _heldStates.containsKey(from)) {
+        _heldStates[from] = body;
+      }
       return;
     }
-    if (from != _partnerId) return;
+    if (isHost ? !_seats.contains(from) : from != _partnerId) return;
     if (_applyState(body)) _sendState();
     _maybeBuild();
     _changed();
   }
 
-  /// [body] has been checked by [_onState].
+  /// [body] has been checked by [_onState]. True when there is something new
+  /// to tell the others.
   bool _applyState(Map<String, dynamic> body) {
-    if (_tracker.isOld(body['rev'] as int)) return false;
-    _partnerLeft = body['left'] as int;
-    return _tracker.partnerState(
-      body['rev'] as int,
-      _parseKeys(body['likes'])!,
-      _parseKeys(body['matches'])!,
-    );
+    final from = body['peerId'] as String;
+    final rev = body['rev'] as int;
+    final likes = _parseKeys(body['likes'])!;
+    if (isGroup && isHost) {
+      if (!_tally.update(from, rev, likes)) return false;
+      _lefts[from] = body['left'] as int;
+      return _settleGroup();
+    }
+    if (_tracker.isOld(rev)) return false;
+    if (isGroup) {
+      // A guest only shows what the host worked out, and never answers it.
+      final group = body['group'];
+      if (group is! Map) return false;
+      final of = group['of'];
+      final full = _parseCounts(group['full']);
+      final near = _parseCounts(group['closest']);
+      if (of is! int || full == null || near == null) return false;
+      _tracker.partnerState(rev, const {}, const {});
+      _counted = of;
+      // The order comes from the list: a map's is lost on the way.
+      for (final key in _parseKeys(body['matches'])!) {
+        final count = full[key];
+        if (count != null && _deckKeys.contains(key)) {
+          _groupMatches.putIfAbsent(key, () => count);
+        }
+      }
+      _closest = near;
+      return false;
+    }
+    _lefts[from] = body['left'] as int;
+    return _tracker.partnerState(rev, likes, _parseKeys(body['matches'])!);
+  }
+
+  static Map<String, int>? _parseCounts(Object? value) {
+    if (value is! Map || value.length > _maxCards) return null;
+    final ok = value.entries.every((e) =>
+        e.key is String &&
+        _mediaKey.hasMatch(e.key as String) &&
+        e.value is int &&
+        (e.value as int) > 0 &&
+        (e.value as int) <= kMaxRoomSize);
+    return ok ? Map<String, int>.from(value) : null;
   }
 
   static Set<String>? _parseKeys(Object? value) {
@@ -572,7 +877,7 @@ class TogetherRoomSession extends ChangeNotifier {
   }
 
   void _maybeBuild() {
-    final low = left <= _lowCards || (_partnerLeft ?? _maxCards) <= _lowCards;
+    final low = left <= _lowCards || _lefts.values.any((n) => n <= _lowCards);
     if (isHost && _hasDeck && !_end && low) _build();
   }
 
@@ -589,8 +894,9 @@ class TogetherRoomSession extends ChangeNotifier {
       _hasDeck = true;
       _end = !added || _deck.length >= _maxCards;
       // What the partner had left was counted against the shorter deck.
-      _partnerLeft = null;
+      _lefts.clear();
       _tracker.addToDeck(_deckKeys);
+      _settleGroup();
       _sendDeck();
       _sendState();
     } catch (e) {

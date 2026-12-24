@@ -35,7 +35,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   /// Looks the picks up again only when they change.
   Future<List<MediaItem>> _favoritesFor(UserProfileModel profile) {
-    final key = '${profile.tasteSeedMovieIds.take(3)}${profile.tasteSeedTvIds.take(3)}';
+    final key =
+        '${profile.tasteSeedMovieIds.take(3)}${profile.tasteSeedTvIds.take(3)}';
     if (_favorites == null || key != _favoritesKey) {
       _favoritesKey = key;
       _favorites = _loadFavorites();
@@ -273,8 +274,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 weight: 600,
                 color: destructive ? AppTheme.love : AppTheme.textPrimary)),
         trailing: Icon(Icons.chevron_right_rounded,
-            size: 20,
-            color: destructive ? AppTheme.error : AppTheme.textMuted),
+            size: 20, color: destructive ? AppTheme.error : AppTheme.textMuted),
         onTap: onTap,
       );
 
@@ -292,7 +292,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 4),
           Text(
             "You're browsing as a guest. An account syncs your picks to any phone.",
-            style: AppTheme.text(14, color: AppTheme.textSecondary, height: 1.4),
+            style:
+                AppTheme.text(14, color: AppTheme.textSecondary, height: 1.4),
           ),
           const SizedBox(height: 16),
           FilledButton(
@@ -359,7 +360,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               child: Text('YOUR TOP 3', style: AppTheme.kicker()),
             ),
             TextButton(
-              onPressed: () => context.push('/onboarding/mood'),
+              onPressed: () => context.push('/onboarding/taste', extra: true),
               style: TextButton.styleFrom(
                 foregroundColor: AppTheme.pick,
                 padding: EdgeInsets.zero,
@@ -385,8 +386,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       Expanded(
                         child: Text(
                           'Pick your favorite films to tune recommendations.',
-                          style: AppTheme.text(13,
-                              color: AppTheme.textSecondary),
+                          style:
+                              AppTheme.text(13, color: AppTheme.textSecondary),
                         ),
                       ),
                     ],

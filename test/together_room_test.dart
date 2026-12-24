@@ -122,6 +122,144 @@ void main() {
     return channel;
   }
 
+  group('a message that never arrives', () {
+    const short = Duration(milliseconds: 100);
+    Future<void> quiet() async {
+      await Future<void>.delayed(short * 4);
+      await settle();
+    }
+
+    /// A creator and [size] - 1 guests, each with the short waits.
+    Future<List<TogetherRoomSession>> quick(int size) async {
+      final people = [
+        TogetherRoomSession.host(
+            connect: hub.connect,
+            buildDeck: builder.call,
+            code: 'ABCD',
+            size: size,
+            catchUpWait: short,
+            repeatAfter: short)
+      ];
+      sessions.add(people.first);
+      await people.first.start();
+      await settle();
+      for (var i = 1; i < size; i++) {
+        await Hive.box<String>('appPrefs').clear();
+        final g = TogetherRoomSession.guest(
+            connect: hub.connect,
+            code: 'ABCD',
+            catchUpWait: short,
+            repeatAfter: short);
+        sessions.add(g);
+        people.add(g);
+        await g.start();
+        await settle();
+      }
+      return people;
+    }
+
+    /// Loses the next [event] that would reach [to].
+    void loseOne(TogetherRoomSession to, String event) {
+      var lost = false;
+      hub.lose = (peer, e, _) {
+        if (lost || peer != to.peerId || e != event) return false;
+        return lost = true;
+      };
+    }
+
+    Future<void> likeFilm(TogetherRoomSession s, int id) async {
+      s.swipe(s.cards.firstWhere((c) => c.id == id), liked: true);
+      await settle();
+    }
+
+    for (final size in [2, 3]) {
+      test('room of $size: a lost batch of films is asked for', () async {
+        final people = await quick(size);
+        loseOne(people.last, 'deck');
+        await swipeTo(people.first, 15);
+        expect(people.last.cards, hasLength(20));
+        await quiet();
+        expect(people.last.cards, hasLength(40));
+      });
+
+      test('room of $size: a lost last like still matches', () async {
+        final people = await quick(size);
+        for (final p in people.take(size - 1)) {
+          await likeFilm(p, 1);
+        }
+        loseOne(people.first, 'state');
+        await likeFilm(people.last, 1);
+        expect(people.first.matches, isEmpty);
+        await quiet();
+        for (final p in people) {
+          expect(keys(p.matches), ['movie_1']);
+        }
+      });
+
+      test('room of $size: lost news of a match still arrives', () async {
+        final people = await quick(size);
+        for (final p in people.skip(1)) {
+          await likeFilm(p, 1);
+        }
+        loseOne(people.last, 'state');
+        await likeFilm(people.first, 1);
+        await quiet();
+        for (final p in people) {
+          expect(keys(p.matches), ['movie_1']);
+        }
+      });
+    }
+
+    test('a creator back in a full room of six is sent no hellos, sends no films',
+        () async {
+      final people = await quick(6);
+      channelOf(people.first).disconnect();
+      await settle();
+      hub.sent.clear();
+      channelOf(people.first).reconnect();
+      await settle();
+      expect([for (final m in hub.sent) if (m.$2 == 'hello') m.$1],
+          [people.first.peerId]);
+      expect(hub.sent.where((m) => m.$2 == 'deck'), isEmpty);
+      expect([for (final p in people) p.here], everyElement(6));
+    });
+
+    test('films built while the creator was away are sent once on return',
+        () async {
+      final people = await quick(3);
+      channelOf(people.first).disconnect();
+      await settle();
+      await swipeTo(people.first, 15);
+      hub.sent.clear();
+      channelOf(people.first).reconnect();
+      await quiet();
+      expect(hub.sent.where((m) => m.$2 == 'deck'), hasLength(1));
+      expect([for (final p in people) p.cards.length], everyElement(40));
+    });
+
+    test('a batch no guest got is asked for by one of them only', () async {
+      final people = await quick(6);
+      final missed = <String>{};
+      hub.lose = (to, event, _) => event == 'deck' && missed.add(to);
+      hub.sent.clear();
+      await swipeTo(people.first, 15);
+      expect(missed, hasLength(5));
+      await Future<void>.delayed(short * 8);
+      await settle();
+      expect([for (final p in people) p.cards.length], everyElement(40));
+      expect(hub.sent.where((m) => m.$2 == 'hello'), hasLength(1));
+    });
+
+    test('a quiet room stops sending', () async {
+      final people = await quick(6);
+      await likeFilm(people[1], 1);
+      await quiet();
+      final sent = hub.sent.length;
+      await quiet();
+      expect(hub.sent.length, sent);
+    });
+  });
+
   group('codes', () {
     test('use the safe alphabet and four characters', () {
       expect(kRoomAlphabet, hasLength(31));
@@ -406,7 +544,10 @@ void main() {
           card({'id': 5, 'backdropPath': 7}),
           card({'id': 6, 'title': 'x' * 301}),
           card({'id': 7, 'overview': 'x' * 361}),
-          card({'id': 8, 'genreIds': ['18']}),
+          card({
+            'id': 8,
+            'genreIds': ['18']
+          }),
           card({'id': 9, 'voteAverage': 'high'}),
           card({'id': 10, 'year': null}),
           card({'id': 11}),
@@ -463,15 +604,23 @@ void main() {
         {'left': -1},
         {'left': 101},
         {'likes': 'movie_1'},
-        {'likes': ['movie_1', 'film_2']},
-        {'matches': [1]},
+        {
+          'likes': ['movie_1', 'film_2']
+        },
+        {
+          'matches': [1]
+        },
         {'matches': List.filled(101, 'movie_1')},
       ]) {
         await say(other, 'state', {...good, ...bad});
         expect(h.matches, isEmpty, reason: '$bad');
       }
       // A match for a title that is not in the deck is not taken.
-      await say(other, 'state', {...good, 'likes': [], 'matches': ['movie_999']});
+      await say(other, 'state', {
+        ...good,
+        'likes': [],
+        'matches': ['movie_999']
+      });
       expect(h.matches, isEmpty);
       await say(other, 'state', {...good, 'rev': (1 << 50) + 1});
       expect(keys(h.matches), ['movie_1']);
@@ -547,5 +696,450 @@ void main() {
       expect(back.isFull, isFalse);
       expect(HiveService.getLastRoom(), (code: 'ABCD', peerId: id));
     });
+  });
+
+  group('the group tally', () {
+    test('with places empty, everyone must like it and there must be three',
+        () {
+      final t = TogetherGroupTally();
+      t.update('b', 1, {'movie_1', 'movie_2'});
+      t.settle(['b'], {'movie_1'}, ['movie_1', 'movie_2']);
+      expect(t.matches, isEmpty);
+      t.update('c', 1, {'movie_1'});
+      t.settle(['b', 'c'], {'movie_1'}, ['movie_1', 'movie_2']);
+      expect(t.matches, {'movie_1': 3});
+    });
+
+    test('once every place was taken, two are enough but one is not', () {
+      final t = TogetherGroupTally();
+      t.update('b', 1, {'movie_1'});
+      t.settle([], {'movie_1'}, ['movie_1'], full: true);
+      expect(t.matches, isEmpty);
+      t.settle(['b'], {'movie_1'}, ['movie_1'], full: true);
+      expect(t.matches, {'movie_1': 2});
+      expect(t.closest, isEmpty);
+    });
+
+    test('closest picks are more than half, and go both ways', () {
+      final t = TogetherGroupTally();
+      final deck = ['movie_1', 'movie_2'];
+      t.update('b', 1, {'movie_1', 'movie_2'});
+      t.update('c', 1, {});
+      t.update('d', 1, {'movie_2'});
+      t.settle(['b', 'c', 'd'], {'movie_1', 'movie_2'}, deck);
+      // Two of four is not most.
+      expect(t.closest, {'movie_2': 3});
+      t.update('d', 2, {});
+      expect(t.settle(['b', 'c', 'd'], {'movie_1', 'movie_2'}, deck), isTrue);
+      expect(t.closest, isEmpty);
+    });
+
+    test('an older list is ignored and a shown match is kept', () {
+      final t = TogetherGroupTally();
+      t.update('b', 5, {'movie_1'});
+      t.update('c', 5, {'movie_1'});
+      t.settle(['b', 'c'], {'movie_1'}, ['movie_1']);
+      expect(t.update('b', 4, {}), isFalse);
+      t.update('b', 6, {});
+      t.settle(['b'], {}, ['movie_1']);
+      expect(t.matches, {'movie_1': 3});
+    });
+  });
+
+  group('rooms of three or more', () {
+    Future<TogetherRoomSession> groupHost(int size,
+        {Duration awayWait = kAwayWait}) async {
+      final s = TogetherRoomSession.host(
+          connect: hub.connect,
+          buildDeck: builder.call,
+          code: 'ABCD',
+          size: size,
+          awayWait: awayWait);
+      sessions.add(s);
+      await s.start();
+      await settle();
+      return s;
+    }
+
+    /// Another phone. All of them share one test box, which is emptied first.
+    Future<TogetherRoomSession> person() async {
+      await Hive.box<String>('appPrefs').clear();
+      return guest();
+    }
+
+    Future<List<TogetherRoomSession>> room(int size,
+        {Duration awayWait = kAwayWait}) async {
+      final people = [await groupHost(size, awayWait: awayWait)];
+      for (var i = 1; i < size; i++) {
+        people.add(await person());
+      }
+      expect({for (final p in people) p.peerId}, hasLength(size));
+      return people;
+    }
+
+    Future<void> like(TogetherRoomSession s, int id) async {
+      s.swipe(s.cards.firstWhere((c) => c.id == id), liked: true);
+      await settle();
+    }
+
+    Future<void> drop(TogetherRoomSession s) async {
+      channelOf(s).disconnect();
+      await settle();
+    }
+
+    const wait = Duration(milliseconds: 200);
+    Future<void> waitOut() async {
+      await Future<void>.delayed(wait * 2);
+      await settle();
+    }
+
+    for (final size in [3, 6]) {
+      test('a room of $size matches only when everyone likes it', () async {
+        final people = await room(size);
+        for (final p in people) {
+          expect(p.size, size);
+          expect(p.here, size);
+          expect(p.hasDeck, isTrue);
+        }
+        expect(people.first.allSeated, isTrue);
+        for (final p in people.take(size - 1)) {
+          await like(p, 1);
+        }
+        for (final p in people) {
+          expect(p.matches, isEmpty);
+          expect(keys([for (final c in p.closest) c.$1]), ['movie_1']);
+          expect(p.closest.single.$2, size - 1);
+          expect(p.counted, size);
+        }
+        await like(people.last, 1);
+        for (final p in people) {
+          expect(keys(p.matches), ['movie_1']);
+          expect(p.matchedBy('movie_1'), size);
+          expect(p.closest, isEmpty);
+        }
+      });
+    }
+
+    test('every phone lists the closest picks in the same order', () async {
+      hub.reorder = true;
+      final people = await room(6);
+      for (final id in [3, 1, 2]) {
+        for (final p in people.take(4)) {
+          await like(p, id);
+        }
+      }
+      for (final p in people) {
+        expect(keys([for (final c in p.closest) c.$1]),
+            ['movie_1', 'movie_2', 'movie_3']);
+      }
+    });
+
+    test('a phone that returns lists the matches in the order they happened',
+        () async {
+      final people = await room(3);
+      for (final id in [2, 1]) {
+        for (final p in people) {
+          await like(p, id);
+        }
+      }
+      hub.reorder = true;
+      final id = people[2].peerId;
+      people[2].dispose();
+      sessions.remove(people[2]);
+      await Hive.box<String>('appPrefs').clear();
+      await HiveService.setLastRoom('ABCD', id, joined: false);
+      final back = await guest();
+      expect(back.peerId, id);
+      expect(keys(back.matches), ['movie_2', 'movie_1']);
+    });
+
+    test('empty places do not block, but two people are not a full match',
+        () async {
+      final a = await groupHost(6);
+      final b = await person();
+      await like(a, 1);
+      await like(b, 1);
+      expect(a.matches, isEmpty);
+      expect(a.counted, 2);
+      final c = await person();
+      await like(c, 1);
+      for (final p in [a, b, c]) {
+        expect(keys(p.matches), ['movie_1']);
+        expect(p.matchedBy('movie_1'), 3);
+      }
+    });
+
+    test('two who want the last place at once: one gets it', () async {
+      final a = await groupHost(3);
+      await person();
+      await Hive.box<String>('appPrefs').clear();
+      final late = [
+        for (var i = 0; i < 2; i++)
+          TogetherRoomSession.guest(connect: hub.connect, code: 'ABCD')
+      ];
+      sessions.addAll(late);
+      await Future.wait([for (final s in late) s.start()]);
+      await settle();
+      expect(late.first.peerId, isNot(late.last.peerId));
+      expect([for (final s in late) s.isFull]..sort((x, y) => x ? 1 : -1),
+          [false, true]);
+      expect(late.firstWhere((s) => !s.isFull).hasDeck, isTrue);
+      expect(a.here, 3);
+    });
+
+    test('a fourth phone in a full room of three is told it is full', () async {
+      await room(3);
+      final d = await person();
+      expect(d.isFull, isTrue);
+      expect(d.size, 3);
+    });
+
+    test('someone gone stops counting after the wait, not before', () async {
+      final people = await room(4, awayWait: wait);
+      final [a, b, c, d] = people;
+      for (final p in [a, b, c]) {
+        await like(p, 1);
+      }
+      expect(a.matches, isEmpty);
+      await drop(d);
+      expect(a.here, 3);
+      expect(a.matches, isEmpty);
+      expect(a.counted, 4);
+      await waitOut();
+      for (final p in [a, b, c]) {
+        expect(keys(p.matches), ['movie_1']);
+        expect(p.matchedBy('movie_1'), 3);
+        expect(p.counted, 3);
+      }
+    });
+
+    test('back within the wait, they never stop counting', () async {
+      final [a, b, c, d] = await room(4, awayWait: wait);
+      for (final p in [a, b, c]) {
+        await like(p, 1);
+      }
+      await drop(d);
+      channelOf(d).reconnect();
+      await settle();
+      await waitOut();
+      expect(a.matches, isEmpty);
+      expect(a.counted, 4);
+    });
+
+    test('back after it, they count again and a shown match stays', () async {
+      final [a, b, c, d] = await room(4, awayWait: wait);
+      for (final p in [a, b, c]) {
+        await like(p, 1);
+      }
+      await drop(d);
+      await waitOut();
+      channelOf(d).reconnect();
+      await settle();
+      expect(a.counted, 4);
+      expect(keys(d.matches), ['movie_1']);
+      expect(d.matchedBy('movie_1'), 3);
+      for (final p in [a, b, c]) {
+        await like(p, 2);
+      }
+      expect(keys(a.matches), ['movie_1']);
+      await like(d, 2);
+      expect(keys(a.matches), ['movie_1', 'movie_2']);
+      expect(a.matchedBy('movie_2'), 4);
+    });
+
+    test('a full room of three with one gone matches after the wait', () async {
+      final [a, b, c] = await room(3, awayWait: wait);
+      await like(a, 1);
+      await like(b, 1);
+      await drop(c);
+      expect(a.matches, isEmpty);
+      expect(a.counted, 3);
+      await waitOut();
+      for (final p in [a, b]) {
+        expect(keys(p.matches), ['movie_1']);
+        expect(p.matchedBy('movie_1'), 2);
+        expect(p.counted, 2);
+        expect(p.closest, isEmpty);
+      }
+    });
+
+    test('within the wait, two of a full three are not a match', () async {
+      final [a, b, c] = await room(3, awayWait: wait);
+      await like(a, 1);
+      await like(b, 1);
+      await drop(c);
+      channelOf(c).reconnect();
+      await settle();
+      await waitOut();
+      expect(a.matches, isEmpty);
+      expect(a.counted, 3);
+    });
+
+    test('a room of three that never filled needs three', () async {
+      final a = await groupHost(3, awayWait: wait);
+      final b = await person();
+      await like(a, 1);
+      await like(b, 1);
+      await waitOut();
+      expect(a.matches, isEmpty);
+      expect(b.matches, isEmpty);
+    });
+
+    test('a room of six can end with two, but one alone matches nothing',
+        () async {
+      final people = await room(6, awayWait: wait);
+      final [a, b, ...others] = people;
+      await like(a, 1);
+      await like(b, 1);
+      for (final p in others) {
+        await drop(p);
+      }
+      expect(a.matches, isEmpty);
+      await waitOut();
+      for (final p in [a, b]) {
+        expect(keys(p.matches), ['movie_1']);
+        expect(p.matchedBy('movie_1'), 2);
+      }
+      await drop(b);
+      await waitOut();
+      await like(a, 2);
+      expect(keys(a.matches), ['movie_1']);
+      expect(a.counted, 1);
+    });
+
+    test('back after a match of two, they count for the films after', () async {
+      final [a, b, c] = await room(3, awayWait: wait);
+      await like(a, 1);
+      await like(b, 1);
+      await drop(c);
+      await waitOut();
+      channelOf(c).reconnect();
+      await settle();
+      expect(a.counted, 3);
+      expect(c.matchedBy('movie_1'), 2);
+      await like(a, 2);
+      await like(b, 2);
+      expect(keys(a.matches), ['movie_1']);
+      await like(c, 2);
+      expect(keys(a.matches), ['movie_1', 'movie_2']);
+      expect(a.matchedBy('movie_2'), 3);
+    });
+
+    test('leaving for good keeps the place for that phone only', () async {
+      await groupHost(3);
+      await person();
+      await Hive.box<String>('appPrefs').clear();
+      final c = await guest();
+      final saved = c.peerId;
+      c.dispose();
+      sessions.remove(c);
+      await settle();
+      final stranger = await person();
+      expect(stranger.isFull, isTrue);
+      await Hive.box<String>('appPrefs').clear();
+      await HiveService.setLastRoom('ABCD', saved);
+      final back = await guest();
+      expect(back.peerId, saved);
+      expect(back.isFull, isFalse);
+      expect(back.hasDeck, isTrue);
+    });
+
+    /// The same person, with their app started again.
+    Future<TogetherRoomSession> restart(TogetherRoomSession s) async {
+      final saved = s.peerId;
+      s.dispose();
+      sessions.remove(s);
+      await settle();
+      await Hive.box<String>('appPrefs').clear();
+      await HiveService.setLastRoom('ABCD', saved);
+      return guest();
+    }
+
+    test('a returning phone keeps what it had liked', () async {
+      final [a, b, c] = await room(3);
+      await like(c, 1);
+      final again = await restart(c);
+      // Another like does not wipe the old one.
+      await like(again, 2);
+      await like(a, 1);
+      await like(b, 1);
+      expect(keys(a.matches), ['movie_1']);
+      expect(keys(again.matches), ['movie_1']);
+    });
+
+    test('and skipping the film this time takes the like back', () async {
+      final [a, b, c] = await room(3);
+      await like(c, 1);
+      final again = await restart(c);
+      await swipeTo(again, 1);
+      await like(a, 1);
+      await like(b, 1);
+      expect(a.matches, isEmpty);
+    });
+
+    test('the creator leaving keeps matches and marks no one full', () async {
+      final [a, b, c] = await room(3);
+      for (final p in [a, b, c]) {
+        await like(p, 1);
+      }
+      a.dispose();
+      sessions.remove(a);
+      await settle();
+      for (final p in [b, c]) {
+        expect(p.hostHere, isFalse);
+        expect(p.isFull, isFalse);
+        expect(p.here, 2);
+        expect(keys(p.matches), ['movie_1']);
+      }
+    });
+
+    test('the creator losing signal ends nothing, and no one is dropped',
+        () async {
+      final [a, b, c] = await room(3, awayWait: wait);
+      await drop(a);
+      await waitOut();
+      expect(b.hostHere, isFalse);
+      expect(b.isFull, isFalse);
+      expect(b.here, 2);
+      channelOf(a).reconnect();
+      await settle();
+      await waitOut();
+      expect(a.counted, 3);
+      for (final p in [a, b, c]) {
+        await like(p, 1);
+      }
+      expect(keys(b.matches), ['movie_1']);
+    });
+
+    test('more cards come when any one phone runs low', () async {
+      final [_, b, _] = await room(3);
+      await swipeTo(b, 15);
+      expect(builder.calls, 2);
+    });
+
+    test('an app from before groups gets no place and is told it is full',
+        () async {
+      final a = await groupHost(3);
+      final old = await stranger();
+      await say(old, 'hello', {'peerId': 'STRANGER', 'role': 'guest'});
+      final (_, _, deck) = hub.sent.lastWhere((m) => m.$2 == 'deck');
+      expect(deck['guestId'], 'group');
+      expect(deck['guestIds'], isEmpty);
+      expect(a.hasPartner, isFalse);
+    });
+  });
+
+  test('a deck that names no size is a room of two', () async {
+    final b = await guest();
+    final host = await stranger();
+    await say(host, 'deck', {
+      'peerId': 'STRANGER',
+      'guestId': b.peerId,
+      'label': '',
+      'end': false,
+      'cards': [HiveService.cardToJson(_card(1))],
+    });
+    expect(b.size, 2);
+    expect(b.hasDeck, isTrue);
   });
 }

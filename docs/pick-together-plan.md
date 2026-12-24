@@ -138,7 +138,7 @@ One commit per step, each with updated handoff and tasks documents. Built in a w
 
 ## Groups (beta 5)
 
-Beta 4 stays two people. This is the plan for groups; none of it is built.
+Beta 4 stays two people. Groups are built on `feature/pick-together-groups` (build order 1 to 4, with the recommended answers below) and tested on the fake channel only. Step 5, the live checks and real phones, is open.
 
 ### Decided (user, 23 December)
 
@@ -151,9 +151,11 @@ Beta 4 stays two people. This is the plan for groups; none of it is built.
 ### How it would work
 
 - **Seats:** only the host gives them out, in the order it gets each `hello`. Every `deck` names the size and the seated peer IDs. A seat is kept until the room ends.
+- **A phone that starts again:** it begins the deck at card 1. The host's `deck` carries each seated guest's likes, so the returning phone takes its own back; skipping such a film takes the like away. A room of two is unchanged.
+- **Creator gone:** guests see "Creator away", since a creator who left and one who lost signal look the same.
 - **Results:** each phone sends its likes as now. Only the host works out matches, closest picks and who counts, and sends them in its `state`, so all phones agree.
 
-### What assumes one partner today
+### What assumed one partner before groups
 
 - **Messages:** `deck` names one `guestId`; `hello` has no app version; one `state` is held until the first deck arrives.
 - **Matching:** `TogetherMatchTracker` has one set of partner likes, partner matches and `rev`.
@@ -173,7 +175,7 @@ Beta 4 stays two people. This is the plan for groups; none of it is built.
 
 - **Two join for the last seat:** the first `hello` the host handles gets it. The other sees its ID is missing from a full list and is told the room is full. While the list is not full, a missing phone just waits.
 - **Creator leaves:** the room ends. **Creator loses signal:** people keep swiping; no new cards or results until they are back.
-- **Someone leaves and a film now has everyone:** it becomes a match after the wait. A match already shown is never taken away, also when the person returns. Closest picks is live and can change both ways.
+- **Someone leaves and a film now has everyone still counted:** it becomes a match after the wait, also with 2 left if every place had been taken. One person alone never matches. A match already shown is never taken away, also when the person returns. Closest picks is live and can change both ways.
 - **Beta 4 phone, beta 5 room:** a room of 2 keeps today's fields, so both work together. In a bigger room the host sees a `hello` without a version and answers with a `deck` seated for someone else, so beta 4 shows its "for two right now" message.
 - **Beta 5 phone, beta 4 room:** no size in the `deck` means 2.
 
@@ -181,7 +183,7 @@ Beta 4 stays two people. This is the plan for groups; none of it is built.
 
 | Question | Recommended |
 | --- | --- |
-| Do empty seats block a match? | No. Count those who joined, but a room of 3 or more needs at least 3 counted for a full match. |
+| Do empty seats block a match? | No. While places are empty, a room of 3 or more needs at least 3 counted for a full match. Once every place has been taken, everyone still counted is enough, from 2 up. |
 | How long before someone stops counting? | 30 seconds after they show as gone. A silent signal loss takes about a minute to show, so about 90 seconds in all. |
 | Does a match made by someone leaving look different? | No new screen; show the count ("3 of 3 here"). |
 | What goes on Closest picks? | More than half of those counted, at least 2, but not everyone. |

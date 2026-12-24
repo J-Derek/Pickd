@@ -63,7 +63,10 @@ class _MoodSheetState extends State<MoodSheet> {
       }
       _providers.retainAll({for (final (id, _) in all) id});
       final keep = {
-        for (final (id, _) in [...all.take(_topServices), ...kStreamingProviders])
+        for (final (id, _) in [
+          ...all.take(_topServices),
+          ...kStreamingProviders
+        ])
           id,
         ..._providers,
       };
@@ -156,7 +159,8 @@ class _MoodSheetState extends State<MoodSheet> {
                           selected: _shortOnly,
                           onSelected: (v) => setState(() => _shortOnly = v),
                         ),
-                        for (final (id, name) in services ?? const <(int, String)>[])
+                        for (final (id, name)
+                            in services ?? const <(int, String)>[])
                           FilterChip(
                             label: Text(name),
                             selected: _providers.contains(id),
@@ -194,43 +198,44 @@ class _MoodSheetState extends State<MoodSheet> {
   }
 
   Widget _countryRow() {
-    return Row(
-      children: [
-        Text('WATCHABLE TONIGHT', style: AppTheme.kicker()),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: Tooltip(
-              message: 'Change country',
-              child: BouncyTap(
-                onTap: _pickCountry,
-                haptic: TapHaptic.selection,
-                child: SizedBox(
-                  height: 48,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          _regionName ?? _region,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTheme.text(14,
-                              weight: 600, color: AppTheme.pick),
-                        ),
+    // The country drops to its own line when large text leaves no room.
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        children: [
+          Text('WATCHABLE TONIGHT', style: AppTheme.kicker()),
+          Tooltip(
+            message: 'Change country',
+            child: BouncyTap(
+              onTap: _pickCountry,
+              haptic: TapHaptic.selection,
+              child: SizedBox(
+                height: 48,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        _regionName ?? _region,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.text(14,
+                            weight: 600, color: AppTheme.pick),
                       ),
-                      const SizedBox(width: 4),
-                      const Icon(LucideIcons.chevronDown,
-                          size: 16, color: AppTheme.pick),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(LucideIcons.chevronDown,
+                        size: 16, color: AppTheme.pick),
+                  ],
                 ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

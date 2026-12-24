@@ -1,6 +1,6 @@
 # Taste Engine & V2 Tasks
 
-> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Speed fixes, trailer swipes, ratings, crash reports and full-screen trailers, the lag fixes and Pick Together for two (pull requests 11, 12 and 13) are merged into `dev` (`b10348c`). Beta 4 (build 2.0.0+4) is being checked before publishing; next is the test on two real phones. **299/299** tests pass; `flutter analyze` shows only the 1 known `anonKey` info.
+> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Beta 5 (rooms of 2 to 6 and four fixes) is reviewed, passed its live test and is going into `dev`. **424/424** tests pass; `flutter analyze` shows only the 1 known `anonKey` info. Next: build 2.0.0+5, check and publish it, then test on real phones.
 
 Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md).
 
@@ -65,7 +65,7 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 ## 4. Phase C — Tier 3 Flagship (`feature/v2-flagship`, after 21's yes)
 
-- [ ] `#11` **"Pick Together" Live Match Rooms** — Supabase Realtime Broadcast + Presence (0 new Postgres tables, 4-char code, guest-friendly). Plan reviewed and updated: `docs/pick-together-plan.md`. Started 23 December (user's go-ahead, before the phone test), merged into `dev` in pull request 13. Steps 1 to 4 of 5 done (299/299 tests); the two-phone check is left.
+- [ ] `#11` **"Pick Together" Live Match Rooms** — Supabase Realtime Broadcast + Presence (0 new Postgres tables, 4-char code, guest-friendly). Plan reviewed and updated: `docs/pick-together-plan.md`. Started 23 December on `feature/pick-together` (user's go-ahead, before the phone test), merged into `dev` in pull request 13. Steps 1 to 4 of 5 done (299/299 tests); groups of 2 to 6 for beta 5 built on `feature/pick-together-groups` (324/324 tests, fake channel only, live checks open); the two-phone check is left.
   - [x] Live room test on one computer against Supabase (23 December, `6e9a829`, 11/11 checks; details in the handover)
   - [ ] Test on two real phones
   - [x] Beta 4 stays at two people; the full-room message says groups are coming
@@ -98,6 +98,12 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [ ] Measure on the phone, Impeller against Skia (two test apps ready; 21 agreed, waiting for the phone by cable)
 - [ ] Phone check of the fixes after a build (list in the handover)
 - [x] Review and merge into `dev` (pull request 12)
+
+## Beta 5 fixes (24 December, branch `feature/beta-5-fixes`)
+
+- [x] Edit beside YOUR TOP 3, one name per thing, swipe down does nothing, small and faint text
+- [ ] Review and merge (together with the groups branch)
+- [ ] Phone check: edit favourites, drag a card down, read the details screen over a bright poster
 
 ## 5. Release (only when 21 says so)
 

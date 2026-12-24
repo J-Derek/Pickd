@@ -30,7 +30,7 @@ class MediaDeck extends StatefulWidget {
   /// Shown once every card has been swiped.
   final Widget end;
 
-  /// Adds the up and down gestures and the "Seen it" button.
+  /// Adds the up gesture and the "Seen it" button. Down does nothing.
   final bool allDirections;
 
   /// Short how-to line, shown until the first swipe.
@@ -77,6 +77,7 @@ class _MediaDeckState extends State<MediaDeck> {
   final _touches = <int, Offset>{};
   Timer? _stuck;
   int _frontX = 0, _frontY = 0;
+  final _directions = _NoDownSwipe();
   int _undoable = 0;
   // Set while a card is coming back, then once it has been seen away.
   bool _returning = false, _away = false;
@@ -115,6 +116,8 @@ class _MediaDeckState extends State<MediaDeck> {
   }
 
   void _onPointerUp(PointerUpEvent event) {
+    // Heard before the swiper's own end of drag.
+    _directions.lifted = true;
     final start = _touches.remove(event.pointer);
     if (start != null) {
       // A swipe made while the last card was leaving. The finger travels as far
@@ -125,10 +128,8 @@ class _MediaDeckState extends State<MediaDeck> {
         _move(moved.dx > 0
             ? CardSwiperDirection.right
             : CardSwiperDirection.left);
-      } else if (widget.allDirections && moved.dy.abs() > enough) {
-        _move(moved.dy > 0
-            ? CardSwiperDirection.bottom
-            : CardSwiperDirection.top);
+      } else if (widget.allDirections && moved.dy < -enough) {
+        _move(CardSwiperDirection.top);
       }
       return;
     }
@@ -137,7 +138,8 @@ class _MediaDeckState extends State<MediaDeck> {
       // x and y are percentages of the swipe threshold.
       if (!mounted || _flying.value || (_frontX == 0 && _frontY == 0)) return;
       // Short of the threshold, the card is on its way back to its place.
-      if (_frontX.abs() <= 100 && _frontY.abs() <= 100) {
+      // Down is refused however far it went.
+      if (_frontX.abs() <= 100 && _frontY >= -100) {
         _returning = true;
         _away = true;
       }
@@ -304,10 +306,14 @@ class _MediaDeckState extends State<MediaDeck> {
             child: Listener(
               behavior: HitTestBehavior.opaque,
               onPointerDown: (event) {
+                _directions.lifted = false;
                 if (_flying.value) _touches[event.pointer] = event.position;
               },
               onPointerUp: _onPointerUp,
-              onPointerCancel: (event) => _touches.remove(event.pointer),
+              onPointerCancel: (event) {
+                _directions.lifted = true;
+                _touches.remove(event.pointer);
+              },
               child: ValueListenableBuilder<bool>(
                 valueListenable: _flying,
                 builder: (context, flying, child) =>
@@ -325,7 +331,7 @@ class _MediaDeckState extends State<MediaDeck> {
                   scale: .94,
                   backCardOffset: Offset(0, height * .025 + peek),
                   allowedSwipeDirection: widget.allDirections
-                      ? const AllowedSwipeDirection.all()
+                      ? _directions
                       : const AllowedSwipeDirection.symmetric(horizontal: true),
                   onSwipe: _onSwipe,
                   onUndo: _onUndo,
@@ -343,6 +349,10 @@ class _MediaDeckState extends State<MediaDeck> {
                             .addPostFrameCallback((_) => _land());
                       }
                     }
+                    // A finger going down drifts sideways: no stamp for that,
+                    // short of where letting go would save or skip.
+                    final goingDown =
+                        widget.allDirections && y > x.abs() && x.abs() <= 100;
                     return _DeckCard(
                       item: items[index],
                       isFront: index == _index,
@@ -352,9 +362,10 @@ class _MediaDeckState extends State<MediaDeck> {
                             radius: AppTheme.radiusPosterHero,
                             elevated: index == _index),
                       ),
-                      dragX: (x / 100).clamp(-1.0, 1.0).toDouble(),
+                      dragX:
+                          goingDown ? 0 : (x / 100).clamp(-1.0, 1.0).toDouble(),
                       dragY: widget.allDirections
-                          ? (y / 100).clamp(-1.0, 1.0).toDouble()
+                          ? (y / 100).clamp(-1.0, 0.0).toDouble()
                           : 0,
                       likeWording: widget.likeWording,
                     );
@@ -409,6 +420,17 @@ class _MediaDeckState extends State<MediaDeck> {
   }
 }
 
+/// Right, left and up. The swiper asks `down` twice: while the finger moves,
+/// where "no" also throws away every later movement up, and when it lifts.
+class _NoDownSwipe extends AllowedSwipeDirection {
+  _NoDownSwipe() : super.only(left: true, right: true, up: true);
+
+  bool lifted = false;
+
+  @override
+  bool get down => !lifted;
+}
+
 class _DeckCard extends StatelessWidget {
   final MediaItem item;
   final bool isFront;
@@ -436,9 +458,7 @@ class _DeckCard extends StatelessWidget {
                 ? ('LIKED', Icons.favorite_rounded, AppTheme.pick)
                 : ('SAVED', Icons.bookmark_rounded, AppTheme.pick))
             : ('SKIP', LucideIcons.x, AppTheme.error))
-        : (dragY < 0
-            ? ('SEEN IT', LucideIcons.eye, AppTheme.textPrimary)
-            : ('LOVE IT', Icons.favorite_rounded, AppTheme.love));
+        : ('SEEN IT', LucideIcons.eye, AppTheme.textPrimary);
     void open() => context.push('/movie/${item.id}', extra: item);
 
     return Semantics(
@@ -589,7 +609,7 @@ class _RailSquareAction extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTheme.text(10.5,
+                  style: AppTheme.text(12,
                       weight: 600, color: AppTheme.textSecondary),
                 ),
               ],
