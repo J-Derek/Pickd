@@ -2,7 +2,7 @@
 
 ## Latest status (24 December, beta 5): start here
 
-- **Beta 5 is beta 4 plus rooms of 2 to 6 and four fixes** (Edit opens the favourites picker, one name per action, a swipe down does nothing, no text under 12 with 4.5 to 1 contrast). Merged into `dev` (pull request 17, `67c30a0`). Build 2.0.0+5 is made on the local branch `claude/beta-5`, waiting to be checked and published as a pre-release; not tried on a phone. The simpler layout (`simplify-plan.md`) comes after beta 5.
+- **Beta 5 is beta 4 plus rooms of 2 to 6 and four fixes** (Edit opens the favourites picker, one name per action, a swipe down does nothing, no text under 12 with 4.5 to 1 contrast). Merged into `dev` (pull request 17, `67c30a0`). Build 2.0.0+5 is checked and published as the pre-release `v2.0.0-beta.5`; not tried on a phone. The simpler layout (`simplify-plan.md`) comes after beta 5.
 - **Checks:** `flutter test` 424/424, `flutter analyze` only the known `anonKey` note. Reviewed by the planning session and by Antigravity.
 - **Found in review and fixed:** a swipe up that began with a small wobble down was lost (`1a39097`, `e0676d0`).
 - **Live group test on the real Supabase (24 December, with the user's approval, run by the planning session on one computer, Broadcast and Presence only):**

@@ -1,6 +1,6 @@
 # Taste Engine & V2 Tasks
 
-> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Beta 5 (rooms of 2 to 6 and four fixes) is reviewed, passed its live test and is merged into `dev` (pull request 17). **424/424** tests pass; `flutter analyze` shows only the 1 known `anonKey` info. Build 2.0.0+5 is made, waiting to be checked and published; then test on real phones.
+> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Beta 5 (rooms of 2 to 6 and four fixes) is reviewed, passed its live test and is merged into `dev` (pull request 17). **424/424** tests pass; `flutter analyze` shows only the 1 known `anonKey` info. Build 2.0.0+5 is published as `v2.0.0-beta.5`; next is the test on real phones.
 
 Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md).
 
