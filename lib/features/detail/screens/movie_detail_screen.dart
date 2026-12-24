@@ -1,19 +1,199 @@
+import 'dart:math' as math;
+
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/models/media_item.dart';
+import '../../../core/services/hive_service.dart';
+import '../../../core/services/omdb_service.dart';
 import '../../../core/services/tmdb_service.dart';
+import '../../../core/utils/tv_commitment.dart';
+import '../../../core/widgets/ambient_backdrop.dart';
+import '../../../core/widgets/cinema_surface.dart';
 import '../../../core/widgets/custom_snackbar.dart';
-import '../../../core/widgets/genre_chip.dart';
+import '../../../core/widgets/media_meta.dart';
+import '../../../core/widgets/motion.dart';
+import '../../../core/widgets/poster.dart';
+import '../../../core/widgets/state_message.dart';
+import '../../swipe/providers/swipe_provider.dart';
+import '../../watchlist/providers/watched_vault_provider.dart';
 import '../../watchlist/providers/watchlist_provider.dart';
 import '../widgets/floating_trailer_player.dart';
 import '../widgets/trailer_fullscreen_dialog.dart';
+
+/// Groups for "Where to watch": Stream, then Rent and Buy. Rent and Buy often
+/// list the same shops, so when they match they become one "Rent or buy" group.
+List<(String, List<String>)> watchGroups(Map<String, List<String>> providers) {
+  final rent = providers['rent'];
+  final buy = providers['buy'];
+  final sameShops =
+      rent != null && buy != null && setEquals(rent.toSet(), buy.toSet());
+  return [
+    if (providers['flatrate'] case final names?) ('Stream', names),
+    if (rent != null && sameShops) ('Rent or buy', rent),
+    if (rent != null && !sameShops) ('Rent', rent),
+    if (buy != null && !sameShops) ('Buy', buy),
+  ];
+}
+
+/// A provider name. Drawn 40 high inside a 48 high tap area, so rows sit 8 apart
+/// like the chips do.
+class _ProviderChip extends StatelessWidget {
+  final String name;
+  final bool stream;
+  final VoidCallback? onTap;
+
+  const _ProviderChip({required this.name, required this.stream, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final body = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: stream ? AppTheme.pickTint : AppTheme.bgElevated,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: stream ? AppTheme.pickMuted : AppTheme.line),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Flexible so a long shop name at large text ellipsises instead of overflowing.
+            Flexible(
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.text(13,
+                    weight: 600,
+                    color: stream ? AppTheme.pick : AppTheme.textPrimary),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (onTap == null) return body;
+    return Semantics(
+      button: true,
+      label: name,
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: body,
+      ),
+    );
+  }
+}
+
+/// Scores from other sites, side by side.
+class OutsideRatings extends StatelessWidget {
+  final List<OutsideRating> ratings;
+
+  const OutsideRatings(this.ratings, {super.key});
+
+  @override
+  Widget build(BuildContext context) => CinemaSurface(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            for (final r in ratings)
+              Expanded(
+                child: MergeSemantics(
+                  child: Column(
+                    children: [
+                      Text(r.score, maxLines: 1, style: AppTheme.title(22)),
+                      const SizedBox(height: 4),
+                      Text(
+                        r.source,
+                        textAlign: TextAlign.center,
+                        style:
+                            AppTheme.text(12, color: AppTheme.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+}
+
+/// Seen it, or Watched once marked. Watches the vault itself, so the page does
+/// not rebuild when it changes.
+class _SeenItButton extends ConsumerWidget {
+  final MediaItem item;
+  final void Function(bool isWatched, bool isSaved) onToggle;
+
+  const _SeenItButton({required this.item, required this.onToggle});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isWatched =
+        ref.watch(watchedVaultProvider).any((w) => w.mediaKey == item.mediaKey);
+    final isSaved = ref.watch(isInWatchlistProvider(item.mediaKey));
+    final label = isWatched ? 'Watched' : 'Seen it';
+    void tap() => onToggle(isWatched, isSaved);
+    return Semantics(
+      button: true,
+      toggled: isWatched,
+      label: label,
+      onTap: tap,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        child: BouncyTap(
+          onTap: tap,
+          haptic: TapHaptic.medium,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: isWatched
+                  ? Color.alphaBlend(AppTheme.pickTint, AppTheme.bgPrimary)
+                  : AppTheme.bgPrimary.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(AppTheme.radius),
+              border: Border.all(
+                color: isWatched ? AppTheme.pick : AppTheme.lineStrong,
+                width: isWatched ? 1.5 : 1,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isWatched ? LucideIcons.check : LucideIcons.eye,
+                  size: 20,
+                  color: isWatched ? AppTheme.pick : AppTheme.textPrimary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  isWatched ? 'Watched' : 'Seen it',
+                  style: AppTheme.text(
+                    14,
+                    weight: 700,
+                    color: isWatched ? AppTheme.pick : AppTheme.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Detail screen for any MediaItem — works for both movies and TV series.
 class MovieDetailScreen extends ConsumerStatefulWidget {
@@ -32,15 +212,30 @@ class MovieDetailScreen extends ConsumerStatefulWidget {
 
 class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   MediaItem? _item;
+  bool _failed = false;
   String? _trailerKey;
-  bool _loadingTrailer = false;
+  List<MediaVideo> _videos = const [];
+  double _trailerStartSeconds = 0;
+  bool _loadingTrailer = true;
   Map<String, List<String>> _watchProviders = {};
-  bool _loadingProviders = false;
   List<MediaItem> _relatedItems = [];
-  bool _loadingRelated = false;
+  MediaCredits _credits = const MediaCredits();
+  List<OutsideRating> _ratings = const [];
   bool _showFloatingTrailer = false;
+  bool _expandedOverview = false;
 
   bool get _isTv => _item?.isTv ?? false;
+
+  /// The detail response has no genre ids, the deck's copy does.
+  String _genresOf(MediaItem item) {
+    final original = widget.movieExtra;
+    return MediaMeta.genres(
+        item.genreIds.isEmpty && original is MediaItem ? original : item);
+  }
+
+  // Drives the top bar only, so the page does not rebuild on every scroll tick.
+  final _scroll = ScrollController();
+  final _scrolled = ValueNotifier<bool>(false);
 
   @override
   void initState() {
@@ -48,926 +243,1065 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     if (widget.movieExtra is MediaItem) {
       _item = widget.movieExtra as MediaItem;
     }
+    _scroll.addListener(_onScroll);
     _fetchDetails();
     _fetchTrailer();
     _fetchWatchProviders();
     _fetchRelated();
+    _fetchCredits();
+    _fetchRatings();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _scrolled.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    final scrolled = _scroll.offset > 40;
+    if (scrolled != _scrolled.value) _scrolled.value = scrolled;
   }
 
   Future<void> _fetchDetails() async {
-    final isTvItem = _item?.isTv ?? false;
-    
-    if (isTvItem) {
-      final details = await TmdbService.getTvDetails(widget.movieId);
-      if (mounted && details != null) {
-        setState(() => _item = MediaItem.tv(details));
-      }
+    MediaItem? details;
+    if (_isTv) {
+      final show = await TmdbService.getTvDetails(widget.movieId);
+      if (show != null) details = MediaItem.tv(show);
     } else {
-      final details = await TmdbService.getMovieDetails(widget.movieId);
-      if (mounted && details != null) {
-        setState(() => _item = MediaItem.movie(details));
-      }
+      final movie = await TmdbService.getMovieDetails(widget.movieId);
+      if (movie != null) details = MediaItem.movie(movie);
     }
+    if (!mounted) return;
+    setState(() {
+      _item = details ?? _item;
+      _failed = _item == null;
+    });
   }
 
   Future<void> _fetchTrailer() async {
-    setState(() => _loadingTrailer = true);
-    final key = _isTv
-        ? await TmdbService.getTvTrailerKey(widget.movieId)
-        : await TmdbService.getTrailerKey(widget.movieId);
-    if (mounted) {
-      setState(() {
-        _trailerKey = key;
-        _loadingTrailer = false;
-      });
-    }
+    final videos = await TmdbService.getVideos(widget.movieId, isTv: _isTv);
+    if (!mounted) return;
+    setState(() {
+      _videos = videos;
+      _trailerKey = videos.firstOrNull?.key;
+      _loadingTrailer = false;
+    });
   }
 
   Future<void> _fetchWatchProviders() async {
-    setState(() => _loadingProviders = true);
+    final region = HiveService.getWatchRegion();
     final providers = _isTv
-        ? await TmdbService.getTvWatchProviders(widget.movieId)
-        : await TmdbService.getMovieWatchProviders(widget.movieId);
-    if (mounted) {
+        ? await TmdbService.getTvWatchProviders(widget.movieId, region: region)
+        : await TmdbService.getMovieWatchProviders(widget.movieId,
+            region: region);
+    if (mounted) setState(() => _watchProviders = providers);
+  }
+
+  Future<void> _fetchRelated() async {
+    final related = _isTv
+        ? (await TmdbService.getTvRecommendations(widget.movieId))
+            .map(MediaItem.tv)
+        : (await TmdbService.getRecommendations(widget.movieId))
+            .map(MediaItem.movie);
+    if (!mounted) return;
+    setState(() {
+      _relatedItems = related
+          .where((i) => i.posterPath != null && i.id != widget.movieId)
+          .toList();
+    });
+  }
+
+  Future<void> _fetchCredits() async {
+    final credits = await TmdbService.getCredits(widget.movieId, isTv: _isTv);
+    if (mounted) setState(() => _credits = credits);
+  }
+
+  Future<void> _fetchRatings() async {
+    final ratings = await OmdbService.ratings(widget.movieId, isTv: _isTv);
+    if (mounted) setState(() => _ratings = ratings);
+  }
+
+  Future<void> _openTrailer({String? videoId, double startSeconds = 0}) async {
+    final key = videoId ?? _trailerKey;
+    final item = _item;
+    if (key == null || item == null) return;
+    if (_showFloatingTrailer) {
+      setState(() => _showFloatingTrailer = false);
+    }
+    HapticFeedback.mediumImpact();
+    final result = await showDialog<(String, double)>(
+      context: context,
+      useSafeArea: false,
+      builder: (context) => TrailerFullScreenDialog(
+        videoId: key,
+        item: item,
+        genres: _genresOf(item),
+        startSeconds: startSeconds,
+      ),
+    );
+    if (!mounted) return;
+    if (result != null && result.$1 == 'popout') {
       setState(() {
-        _watchProviders = providers;
-        _loadingProviders = false;
+        _trailerKey = key;
+        _trailerStartSeconds = result.$2;
+        _showFloatingTrailer = true;
       });
     }
   }
 
-  Future<void> _fetchRelated() async {
-    setState(() => _loadingRelated = true);
-    try {
-      final isTvItem = _item?.isTv ?? false;
-      List<MediaItem> related = [];
-      if (isTvItem) {
-        final shows = await TmdbService.getTvRecommendations(widget.movieId);
-        related = shows.map((s) => MediaItem.tv(s)).toList();
-      } else {
-        final movies = await TmdbService.getRecommendations(widget.movieId);
-        related = movies.map((m) => MediaItem.movie(m)).toList();
+  Future<void> _toggleSaved(MediaItem item, bool isSaved) async {
+    HapticFeedback.mediumImpact();
+    final notifier = ref.read(watchlistProvider.notifier);
+    if (isSaved) {
+      await notifier.remove(item.mediaKey);
+    } else {
+      final isWatched = ref
+          .read(watchedVaultProvider)
+          .any((w) => w.mediaKey == item.mediaKey);
+      if (isWatched) {
+        await ref.read(watchedVaultProvider.notifier).remove(item.mediaKey);
       }
-      if (mounted) {
-        setState(() {
-          _relatedItems = related.where((i) => i.posterPath != null && i.id != widget.movieId).toList();
-          _loadingRelated = false;
-        });
+      await notifier.addMedia(item);
+      ref.read(swipeDeckProvider.notifier).removeMedia(item.mediaKey);
+    }
+    if (!mounted) return;
+    showCustomSnackBar(
+      context,
+      message: isSaved ? 'Removed from your watchlist' : 'Saved to watchlist',
+      isSuccess: true,
+    );
+  }
+
+  Future<void> _toggleWatched(
+      MediaItem item, bool isWatched, bool isSaved) async {
+    HapticFeedback.mediumImpact();
+    final vault = ref.read(watchedVaultProvider.notifier);
+    if (isWatched) {
+      await vault.remove(item.mediaKey);
+    } else {
+      if (isSaved) {
+        await ref.read(watchlistProvider.notifier).remove(item.mediaKey);
+      }
+      await vault.addMedia(item);
+      ref.read(swipeDeckProvider.notifier).removeMedia(item.mediaKey);
+    }
+    if (!mounted) return;
+    showCustomSnackBar(
+      context,
+      message: isWatched ? 'Removed from Watched' : 'Added to Watched',
+      isSuccess: true,
+    );
+  }
+
+  Uri _personUrl(String name, {int? id}) => id != null
+      ? Uri.parse('https://www.themoviedb.org/person/$id')
+      : Uri.https('www.themoviedb.org', '/search/person', {'query': name});
+
+  Uri _tmdbMediaUrl(MediaItem item) => Uri.parse(
+      'https://www.themoviedb.org/${item.isTv ? 'tv' : 'movie'}/${item.id}');
+
+  Uri _tmdbWatchUrl(MediaItem item) => Uri.parse(
+      'https://www.themoviedb.org/${item.isTv ? 'tv' : 'movie'}/${item.id}/watch?locale=${HiveService.getWatchRegion()}');
+
+  Uri _networkUrl(String name) =>
+      Uri.https('www.themoviedb.org', '/search/network', {'query': name});
+
+  Future<void> _openExternalUrl(Uri uri) async {
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        showCustomSnackBar(context,
+            message: 'Could not open that link', isError: true);
       }
     } catch (_) {
-      if (mounted) setState(() => _loadingRelated = false);
+      if (mounted) {
+        showCustomSnackBar(context,
+            message: 'Could not open that link', isError: true);
+      }
     }
   }
 
-  Future<void> _openTrailer() async {
-    if (_trailerKey == null) return;
-    HapticFeedback.mediumImpact();
+  void _back() => context.canPop() ? context.pop() : context.go('/swipe');
 
-    // Launch in Full Screen Dialog first
-    final result = await showDialog<String>(
-      context: context,
-      useSafeArea: false,
-      builder: (context) => TrailerFullScreenDialog(videoId: _trailerKey!),
+  /// Back on the left, Seen it on the right. Transparent over the picture with
+  /// a scrim behind the status bar; solid with the title once the page scrolls.
+  Widget _topBar(MediaItem? item) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: _scrolled,
+      builder: (context, scrolled, _) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: scrolled ? AppTheme.bgPrimary : null,
+          gradient: scrolled
+              ? null
+              : LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    AppTheme.bgPrimary.withValues(alpha: 0.85),
+                    AppTheme.bgPrimary.withValues(alpha: 0),
+                  ],
+                ),
+          border: scrolled
+              ? const Border(bottom: BorderSide(color: AppTheme.line))
+              : null,
+        ),
+        child: Padding(
+          padding:
+              EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 4, 12, 8),
+          child: Row(
+            children: [
+              Semantics(
+                button: true,
+                label: 'Back',
+                onTap: _back,
+                excludeSemantics: true,
+                child: Tooltip(
+                  message: 'Back',
+                  child: BouncyTap(
+                    onTap: _back,
+                    haptic: TapHaptic.selection,
+                    child: Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: AppTheme.bgPrimary.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(AppTheme.radius),
+                        border: Border.all(color: AppTheme.lineStrong),
+                      ),
+                      child: const Icon(LucideIcons.chevronLeft,
+                          size: 22, color: AppTheme.textPrimary),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: scrolled && item != null
+                    ? Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.text(16, weight: 700),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              if (item != null) ...[
+                const SizedBox(width: 12),
+                _SeenItButton(
+                  item: item,
+                  onToggle: (isWatched, isSaved) =>
+                      _toggleWatched(item, isWatched, isSaved),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
-
-    // If user tapped "Pop-Out", switch to floating overlay player
-    if (result == 'popout' && mounted) {
-      setState(() => _showFloatingTrailer = true);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     final item = _item;
-    final isInWatchlist =
-        item != null ? ref.watch(isInWatchlistProvider(item.mediaKey)) : false;
-
     return Stack(
       children: [
         Scaffold(
-          backgroundColor: AppTheme.bgPrimary,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: GestureDetector(
-          onTap: () => context.pop(),
-          child: Container(
-            margin: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.5),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.arrow_back_ios_new,
-              color: Colors.white,
-              size: 18,
-            ),
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (item != null) ...[
+                AmbientBackdrop(
+                    imageUrl: item.posterPath == null ? null : item.posterUrl),
+                RepaintBoundary(child: _content(item)),
+              ] else if (_failed)
+                StateMessage(
+                  title: 'This title did not load',
+                  message: 'Check your connection and try again.',
+                  actionLabel: 'Try again',
+                  onAction: () {
+                    setState(() => _failed = false);
+                    _fetchDetails();
+                    _fetchTrailer();
+                    _fetchWatchProviders();
+                    _fetchRelated();
+                    _fetchCredits();
+                    _fetchRatings();
+                  },
+                )
+              else
+                const Center(
+                    child:
+                        CircularProgressIndicator(semanticsLabel: 'Loading')),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: _topBar(item),
+              ),
+            ],
           ),
         ),
-        actions: [
-          if (item?.isTv == true)
-            Container(
-              margin: const EdgeInsets.only(right: 16, top: 8, bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.transparent,
-                border: Border.all(color: Colors.white, width: 1.5),
-                borderRadius: BorderRadius.zero,
+        if (_showFloatingTrailer && _trailerKey != null)
+          FloatingTrailerPlayer(
+            videoId: _trailerKey!,
+            startSeconds: _trailerStartSeconds,
+            onClose: () => setState(() {
+              _showFloatingTrailer = false;
+              _trailerStartSeconds = 0;
+            }),
+            onExpandToFullscreen: (pos) =>
+                _openTrailer(videoId: _trailerKey, startSeconds: pos),
+          ),
+      ],
+    );
+  }
+
+  Widget _content(MediaItem item) {
+    final size = MediaQuery.sizeOf(context);
+    final stillHeight =
+        (size.width * .8).clamp(0.0, size.height * .5).toDouble();
+    final isSaved = ref.watch(isInWatchlistProvider(item.mediaKey));
+    final genres = _genresOf(item);
+
+    return SingleChildScrollView(
+      controller: _scroll,
+      // Scrolling then only moves what is already drawn.
+      child: RepaintBoundary(
+        child: Stack(
+          children: [
+            _still(item, stillHeight),
+            Padding(
+              padding: EdgeInsets.only(
+                top: item.backdropPath == null
+                    ? MediaQuery.paddingOf(context).top + 68
+                    : stillHeight - 76,
+                bottom: 40,
               ),
-              child: const Text(
-                'TV SERIES',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                  letterSpacing: 1.2,
-                ),
-              ),
-            ),
-        ],
-      ),
-      body: item == null
-          ? const Center(
-              child: CircularProgressIndicator(color: AppTheme.accentPrimary),
-            )
-          : CustomScrollView(
-              slivers: [
-                // Backdrop hero
-                SliverToBoxAdapter(
-                  child: Stack(
-                    children: [
-                      SizedBox(
-                        height: MediaQuery.of(context).size.height * 0.55,
-                        width: double.infinity,
-                        child: item.backdropPath != null
-                            ? CachedNetworkImage(
-                                imageUrl: item.backdropUrl,
-                                fit: BoxFit.cover,
-                              )
-                            : item.posterPath != null
-                                ? CachedNetworkImage(
-                                    imageUrl: item.posterUrl,
-                                    fit: BoxFit.cover,
-                                  )
-                                : Container(color: AppTheme.bgSurface),
-                      ),
-                      // Hard stark border below image
-                      Positioned(
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        child: Container(
-                          height: 2,
-                          color: AppTheme.bgElevated,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                // Content
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 40),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Genre chips
-                        if (item.genreIds.isNotEmpty)
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: item.genreIds
-                                .take(4)
-                                .map((id) => GenreChip(genreId: id))
-                                .toList(),
-                          ),
-                        const SizedBox(height: 12),
-                        // Title
-                        Text(
-                          item.title,
-                          style: const TextStyle(
-                            fontFamily: 'SFProDisplay',
-                            fontSize: 34,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.textPrimary,
-                            height: 1.1,
-                            letterSpacing: -1.0,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        // Meta row
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppTheme.bgElevated,
-                            border: Border.all(color: AppTheme.textMuted.withValues(alpha: 0.2)),
-                            borderRadius: BorderRadius.zero,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                                  if (item.year > 0)
-                                    Text(
-                                      '${item.year}',
-                                      style: const TextStyle(
-                                        fontFamily: 'SFProText',
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppTheme.textSecondary,
-                                      ),
-                                    ),
-                                  const SizedBox(width: 16),
-                                  const Icon(
-                                    Icons.star_rounded,
-                                    color: AppTheme.accentPrimary,
-                                    size: 18,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            SizedBox(
+                              width: 92,
+                              child: Semantics(
+                                button: true,
+                                label: 'Open ${item.title} on TMDB',
+                                onTap: () => _openExternalUrl(_tmdbMediaUrl(item)),
+                                excludeSemantics: true,
+                                child: BouncyTap(
+                                  onTap: () =>
+                                      _openExternalUrl(_tmdbMediaUrl(item)),
+                                  haptic: TapHaptic.selection,
+                                  child: Poster(
+                                    item,
+                                    radius: AppTheme.radiusSmall,
+                                    elevated: true,
                                   ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    item.voteAverage.toStringAsFixed(1),
-                                    style: const TextStyle(
-                                       fontFamily: 'SFProDisplay',
-                                       fontSize: 15,
-                                       fontWeight: FontWeight.w700,
-                                     ),
-                                   ),
-                                  if (item.watchProviderLogoUrl != null) ...[
-                                    const SizedBox(width: 12),
-                                    GestureDetector(
-                                      onTap: () async {
-                                        if (item.watchProviderLink != null) {
-                                          final uri = Uri.parse(item.watchProviderLink!);
-                                          if (await canLaunchUrl(uri)) {
-                                            await launchUrl(uri);
-                                          }
-                                        }
-                                      },
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(6),
-                                        child: CachedNetworkImage(
-                                          imageUrl: item.watchProviderLogoUrl!,
-                                          width: 24,
-                                          height: 24,
-                                        ),
-                                      ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(item.title, style: AppTheme.title(34)),
+                                  const SizedBox(height: 8),
+                                  MediaMeta(item, extra: [
+                                    if (item.isTv) ...[
+                                      'TV series',
+                                      item.lengthLabel,
+                                    ],
+                                  ]),
+                                  if (genres.isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: [
+                                        for (final g in genres.split(', '))
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 10, vertical: 4),
+                                            decoration: BoxDecoration(
+                                              color: AppTheme.bgElevated,
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                              border: Border.all(
+                                                  color: AppTheme.line),
+                                            ),
+                                            child: Text(g,
+                                                style: AppTheme.text(12,
+                                                    weight: 600,
+                                                    color:
+                                                        AppTheme.textSecondary)),
+                                          ),
+                                      ],
                                     ),
                                   ],
                                 ],
                               ),
                             ),
-                        if (item.isTv) _buildTvSeriesInfoCard(item),
-                        const SizedBox(height: 24),
-                        // Overview
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+                        _actions(item, isSaved),
                         if (item.overview.isNotEmpty) ...[
-                          const Text(
-                            'Overview',
-                            style: TextStyle(
-                              fontFamily: 'SFProDisplay',
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 20),
                           Text(
                             item.overview,
-                            style: const TextStyle(
-                              fontFamily: 'SFProText',
-                              fontSize: 15,
-                              color: AppTheme.textSecondary,
-                              height: 1.6,
-                            ),
+                            maxLines: _expandedOverview ? null : 4,
+                            overflow: _expandedOverview
+                                ? TextOverflow.visible
+                                : TextOverflow.ellipsis,
+                            style: AppTheme.text(15,
+                                color: AppTheme.textSecondary, height: 1.5),
                           ),
-                          const SizedBox(height: 32),
+                          if (item.overview.length > 180)
+                            TextButton(
+                              onPressed: () => setState(
+                                  () => _expandedOverview = !_expandedOverview),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppTheme.pick,
+                                padding: EdgeInsets.zero,
+                                alignment: Alignment.centerLeft,
+                              ),
+                              child: Text(
+                                  _expandedOverview ? 'Show less' : 'Read more'),
+                            ),
                         ],
-
-                        // ── Where to Watch ──────────────────────────
-                        if (_loadingProviders)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 12),
-                            child: Center(
-                              child: SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  color: AppTheme.accentPrimary,
-                                  strokeWidth: 2,
-                                ),
-                              ),
-                            ),
-                          )
-                        else if (_watchProviders.isNotEmpty) ...[
-                          const Text(
-                            'Where to Watch',
-                            style: TextStyle(
-                              fontFamily: 'SFProDisplay',
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          _WatchProviderSection(
-                            providers: _watchProviders,
-                            providerLink: item.watchProviderLink,
-                          ),
-                          const SizedBox(height: 24),
+                        if (_ratings.isNotEmpty) ...[
+                          const SizedBox(height: 20),
+                          OutsideRatings(_ratings),
                         ],
-
-                        // ── Trailer button ───────────────────────────
-                        if (_loadingTrailer)
-                          const Center(
-                            child: CircularProgressIndicator(
-                              color: AppTheme.accentPrimary,
-                              strokeWidth: 2,
+                        if (item.isTv)
+                          ..._seriesInfo(item)
+                        else if (_credits.director case final director?) ...[
+                          const SizedBox(height: 20),
+                          _factsCard([
+                            (
+                              'DIRECTOR',
+                              director,
+                              _credits.directors.isEmpty
+                                  ? () => _openExternalUrl(_personUrl(director))
+                                  : () => _openExternalUrl(_personUrl(
+                                        _credits.directors.first.name,
+                                        id: _credits.directors.first.id,
+                                      )),
                             ),
-                          )
-                        else if (_trailerKey != null)
-                          Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              onTap: _openTrailer,
-                              child: Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.symmetric(vertical: 16),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.accentPrimary,
-                                  borderRadius: BorderRadius.circular(32),
-                                ),
-                                child: const Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                        Icon(
-                                          Icons.play_circle_filled,
-                                          color: AppTheme.textInverse,
-                                          size: 24,
-                                        ),
-                                        SizedBox(width: 10),
-                                        Text(
-                                          'Watch Trailer on YouTube',
-                                          style: TextStyle(
-                                            fontFamily: 'SFProText',
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppTheme.textInverse,
-                                          ),
-                                        ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        const SizedBox(height: 16),
-
-                        // ── Watchlist CTA ────────────────────────────
-                        Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: () async {
-                              HapticFeedback.mediumImpact();
-                              if (isInWatchlist) {
-                                await ref
-                                    .read(watchlistProvider.notifier)
-                                    .remove(item.mediaKey);
-                                if (context.mounted) {
-                                  showCustomSnackBar(
-                                    context,
-                                    message: 'Removed from Watchlist',
-                                    isSuccess: true,
-                                  );
-                                }
-                              } else {
-                                switch (item) {
-                                  case MovieItem(:final movie):
-                                    await ref
-                                        .read(watchlistProvider.notifier)
-                                        .add(movie);
-                                  case TvItem(:final show):
-                                    await ref
-                                        .read(watchlistProvider.notifier)
-                                        .addTv(show);
-                                }
-                                if (context.mounted) {
-                                  showCustomSnackBar(
-                                    context,
-                                    message: 'Added to Watchlist',
-                                    isSuccess: true,
-                                  );
-                                }
-                              }
-                            },
-                            child: Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              decoration: BoxDecoration(
-                                color: isInWatchlist
-                                    ? AppTheme.bgElevated
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(32),
-                                border: Border.all(
-                                  color: isInWatchlist
-                                      ? AppTheme.textMuted.withValues(alpha: 0.3)
-                                      : AppTheme.accentPrimary,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                      Icon(
-                                        isInWatchlist
-                                            ? Icons.bookmark_remove_outlined
-                                            : Icons.bookmark_add_outlined,
-                                        size: 20,
-                                        color: isInWatchlist
-                                            ? AppTheme.textSecondary
-                                            : AppTheme.accentPrimary,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        isInWatchlist
-                                            ? 'Remove from Watchlist'
-                                            : 'Add to Watchlist',
-                                        style: TextStyle(
-                                          fontFamily: 'SFProText',
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
-                                          color: isInWatchlist
-                                              ? AppTheme.textPrimary
-                                              : AppTheme.accentPrimary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                        const SizedBox(height: 32),
-
-                        // ── Related Items Section ("More Like This") ──
-                        if (_loadingRelated) ...[
-                          const SizedBox(height: 24),
-                          const Center(
-                            child: CircularProgressIndicator(color: AppTheme.accentPrimary),
-                          ),
-                        ] else if (_relatedItems.isNotEmpty) ...[
-                          const Text(
-                            'More Like This',
-                            style: TextStyle(
-                              fontFamily: 'SFProDisplay',
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          SizedBox(
-                            height: 200,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: _relatedItems.length,
-                              separatorBuilder: (_, __) => const SizedBox(width: 12),
-                              itemBuilder: (context, index) {
-                                final relatedItem = _relatedItems[index];
-                                return GestureDetector(
-                                  onTap: () {
-                                    HapticFeedback.lightImpact();
-                                    context.push('/movie/${relatedItem.id}', extra: relatedItem);
-                                  },
-                                  child: SizedBox(
-                                    width: 115,
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        ClipRRect(
-                                          borderRadius: BorderRadius.circular(12),
-                                          child: CachedNetworkImage(
-                                            imageUrl: relatedItem.posterUrl,
-                                            height: 145,
-                                            width: 115,
-                                            fit: BoxFit.cover,
-                                            placeholder: (_, __) => Container(
-                                              decoration: const BoxDecoration(
-                                                gradient: LinearGradient(
-                                                  begin: Alignment.topLeft,
-                                                  end: Alignment.bottomRight,
-                                                  colors: [Color(0xFF2A2A38), AppTheme.bgElevated],
-                                                ),
-                                              ),
-                                            ),
-                                            errorWidget: (_, __, ___) => Container(
-                                              decoration: const BoxDecoration(
-                                                gradient: LinearGradient(
-                                                  begin: Alignment.topLeft,
-                                                  end: Alignment.bottomRight,
-                                                  colors: [Color(0xFF2A2A38), AppTheme.bgElevated],
-                                                ),
-                                              ),
-                                              child: const Icon(Icons.movie_rounded, color: AppTheme.textMuted),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          relatedItem.title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontFamily: 'SFProText',
-                                            color: AppTheme.textPrimary,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          '${relatedItem.year > 0 ? relatedItem.year : ''}  ⭐ ${relatedItem.voteAverage.toStringAsFixed(1)}',
-                                          style: const TextStyle(
-                                            fontFamily: 'SFProText',
-                                            color: AppTheme.textMuted,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
+                          ]),
                         ],
-                        const SizedBox(height: 40),
+                        if (_watchProviders.isNotEmpty) ..._whereToWatch(item),
+                      ],
+                    ),
+                  ),
+                  if (_credits.cast.isNotEmpty) ..._castStrip(),
+                  if (_videos.length > 1) ..._trailersStrip(),
+                  if (_relatedItems.isNotEmpty) ..._related(),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Wide still that fades into the page. When missing, leaves room for the
+  /// corner controls so the hero lockup poster is not duplicated.
+  Widget _still(MediaItem item, double height) {
+    if (item.backdropPath == null) {
+      return SizedBox(height: MediaQuery.paddingOf(context).top + 72);
+    }
+    // The 16:9 picture is cropped at the sides when the box is taller.
+    final pixels = pixelsFor(context,
+        math.max(MediaQuery.sizeOf(context).width, height * 16 / 9));
+    return ExcludeSemantics(
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (rect) => const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: [.45, .95],
+          colors: [Colors.white, Colors.transparent],
+        ).createShader(rect),
+        child: CachedNetworkImage(
+          fadeInDuration: kPictureFade,
+          fadeOutDuration: kPictureFade,
+          fadeOutCurve: Curves.easeIn,
+          imageUrl: sizedBackdrop(item.backdropUrl, pixels),
+          memCacheWidth: pixels,
+          height: height,
+          width: double.infinity,
+          fit: BoxFit.cover,
+          errorWidget: (_, __, ___) => const SizedBox.shrink(),
+        ),
+      ),
+    );
+  }
+
+  Widget _actions(MediaItem item, bool isSaved) {
+    return Row(
+      children: [
+        if (_loadingTrailer || _trailerKey != null) ...[
+          Expanded(
+            flex: 3,
+            child: Semantics(
+              button: true,
+              enabled: _trailerKey != null,
+              label: 'Play trailer',
+              onTap: _trailerKey == null ? null : _openTrailer,
+              excludeSemantics: true,
+              child: BouncyTap(
+                onTap: _trailerKey == null ? null : _openTrailer,
+                haptic: TapHaptic.medium,
+                child: Container(
+                  height: 50,
+                  decoration: ShapeDecoration(
+                    color: _trailerKey == null
+                        ? AppTheme.bgElevated
+                        : AppTheme.textPrimary,
+                    shape: const StadiumBorder(),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.play_arrow_rounded,
+                        size: 22,
+                        color: _trailerKey == null
+                            ? AppTheme.textMuted
+                            : AppTheme.bgPrimary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Play trailer',
+                        style: AppTheme.text(
+                          15,
+                          weight: 700,
+                          color: _trailerKey == null
+                              ? AppTheme.textMuted
+                              : AppTheme.bgPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+        ],
+        Expanded(
+          flex: 2,
+          child: Semantics(
+            toggled: isSaved,
+            button: true,
+            label: isSaved ? 'Saved' : 'Save',
+            onTap: () => _toggleSaved(item, isSaved),
+            excludeSemantics: true,
+            child: BouncyTap(
+              onTap: () => _toggleSaved(item, isSaved),
+              haptic: TapHaptic.medium,
+              child: SpecularSheen(
+                active: isSaved,
+                radius: 25,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  height: 50,
+                  decoration: ShapeDecoration(
+                    color: isSaved ? AppTheme.pickTint : AppTheme.bgElevated,
+                    shape: StadiumBorder(
+                      side: BorderSide(
+                        color: isSaved ? AppTheme.pick : AppTheme.lineStrong,
+                        width: isSaved ? 1.5 : 1,
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        isSaved
+                            ? Icons.bookmark_rounded
+                            : Icons.bookmark_border_rounded,
+                        size: 20,
+                        color: isSaved ? AppTheme.pick : AppTheme.textPrimary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        isSaved ? 'Saved' : 'Save',
+                        style: AppTheme.text(
+                          15,
+                          weight: 700,
+                          color: isSaved ? AppTheme.pick : AppTheme.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _heading(String text) => Padding(
+        padding: const EdgeInsets.only(top: 24, bottom: 10),
+        child: Semantics(
+          header: true,
+          child: Text(text.toUpperCase(),
+              style: AppTheme.kicker(AppTheme.textSecondary)),
+        ),
+      );
+
+  List<Widget> _seriesInfo(MediaItem item) {
+    final status = item.status ?? '';
+    final start = item.year;
+    final end = int.tryParse((item.lastAirDate ?? '').split('-').first) ?? 0;
+    final runtimes = item.episodeRunTime ?? const <int>[];
+    final runtime = runtimes.isEmpty
+        ? 0
+        : (runtimes.reduce((a, b) => a + b) / runtimes.length).round();
+    final episodes = item.numberOfEpisodes ?? 0;
+    final facts = <(String, String, VoidCallback?)>[
+      if (status.isNotEmpty) ('STATUS', status, null),
+      if (start > 0)
+        (
+          'AIRED',
+          status.toLowerCase().contains('returning')
+              ? '$start to now'
+              : end > start
+                  ? '$start to $end'
+                  : '$start',
+          null,
+        ),
+      if ((item.createdBy ?? const []).isNotEmpty)
+        (
+          'CREATED BY',
+          item.createdBy!.join(', '),
+          () => _openExternalUrl(_personUrl(item.createdBy!.first)),
+        ),
+      if ((item.networks ?? const []).isNotEmpty)
+        (
+          'NETWORK',
+          item.networks!.join(', '),
+          () => _openExternalUrl(_networkUrl(item.networks!.first)),
+        ),
+    ];
+
+    final commitment = tvCommitmentFor(item);
+    return [
+      const SizedBox(height: 20),
+      if (commitment != null) ...[
+        CinemaSurface(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Icon(
+                commitment.isWarning
+                    ? LucideIcons.triangleAlert
+                    : LucideIcons.clock,
+                size: 16,
+                color: commitment.isWarning ? AppTheme.love : AppTheme.pick,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      commitment.label,
+                      style: AppTheme.text(13,
+                          weight: 700,
+                          color: commitment.isWarning
+                              ? AppTheme.love
+                              : AppTheme.textPrimary),
+                    ),
+                    Text(
+                      commitment.detail,
+                      style: AppTheme.text(12, color: AppTheme.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
+      BouncyTap(
+        onTap: () => context.push('/tv/${item.id}/seasons', extra: item.title),
+        haptic: TapHaptic.selection,
+        child: CinemaSurface(
+          topSheen: true,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Seasons and episodes',
+                        style: AppTheme.text(16, weight: 700)),
+                    if (episodes > 0) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          '$episodes ${episodes == 1 ? 'episode' : 'episodes'}',
+                          if (runtime > 0) 'about $runtime min each',
+                        ].join(' · '),
+                        style: AppTheme.text(13, color: AppTheme.textSecondary),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const Icon(LucideIcons.chevronRight,
+                  size: 18, color: AppTheme.textSecondary),
+            ],
+          ),
+        ),
+      ),
+      if (facts.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        _factsCard(facts),
+      ],
+    ];
+  }
+
+  Widget _factsCard(List<(String, String, VoidCallback?)> facts) => SizedBox(
+        width: double.infinity,
+        child: CinemaSurface(
+          padding: const EdgeInsets.all(16),
+          child: Wrap(
+            spacing: 24,
+            runSpacing: 14,
+            children: [
+              for (final (label, value, onTap) in facts)
+                SizedBox(
+                  width: facts.length == 1 ? double.infinity : 132,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: AppTheme.kicker(AppTheme.textSecondary)),
+                      const SizedBox(height: 4),
+                      if (onTap != null)
+                        BouncyTap(
+                          onTap: onTap,
+                          haptic: TapHaptic.selection,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(value,
+                                    style: AppTheme.text(14, weight: 600)),
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(LucideIcons.arrowUpRight,
+                                  size: 14, color: AppTheme.pick),
+                            ],
+                          ),
+                        )
+                      else
+                        Text(value, style: AppTheme.text(14, weight: 600)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+
+  List<Widget> _castStrip() {
+    return [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+        child: _heading('Cast'),
+      ),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final person in _credits.cast)
+              Semantics(
+                button: true,
+                label: '${person.name}, view on TMDB',
+                onTap: () => _openExternalUrl(
+                    _personUrl(person.name, id: person.id)),
+                excludeSemantics: true,
+                child: BouncyTap(
+                  onTap: () => _openExternalUrl(
+                      _personUrl(person.name, id: person.id)),
+                  haptic: TapHaptic.selection,
+                  child: SizedBox(
+                    width: 92,
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 56,
+                          height: 56,
+                          foregroundDecoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppTheme.line),
+                          ),
+                          child: ClipOval(child: _portrait(person)),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          person.name,
+                          maxLines: 2,
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.text(12.5, weight: 600),
+                        ),
+                        if (person.character.isNotEmpty)
+                          Text(
+                            person.character,
+                            maxLines: 1,
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTheme.text(12,
+                                color: AppTheme.textSecondary),
+                          ),
                       ],
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+          ],
         ),
-        if (_showFloatingTrailer && _trailerKey != null)
-          FloatingTrailerPlayer(
-            videoId: _trailerKey!,
-            onClose: () => setState(() => _showFloatingTrailer = false),
-            onExpandToFullscreen: () {
-              setState(() => _showFloatingTrailer = false);
-              _openTrailer();
-            },
-          ),
-      ],
+      ),
+    ];
+  }
+
+  Widget _portrait(CastMember person) {
+    const fallback = ColoredBox(
+      color: AppTheme.bgElevated,
+      child: Center(
+        child: Icon(LucideIcons.user, size: 22, color: AppTheme.textMuted),
+      ),
+    );
+    if (person.photoUrl == null) return fallback;
+    return CachedNetworkImage(
+      fadeInDuration: kPictureFade,
+      fadeOutDuration: kPictureFade,
+      fadeOutCurve: Curves.easeIn,
+      imageUrl: person.photoUrl!,
+      fit: BoxFit.cover,
+      placeholder: (_, __) => fallback,
+      errorWidget: (_, __, ___) => fallback,
     );
   }
 
-  Widget _buildTvSeriesInfoCard(MediaItem item) {
-    if (!item.isTv) return const SizedBox.shrink();
-
-    final seasons = item.numberOfSeasons;
-    final episodes = item.numberOfEpisodes;
-    final status = item.status;
-    final createdBy = item.createdBy;
-    final episodeRunTime = item.episodeRunTime;
-    final networks = item.networks;
-    final startYear = item.year;
-    final lastAirDate = item.lastAirDate;
-
-    int lastYear = 0;
-    if (lastAirDate != null && lastAirDate.isNotEmpty) {
-      lastYear = int.tryParse(lastAirDate.split('-').first) ?? 0;
-    }
-
-    Color statusColor = AppTheme.textSecondary;
-    String statusDot = '⚪';
-    if (status != null) {
-      final s = status.toLowerCase();
-      if (s.contains('returning') || s.contains('in production')) {
-        statusColor = const Color(0xFF00E676);
-        statusDot = '🟢';
-      } else if (s.contains('ended')) {
-        statusColor = AppTheme.textSecondary;
-        statusDot = '⚪';
-      } else if (s.contains('cancel')) {
-        statusColor = AppTheme.destructiveRed;
-        statusDot = '🔴';
-      }
-    }
-
-    String yearsText = '';
-    if (startYear > 0) {
-      if (status?.toLowerCase().contains('returning') == true) {
-        yearsText = '$startYear – Present';
-      } else if (lastYear > 0 && lastYear != startYear) {
-        yearsText = '$startYear – $lastYear';
-      } else {
-        yearsText = '$startYear';
-      }
-    }
-
-    String runtimeText = '';
-    if (episodeRunTime != null && episodeRunTime.isNotEmpty) {
-      final avg = (episodeRunTime.reduce((a, b) => a + b) / episodeRunTime.length).round();
-      if (avg > 0) runtimeText = '~ $avg min/ep';
-    }
-
-    List<String> statsParts = [];
-    if (seasons != null && seasons > 0) statsParts.add('$seasons ${seasons == 1 ? 'Season' : 'Seasons'}');
-    if (episodes != null && episodes > 0) statsParts.add('$episodes Episodes');
-    if (runtimeText.isNotEmpty) statsParts.add(runtimeText);
-
-    return GestureDetector(
-      onTap: () => context.push('/tv/${item.id}/seasons', extra: item.title),
-      child: Container(
+  List<Widget> _whereToWatch(MediaItem item) {
+    final groups = watchGroups(_watchProviders);
+    return [
+      _heading('Where to watch'),
+      SizedBox(
         width: double.infinity,
-        margin: const EdgeInsets.only(top: 16),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppTheme.bgSurface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.glassBorder),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(statusDot, style: const TextStyle(fontSize: 12)),
-                const SizedBox(width: 8),
-                Text(
-                  status ?? 'TV Series',
-                  style: TextStyle(
-                    fontFamily: 'SFProText',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: statusColor,
-                  ),
+        child: CinemaSurface(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < groups.length; i++) ...[
+                if (i > 0) const SizedBox(height: 14),
+                Text(groups[i].$1.toUpperCase(),
+                    style: AppTheme.kicker(AppTheme.textSecondary)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final name in groups[i].$2)
+                      _ProviderChip(
+                        name: name,
+                        stream: groups[i].$1 == 'Stream',
+                        onTap: () => _openExternalUrl(_tmdbWatchUrl(item)),
+                      ),
+                  ],
                 ),
-                if (yearsText.isNotEmpty) ...[
-                  const Spacer(),
-                  Text(
-                    yearsText,
-                    style: const TextStyle(
-                      fontFamily: 'SFProText',
-                      fontSize: 13,
-                      color: AppTheme.textSecondary,
+              ],
+            ],
+          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _trailersStrip() {
+    return [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+        child: _heading('Trailers & clips'),
+      ),
+      SizedBox(
+        height: 152,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+          itemCount: _videos.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (context, index) {
+            final v = _videos[index];
+            return SizedBox(
+              width: 196,
+              child: BouncyTap(
+                onTap: () => _openTrailer(videoId: v.key),
+                haptic: TapHaptic.light,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      height: 110,
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.radiusSmall),
+                        border: Border.all(color: AppTheme.line),
+                      ),
+                      child: ClipRRect(
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.radiusSmall),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            CachedNetworkImage(
+                              fadeInDuration: kPictureFade,
+                              fadeOutDuration: kPictureFade,
+                              fadeOutCurve: Curves.easeIn,
+                              imageUrl: v.thumbnailUrl,
+                              memCacheWidth: pixelsFor(context, 196),
+                              fit: BoxFit.cover,
+                              placeholder: (_, __) =>
+                                  const ColoredBox(color: AppTheme.bgSurface),
+                              errorWidget: (_, __, ___) =>
+                                  const ColoredBox(color: AppTheme.bgElevated),
+                            ),
+                            Center(
+                              child: Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: AppTheme.bgPrimary
+                                      .withValues(alpha: 0.78),
+                                  shape: BoxShape.circle,
+                                  border:
+                                      Border.all(color: AppTheme.lineStrong),
+                                ),
+                                child: const Icon(Icons.play_arrow_rounded,
+                                    size: 22, color: AppTheme.textPrimary),
+                              ),
+                            ),
+                            Positioned(
+                              top: 6,
+                              left: 6,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.bgPrimary
+                                      .withValues(alpha: 0.84),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: AppTheme.line),
+                                ),
+                                child: Text(v.type.toUpperCase(),
+                                    style: AppTheme.kicker(index == 0
+                                        ? AppTheme.pick
+                                        : AppTheme.textSecondary)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      v.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.text(12.5, weight: 600),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _related() {
+    final seed = _item;
+    return [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+        child: Row(
+          children: [
+            Expanded(child: _heading('More like this')),
+            if (seed != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: BouncyTap(
+                  onTap: () => context.push('/micro-deck', extra: seed),
+                  haptic: TapHaptic.selection,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: AppTheme.bgElevated,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppTheme.line),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(LucideIcons.layers,
+                            size: 13, color: AppTheme.pick),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Swipe these',
+                          style: AppTheme.text(12,
+                              weight: 600, color: AppTheme.pick),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ],
-            ),
-            if (statsParts.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                statsParts.join('  •  '),
-                style: const TextStyle(
-                  fontFamily: 'SFProText',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textPrimary,
                 ),
               ),
-            ],
-            if (createdBy != null && createdBy.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Created by ${createdBy.join(', ')}',
-                style: const TextStyle(
-                  fontFamily: 'SFProText',
-                  fontSize: 13,
-                  color: AppTheme.textSecondary,
-                ),
-              ),
-            ],
-            if (networks != null && networks.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                'Network: ${networks.join(', ')}',
-                style: const TextStyle(
-                  fontFamily: 'SFProText',
-                  fontSize: 13,
-                  color: AppTheme.textMuted,
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            const Divider(color: AppTheme.bgMuted, height: 1),
-            const SizedBox(height: 10),
-            const Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Season & Episode Guide',
-                  style: TextStyle(
-                    fontFamily: 'SFProText',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.accentPrimary,
-                  ),
-                ),
-                Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  size: 14,
-                  color: AppTheme.accentPrimary,
-                ),
-              ],
-            ),
           ],
         ),
       ),
-    );
-  }
-}
-
-// ── In-App Trailer Player Sheet ──────────────────────────────────────────────
-
-class _InAppTrailerSheet extends StatefulWidget {
-  final String videoId;
-  const _InAppTrailerSheet({required this.videoId});
-
-  @override
-  State<_InAppTrailerSheet> createState() => _InAppTrailerSheetState();
-}
-
-class _InAppTrailerSheetState extends State<_InAppTrailerSheet> {
-  late YoutubePlayerController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = YoutubePlayerController.fromVideoId(
-      videoId: widget.videoId,
-      autoPlay: true,
-      params: const YoutubePlayerParams(
-        showControls: true,
-        showFullscreenButton: false,
+      SizedBox(
+        height: 180,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+          itemCount: _relatedItems.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (context, index) {
+            final related = _relatedItems[index];
+            return PosterButton(
+              related,
+              onTap: () => context.push('/movie/${related.id}', extra: related),
+            );
+          },
+        ),
       ),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.close();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom + 16,
-        top: 12,
-        left: 12,
-        right: 12,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 36,
-            height: 4,
-            decoration: BoxDecoration(
-              color: AppTheme.textMuted.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: YoutubePlayer(
-              controller: _controller,
-              aspectRatio: 16 / 9,
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Where to Watch section widget ────────────────────────────────────────────
-
-class _WatchProviderSection extends StatefulWidget {
-  final Map<String, List<String>> providers;
-  final String? providerLink;
-
-  const _WatchProviderSection({required this.providers, this.providerLink});
-
-  @override
-  State<_WatchProviderSection> createState() => _WatchProviderSectionState();
-}
-
-class _WatchProviderSectionState extends State<_WatchProviderSection> {
-  String? _clickedProvider;
-
-  static const _typeLabels = {
-    'flatrate': 'Stream',
-    'rent': 'Rent',
-    'buy': 'Buy',
-  };
-
-  static const _typeColors = {
-    'flatrate': AppTheme.accentPrimary,
-    'rent': Color(0xFF6B8AFF),
-    'buy': Color(0xFF9B6BFF),
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final type in ['flatrate', 'rent', 'buy'])
-          if (widget.providers.containsKey(type)) ...[
-            Row(
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: _typeColors[type],
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  _typeLabels[type]!,
-                  style: TextStyle(
-                    fontFamily: 'SFProText',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: _typeColors[type],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: widget.providers[type]!
-                  .map(
-                    (name) {
-                      final isClicked = _clickedProvider == name;
-                      return Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () async {
-                            if (widget.providerLink != null) {
-                              HapticFeedback.lightImpact();
-                              setState(() => _clickedProvider = name);
-                              
-                              showCustomSnackBar(
-                                context,
-                                message: 'Opening $name...',
-                                isSuccess: true,
-                                duration: const Duration(seconds: 2),
-                              );
-                              
-                              final uri = Uri.parse(widget.providerLink!);
-                              if (await canLaunchUrl(uri)) {
-                                await launchUrl(uri);
-                              }
-                            }
-                          },
-                          borderRadius: BorderRadius.circular(8),
-                          splashColor: _typeColors[type]?.withValues(alpha: 0.2),
-                          highlightColor: _typeColors[type]?.withValues(alpha: 0.1),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isClicked ? _typeColors[type] : AppTheme.bgSurface,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: widget.providerLink != null
-                                    ? _typeColors[type]?.withValues(alpha: isClicked ? 1.0 : 0.3) ?? AppTheme.bgMuted
-                                    : AppTheme.bgMuted,
-                              ),
-                            ),
-                            child: Text(
-                              name,
-                              style: TextStyle(
-                                fontFamily: 'SFProText',
-                                fontSize: 13,
-                                fontWeight: isClicked ? FontWeight.w700 : FontWeight.w500,
-                                color: isClicked ? AppTheme.textInverse : AppTheme.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  )
-                  .toList(),
-            ),
-            const SizedBox(height: 16),
-          ],
-      ],
-    );
+    ];
   }
 }

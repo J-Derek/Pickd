@@ -1,6 +1,5 @@
 import 'movie_model.dart';
 import 'tv_model.dart';
-import '../config/env.dart';
 
 /// A sealed class representing any swipeable media item — either a Movie or a TV Series.
 ///
@@ -74,6 +73,12 @@ sealed class MediaItem {
         TvItem(:final show) => show.voteAverage,
       };
 
+  /// How many people rated it on TMDB, null when unknown.
+  int? get voteCount => switch (this) {
+        MovieItem(:final movie) => movie.voteCount,
+        TvItem(:final show) => show.voteCount,
+      };
+
   double get popularity => switch (this) {
         MovieItem(:final movie) => movie.popularity,
         TvItem(:final show) => show.popularity,
@@ -104,20 +109,6 @@ sealed class MediaItem {
         TvItem(:final show) => show.isHiddenGem,
       };
 
-  String? get watchProviderLogoUrl {
-    final path = switch (this) {
-      MovieItem(:final movie) => movie.watchProviderLogoPath,
-      TvItem(:final show) => show.watchProviderLogoPath,
-    };
-    if (path == null) return null;
-    return '${Env.tmdbImageBaseW500}$path';
-  }
-
-  String? get watchProviderLink => switch (this) {
-        MovieItem(:final movie) => movie.watchProviderLink,
-        TvItem(:final show) => show.watchProviderLink,
-      };
-
   /// The display year — release year for movies, air year for TV shows.
   int get year => switch (this) {
         MovieItem(:final movie) => movie.releaseYear,
@@ -135,6 +126,17 @@ sealed class MediaItem {
         MovieItem() => null,
         TvItem(:final show) => show.numberOfSeasons,
       };
+
+  /// How long it is: a film's minutes or a show's seasons, empty when unknown.
+  String get lengthLabel {
+    final count = switch (this) {
+      MovieItem(:final movie) => movie.runtime ?? 0,
+      TvItem(:final show) => show.numberOfSeasons ?? 0,
+    };
+    if (count <= 0) return '';
+    if (isMovie) return '$count min';
+    return '$count ${count == 1 ? 'season' : 'seasons'}';
+  }
 
   int? get numberOfEpisodes => switch (this) {
         MovieItem() => null,

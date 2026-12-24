@@ -1,14 +1,73 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../config/env.dart';
 import '../models/media_item.dart';
 import '../models/movie_model.dart';
 import '../models/tv_model.dart';
 import '../models/tv_season_model.dart';
+import 'taste_profile.dart';
+
+/// A YouTube video (trailer, teaser, clip) returned by TMDB.
+class MediaVideo {
+  final String key;
+  final String name;
+  final String type;
+  final bool official;
+
+  const MediaVideo({
+    required this.key,
+    required this.name,
+    required this.type,
+    this.official = false,
+  });
+
+  String get thumbnailUrl => 'https://img.youtube.com/vi/$key/hqdefault.jpg';
+}
+
+typedef CreditPerson = ({int? id, String name});
+typedef CastMember = ({int? id, String name, String character, String? photoUrl});
+
+class MediaCredits {
+  final String? director;
+  final List<CreditPerson> directors;
+  final List<CastMember> cast;
+
+  const MediaCredits({
+    this.director,
+    this.directors = const [],
+    this.cast = const [],
+  });
+
+  factory MediaCredits.fromJson(Map<String, dynamic> json) {
+    final directors = [
+      for (final c in json['crew'] as List? ?? const [])
+        if (c['job'] == 'Director' && c['name'] is String)
+          (id: (c['id'] as num?)?.toInt(), name: c['name'] as String),
+    ];
+    return MediaCredits(
+      director: directors.isEmpty
+          ? null
+          : directors.map((d) => d.name).join(', '),
+      directors: directors,
+      cast: [
+        for (final c in (json['cast'] as List? ?? const []).take(10))
+          (
+            id: (c['id'] as num?)?.toInt(),
+            name: c['name'] as String? ?? '',
+            character: c['character'] as String? ?? '',
+            photoUrl: c['profile_path'] == null
+                ? null
+                : '${Env.tmdbImageBaseW185}${c['profile_path']}',
+          ),
+      ],
+    );
+  }
+}
 
 /// All TMDB API calls. Direct client-to-API, no backend.
 class TmdbService {
-  static final _dio = Dio(
+  static Dio _dio = Dio(
     BaseOptions(
       baseUrl: Env.tmdbBaseUrl,
       connectTimeout: const Duration(seconds: 10),
@@ -20,11 +79,34 @@ class TmdbService {
     ),
   )..interceptors.addAll([
       _CacheInterceptor(),
-      LogInterceptor(responseBody: false),
+      // Debug builds only, and never the headers: they hold the access token.
+      if (kDebugMode)
+        LogInterceptor(requestHeader: false, responseBody: false),
     ]);
 
+  @visibleForTesting
+  static Dio get client => _dio;
+
+  /// Returns true when TMDB responds to a live request; false when unreachable.
+  static Future<bool> isReachable() async {
+    try {
+      await _dio.get(
+        '/configuration',
+        options: Options(
+          extra: const {'noCache': true},
+          validateStatus: (_) => true,
+        ),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Search movies and TV series by title — used in taste profile onboarding.
-  static Future<List<MediaItem>> searchMulti(String query) async {
+  /// With [failOnError], a failed request throws; otherwise it reads as no results.
+  static Future<List<MediaItem>> searchMulti(String query,
+      {bool failOnError = false}) async {
     if (query.trim().isEmpty) return [];
     try {
       final response = await _dio.get(
@@ -48,6 +130,7 @@ class TmdbService {
       }
       return out.take(8).toList();
     } catch (e) {
+      if (failOnError) rethrow;
       return [];
     }
   }
@@ -86,6 +169,29 @@ class TmdbService {
     }
   }
 
+  /// Replaces the HTTP client. Tests use it to answer without the network.
+  @visibleForTesting
+  static void useClient(Dio client) => _dio = client;
+
+  /// Keywords and credits of a title in one call, for the taste engine.
+  static Future<SeedDetails?> getSeedDetails(int id, {required bool isTv}) async {
+    try {
+      final response = await _dio.get(
+        '/${isTv ? 'tv' : 'movie'}/$id',
+        queryParameters: {
+          'language': 'en-US',
+          'append_to_response': 'keywords,credits',
+        },
+      );
+      return SeedDetails.fromJson(
+        response.data as Map<String, dynamic>,
+        isTv: isTv,
+      );
+    } catch (e) {
+      return null;
+    }
+  }
+
   /// Discover movies by genre IDs with optional filters.
   static Future<List<MovieModel>> discoverMovies({
     required List<int> genreIds,
@@ -93,6 +199,13 @@ class TmdbService {
     int? maxYear,
     int? minYear,
     int page = 1,
+    bool failOnError = false,
+    List<int> keywordIds = const [],
+    String? allGenres,
+    List<int> peopleIds = const [],
+    List<int>? watchProviderIds,
+    String? watchRegion,
+    int? maxRuntimeMinutes,
   }) async {
     try {
       final params = <String, dynamic>{
@@ -105,6 +218,24 @@ class TmdbService {
 
       if (genreIds.isNotEmpty) {
         params['with_genres'] = genreIds.join('|');
+      }
+      if (allGenres != null) {
+        // A comma asks for all of them together; the best known come first.
+        params['with_genres'] = allGenres;
+        if (maxPopularity == null) params['sort_by'] = 'vote_count.desc';
+      }
+      if (keywordIds.isNotEmpty) {
+        params['with_keywords'] = keywordIds.join('|');
+      }
+      if (watchProviderIds != null && watchProviderIds.isNotEmpty) {
+        params['with_watch_providers'] = watchProviderIds.join('|');
+        params['watch_region'] = watchRegion ?? 'US';
+      }
+      if (maxRuntimeMinutes != null) {
+        params['with_runtime.lte'] = maxRuntimeMinutes;
+      }
+      if (peopleIds.isNotEmpty) {
+        params['with_people'] = peopleIds.join('|');
       }
       if (maxYear != null) {
         params['primary_release_date.lte'] = '$maxYear-12-31';
@@ -123,6 +254,7 @@ class TmdbService {
           .map((m) => MovieModel.fromJson(m as Map<String, dynamic>))
           .toList();
     } catch (e) {
+      if (failOnError) rethrow;
       return [];
     }
   }
@@ -150,15 +282,24 @@ class TmdbService {
     }
   }
 
+  /// The title's IMDb id, or null when it has none or the call fails.
+  static Future<String?> getImdbId(int id, {required bool isTv}) async {
+    try {
+      final response =
+          await _dio.get('/${isTv ? 'tv' : 'movie'}/$id/external_ids');
+      final imdbId = response.data['imdb_id'] as String?;
+      return imdbId == null || imdbId.isEmpty ? null : imdbId;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Get the full movie detail.
   static Future<MovieModel?> getMovieDetails(int movieId) async {
     try {
       final response = await _dio.get(
         '/movie/$movieId',
-        queryParameters: {
-          'language': 'en-US',
-          'append_to_response': 'watch/providers',
-        },
+        queryParameters: {'language': 'en-US'},
       );
       return MovieModel.fromJson(response.data as Map<String, dynamic>);
     } catch (e) {
@@ -171,14 +312,47 @@ class TmdbService {
     try {
       final response = await _dio.get(
         '/tv/$seriesId',
-        queryParameters: {
-          'language': 'en-US',
-          'append_to_response': 'watch/providers',
-        },
+        queryParameters: {'language': 'en-US'},
       );
       return TvModel.fromJson(response.data as Map<String, dynamic>);
     } catch (e) {
       return null;
+    }
+  }
+
+  /// Fetch up to 5 YouTube videos for a movie or TV series, official trailers first.
+  static Future<List<MediaVideo>> getVideos(int id,
+      {required bool isTv}) async {
+    try {
+      final response = await _dio.get(
+        '/${isTv ? 'tv' : 'movie'}/$id/videos',
+        queryParameters: {'language': 'en-US'},
+      );
+      final results = response.data['results'] as List? ?? const [];
+      final videos = results
+          .where((v) =>
+              v['site'] == 'YouTube' &&
+              v['key'] is String &&
+              (v['key'] as String).isNotEmpty)
+          .map((v) => MediaVideo(
+                key: v['key'] as String,
+                name: (v['name'] as String?) ?? 'Video',
+                type: (v['type'] as String?) ?? 'Clip',
+                official: v['official'] == true,
+              ))
+          .toList();
+      int rank(MediaVideo v) {
+        if (v.type == 'Trailer' && v.official) return 0;
+        if (v.type == 'Trailer') return 1;
+        if (v.type == 'Teaser') return 2;
+        if (v.type == 'Clip') return 3;
+        return 4;
+      }
+
+      videos.sort((a, b) => rank(a).compareTo(rank(b)));
+      return videos.take(5).toList();
+    } catch (e) {
+      return const [];
     }
   }
 
@@ -309,6 +483,12 @@ class TmdbService {
     int? maxYear,
     int? minYear,
     int page = 1,
+    bool failOnError = false,
+    List<int> keywordIds = const [],
+    String? allGenres,
+    List<int>? watchProviderIds,
+    String? watchRegion,
+    int? maxRuntimeMinutes,
   }) async {
     try {
       final params = <String, dynamic>{
@@ -321,6 +501,21 @@ class TmdbService {
 
       if (genreIds.isNotEmpty) {
         params['with_genres'] = genreIds.join('|');
+      }
+      if (allGenres != null) {
+        // A comma asks for all of them together; the best known come first.
+        params['with_genres'] = allGenres;
+        if (maxPopularity == null) params['sort_by'] = 'vote_count.desc';
+      }
+      if (keywordIds.isNotEmpty) {
+        params['with_keywords'] = keywordIds.join('|');
+      }
+      if (watchProviderIds != null && watchProviderIds.isNotEmpty) {
+        params['with_watch_providers'] = watchProviderIds.join('|');
+        params['watch_region'] = watchRegion ?? 'US';
+      }
+      if (maxRuntimeMinutes != null) {
+        params['with_runtime.lte'] = maxRuntimeMinutes;
       }
       if (maxYear != null) params['first_air_date.lte'] = '$maxYear-12-31';
       if (minYear != null) params['first_air_date.gte'] = '$minYear-01-01';
@@ -335,6 +530,7 @@ class TmdbService {
           .map((s) => TvModel.fromJson(s as Map<String, dynamic>))
           .toList();
     } catch (e) {
+      if (failOnError) rethrow;
       return [];
     }
   }
@@ -385,21 +581,84 @@ class TmdbService {
 
   // ─── Watch Providers (powered by JustWatch data via TMDB) ─────
 
-  /// Returns streaming provider info for a movie keyed by country code.
-  /// Example: `providers['US']` → list of provider names like ['Netflix', 'Hulu'].
+  /// The full record of a title that is only partly known.
+  static Future<MediaItem?> getFull(MediaItem item) async {
+    if (item.isTv) {
+      final show = await getTvDetails(item.id);
+      return show == null ? null : MediaItem.tv(show);
+    }
+    final movie = await getMovieDetails(item.id);
+    return movie == null ? null : MediaItem.movie(movie);
+  }
+
+  /// The director (movies only) and the ten main cast members.
+  static Future<MediaCredits> getCredits(int id, {required bool isTv}) async {
+    try {
+      final response = await _dio.get(
+        '/${isTv ? 'tv' : 'movie'}/$id/credits',
+        queryParameters: {'language': 'en-US'},
+      );
+      return MediaCredits.fromJson(response.data as Map<String, dynamic>);
+    } catch (e) {
+      return const MediaCredits();
+    }
+  }
+
+  /// The countries with streaming data as (code, name), in name order. Null when
+  /// TMDB cannot be reached.
+  static Future<List<(String, String)>?> getWatchRegions() async {
+    try {
+      final response = await _dio.get(
+        '/watch/providers/regions',
+        queryParameters: {'language': 'en-US'},
+      );
+      return [
+        for (final r in response.data['results'] as List)
+          (r['iso_3166_1'] as String, r['english_name'] as String),
+      ]..sort((a, b) => a.$2.compareTo(b.$2));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /// The streaming services of [region] as (id, name), in TMDB's display order.
+  /// Null when TMDB cannot be reached, empty when it lists none.
+  static Future<List<(int, String)>?> getRegionServices(String region) async {
+    try {
+      final response = await _dio.get(
+        '/watch/providers/movie',
+        queryParameters: {'language': 'en-US', 'watch_region': region},
+      );
+      int rank(dynamic p) =>
+          ((p['display_priorities']?[region] ?? p['display_priority'] ?? 9999)
+                  as num)
+              .toInt();
+      final found = [...response.data['results'] as List]
+        ..sort((a, b) => rank(a).compareTo(rank(b)));
+      return [
+        for (final p in found)
+          ((p['provider_id'] as num).toInt(), p['provider_name'] as String),
+      ];
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /// Where a movie can be watched in [region]: service names under flatrate,
+  /// rent and buy.
   static Future<Map<String, List<String>>> getMovieWatchProviders(
     int movieId, {
-    String region = 'US',
+    required String region,
   }) async {
     return _parseWatchProviders(
       await _fetchWatchProviders('/movie/$movieId/watch/providers', region),
     );
   }
 
-  /// Returns streaming provider info for a TV series keyed by country code.
+  /// Where a TV series can be watched in [region].
   static Future<Map<String, List<String>>> getTvWatchProviders(
     int seriesId, {
-    String region = 'US',
+    required String region,
   }) async {
     return _parseWatchProviders(
       await _fetchWatchProviders('/tv/$seriesId/watch/providers', region),
@@ -452,7 +711,7 @@ class _CacheInterceptor extends Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    if (options.method == 'GET') {
+    if (options.method == 'GET' && options.extra['noCache'] != true) {
       final key = options.uri.toString();
       final entry = _cache[key];
       if (entry != null && DateTime.now().difference(entry.timestamp).inMinutes < 5) {
@@ -471,7 +730,9 @@ class _CacheInterceptor extends Interceptor {
 
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
-    if (response.requestOptions.method == 'GET' && response.statusCode == 200) {
+    if (response.requestOptions.method == 'GET' &&
+        response.requestOptions.extra['noCache'] != true &&
+        response.statusCode == 200) {
       final key = response.requestOptions.uri.toString();
       if (_cache.length >= _maxCacheSize) {
         final oldest = _cache.entries.reduce((a, b) =>

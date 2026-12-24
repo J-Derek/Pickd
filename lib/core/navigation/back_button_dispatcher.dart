@@ -23,6 +23,7 @@ class PickdBackButtonDispatcher extends RootBackButtonDispatcher {
 
     // If on a sub-tab, navigate back to /swipe (Discover Home)
     if (location != '/swipe' && tabRoutes.contains(location)) {
+      FocusManager.instance.primaryFocus?.unfocus();
       router.go('/swipe');
       return true; // Handled! Prevents Android Activity exit
     }

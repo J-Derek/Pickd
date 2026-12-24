@@ -1,7 +1,7 @@
 name: pickd
 description: Stop scrolling. Start watching. Mood-based movie discovery.
 publish_to: none
-version: 1.0.0+1
+version: 2.0.0+5
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -27,9 +27,6 @@ dependencies:
   # UI / Animations
   flutter_card_swiper: ^7.0.1
   cached_network_image: ^3.3.1
-  shimmer: ^3.0.0
-  google_fonts: ^6.2.1
-
   # Platform
   url_launcher: ^6.2.6
 
@@ -37,11 +34,10 @@ dependencies:
   freezed_annotation: ^2.4.1
   json_annotation: ^4.9.0
   equatable: ^2.0.5
-  lucide_icons: ^0.257.0
+  lucide_icons_flutter: 4.0.5
   supabase_flutter: ^2.16.0
   youtube_player_flutter: ^10.0.1
-  open_mail_app: ^0.4.5
-  showcaseview: ^5.1.0
+  sentry_flutter: 10.4.0
 
 dev_dependencies:
   flutter_test:
@@ -60,28 +56,12 @@ flutter:
     - assets/images/
     - assets/logo.jpg
   fonts:
-    - family: SFProDisplay
+    - family: SofiaSans
       fonts:
-        - asset: assets/fonts/SF-Pro-Display-Regular.otf
-        - asset: assets/fonts/SF-Pro-Display-Medium.otf
-          weight: 500
-        - asset: assets/fonts/SF-Pro-Display-Semibold.otf
-          weight: 600
-        - asset: assets/fonts/SF-Pro-Display-Bold.otf
-          weight: 700
-        - asset: assets/fonts/SF-Pro-Display-Heavy.otf
-          weight: 800
-        - asset: assets/fonts/SF-Pro-Display-Black.otf
-          weight: 900
-    - family: SFProText
+        - asset: assets/fonts/SofiaSans.ttf
+    - family: SofiaSansExtraCondensed
       fonts:
-        - asset: assets/fonts/SF-Pro-Text-Regular.otf
-        - asset: assets/fonts/SF-Pro-Text-Medium.otf
-          weight: 500
-        - asset: assets/fonts/SF-Pro-Text-Semibold.otf
-          weight: 600
-        - asset: assets/fonts/SF-Pro-Text-Bold.otf
-          weight: 700
+        - asset: assets/fonts/SofiaSansExtraCondensed.ttf
 
 flutter_launcher_icons:
   android: "launcher_icon"

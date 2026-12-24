@@ -1,78 +1,95 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons/lucide_icons.dart';
-
-import 'package:showcaseview/showcaseview.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/config/app_theme.dart';
+import '../../core/services/hive_service.dart';
+import '../../core/services/update_service.dart';
+import '../../core/widgets/update_dialog.dart';
 
-/// Main shell with bottom navigation bar wrapping the tab screens.
-class MainShell extends StatelessWidget {
-  final Widget child;
+/// Grounded, edge-to-edge bottom navigation around the five main screens.
+/// Each tab keeps its own state, so switching tabs does not rebuild a screen.
+class MainShell extends StatefulWidget {
+  final StatefulNavigationShell navigationShell;
 
-  const MainShell({super.key, required this.child});
+  const MainShell({super.key, required this.navigationShell});
 
-  static const _tabs = ['/swipe', '/search', '/watchlist', '/gems', '/profile'];
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
 
-  int _currentIndex(BuildContext context) {
-    final location = GoRouterState.of(context).uri.path;
-    return _tabs.indexOf(location).clamp(0, _tabs.length - 1);
+class _MainShellState extends State<MainShell> {
+  static const _tabs = [
+    (LucideIcons.clapperboard, 'Discover'),
+    (LucideIcons.search, 'Search'),
+    (LucideIcons.bookmark, 'Watchlist'),
+    (LucideIcons.gem, 'Gems'),
+    (LucideIcons.user, 'Profile'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdate());
+  }
+
+  Future<void> _checkUpdate() async {
+    if (!HiveService.isPrefsOpen) return;
+    final info = await UpdateService.checkForUpdate();
+    if (info != null && mounted) {
+      await showUpdateDialog(context, info);
+    }
+  }
+
+  /// Leaving a tab closes its keyboard, since the tab stays alive behind it.
+  void _goTab(int index) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    widget.navigationShell.goBranch(index);
   }
 
   @override
   Widget build(BuildContext context) {
-    final index = _currentIndex(context);
+    final index = widget.navigationShell.currentIndex;
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (didPop, result) async {
+      onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         if (index != 0) {
-          context.go('/swipe');
+          _goTab(0);
           return;
         }
-        final confirm = await showDialog<bool>(
+        final leave = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            backgroundColor: AppTheme.bgElevated,
-            title: const Text('Exit Pickd?', style: TextStyle(color: Colors.white)),
-            content: const Text('Are you sure you want to leave?', style: TextStyle(color: AppTheme.textSecondary)),
+            title: const Text('Leave Pickd?'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('Cancel', style: TextStyle(color: AppTheme.textMuted)),
+                child: const Text('Stay'),
               ),
               TextButton(
                 onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Exit', style: TextStyle(color: AppTheme.accentPrimary)),
+                child: const Text('Leave'),
               ),
             ],
           ),
         );
-        if (confirm == true) {
-          SystemNavigator.pop();
-        }
+        if (leave == true) SystemNavigator.pop();
       },
       child: Scaffold(
-        backgroundColor: AppTheme.bgPrimary,
-        body: ShowCaseWidget(
-          builder: (context) => child,
-        ),
-        bottomNavigationBar: SafeArea(
-          child: Container(
-            height: 64,
-            decoration: const BoxDecoration(
-              color: AppTheme.bgPrimary,
-              border: Border(top: BorderSide(color: AppTheme.bgMuted, width: 1)),
-            ),
+        body: widget.navigationShell,
+        bottomNavigationBar: DecoratedBox(
+          decoration: const BoxDecoration(
+            color: AppTheme.bgPrimary,
+            border: Border(top: BorderSide(color: AppTheme.line, width: 0.75)),
+          ),
+          child: SafeArea(
+            top: false,
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _buildNavItem(context, 0, index, Icons.movie_filter_outlined, Icons.movie_filter, 'Discover'),
-                _buildNavItem(context, 1, index, LucideIcons.search, LucideIcons.search, 'Search'),
-                _buildNavItem(context, 2, index, Icons.bookmark_border, Icons.bookmark, 'Watchlist'),
-                _buildNavItem(context, 3, index, LucideIcons.gem, LucideIcons.gem, 'Gems'),
-                _buildNavItem(context, 4, index, Icons.person_outline, Icons.person, 'Profile'),
+                for (final (i, tab) in _tabs.indexed)
+                  Expanded(child: _item(context, tab, i, i == index)),
               ],
             ),
           ),
@@ -81,40 +98,56 @@ class MainShell extends StatelessWidget {
     );
   }
 
-  Widget _buildNavItem(BuildContext context, int itemIndex, int currentIndex, IconData icon, IconData activeIcon, String label) {
-    final isSelected = itemIndex == currentIndex;
-    final color = isSelected ? AppTheme.accentPrimary : AppTheme.textMuted;
-    
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => context.go(_tabs[itemIndex]),
-      child: SizedBox(
-        width: 64,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(isSelected ? activeIcon : icon, color: color, size: 24),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontFamily: 'SFProText',
-                fontSize: 10,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                color: color,
+  Widget _item(BuildContext context, (IconData, String) tab, int i,
+      bool selected) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          _goTab(i);
+        },
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedContainer(
+                duration: reduce
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                height: 2,
+                width: selected ? 20 : 0,
+                decoration: BoxDecoration(
+                  color: AppTheme.pick,
+                  borderRadius: BorderRadius.circular(1),
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              height: 3,
-              width: isSelected ? 16 : 0,
-              decoration: BoxDecoration(
-                color: AppTheme.accentPrimary,
-                borderRadius: BorderRadius.circular(2),
+              const SizedBox(height: 8),
+              Icon(
+                tab.$1,
+                size: 22,
+                color: selected ? AppTheme.textPrimary : AppTheme.textMuted,
               ),
-            ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                tab.$2,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textScaler: MediaQuery.textScalerOf(context)
+                    .clamp(maxScaleFactor: 1.2),
+                style: AppTheme.text(
+                  12,
+                  weight: selected ? 700 : 500,
+                  color: selected ? AppTheme.textPrimary : AppTheme.textMuted,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

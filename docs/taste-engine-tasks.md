@@ -1,0 +1,115 @@
+# Taste Engine & V2 Tasks
+
+> **Start with "Latest status" at the top of `taste-engine-handover.md`.** Beta 5 (rooms of 2 to 6 and four fixes) is reviewed, passed its live test and is merged into `dev` (pull request 17). **424/424** tests pass; `flutter analyze` shows only the 1 known `anonKey` info. Build 2.0.0+5 is published as `v2.0.0-beta.5`; next is the test on real phones.
+
+Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product roadmap is in [v2-roadmap-ideas.md](v2-roadmap-ideas.md).
+
+## Done
+
+- [x] Six faults from the phone test, plus six found in review (`331ff6d`)
+- [x] Picks learn from swipes, ratings and favourites
+- [x] Hidden gems no longer shows very famous films
+- [x] **Task 1 — Taste Engine v2** (`78ab49d`, `0d5cc8a`): favourite decay, hub dampening, safer surprises, faster page 1 (`<= 10` calls), `reasonFor` cleared on `page == 1`, verified with `tool/taste_compare`
+- [x] **Task 2 — Real phone test on `TECNO_BG7`**: tab switch keeps card, Details top bar under clock, fullscreen trailer `ROTATION_90` + Back -> `ROTATION_0`, PiP pop-out + resize, `Open in YouTube`, Close `X`, `Seen it`, `Undo`, offline search message, 30+ real swipes + page 2, `Leave Pickd?`, `Reset recommendations?` dialog, 0 Flutter crashes
+- [x] Trailer Error 152/153 fix (`origin: 'https://com.pickd.pickd'`, `privacyEnhancedMode: false`) + loading spinner + 10s timeout fallback replacing WebView (`b4fa37a`, `bd4f000`, `756f59a`) — verified `PlayerState.playing` on *Avengers: Doomsday* over VPN
+- [x] External TMDB links on Cast, Director, TV Creators, TV Network, Hero Poster, and Where to Watch chips (`63f7028`)
+- [x] In-app **How Pickd works** sheet in Profile + updated `README.md` (`235090a`)
+- [x] Merged `feature/taste-engine` into `dev` (`35c7747`, pushed `origin/dev`)
+- [x] **Phase A — Tier 2 Quick Wins** on `feature/v2-quick-wins` (`143f83a`, 90/90 tests, APK built 60.0 MB):
+  - [x] `#8` TV Commitment & Cliffhanger Badge
+  - [x] `#9` Watchlist Roulette ("Pick 1 For Me", 1-reroll cap)
+  - [x] `#7` "Watchable Tonight" Filter (`My Services` + `< 95m`)
+  - [x] `#10` "Spin a Deck From This Film" (`MicroDeckScreen`)
+
+## 0. `feature/trailer-controls` and trailer swipes
+
+- [x] Trailers open in full screen, with the upright view and small window one tap away (201/201 tests)
+- [ ] Phone check of full-screen opening (list in the handover)
+- [x] Film info, brightness and volume slides in the full-screen trailer
+- [x] Swipes on the video itself: left half brightness, right half volume (165/165 tests). A grey area in YouTube's rule on touch events (Required Minimum Functionality, "Mouseovers"), chosen knowingly by the user
+- [ ] Phone check of swipes on the video (list in the handover)
+- [x] Update checker and in-app updater
+- [x] Four review findings fixed (`4aa5a58`, `8a8b74f`, `8dde39b`, `c19a882`) and reviewed again by Claude Code
+- [x] Small cleanup (`f1a4edf`): two analyzer notes, outside tap during a download, late brightness reply. Reviewed by Claude Code
+- [x] Strengthen the outside-tap test and add a back-button check (143/143 tests pass)
+- [x] Rebuild the release APK after the cleanup
+- [ ] Phone test on `TECNO_BG7` (list in the handover)
+- [x] Merge into `dev` (pull request 6, `5f5c9c5`), published as pre-release `v2.0.0-beta.2`
+
+## 1. Phone check of Phase A
+
+- [x] Installed on `TECNO_BG7` and all four features checked
+- [x] Cast link opens TMDB in the browser
+- [x] Favourites are kept out of Discover
+- [x] Let people choose their country for streaming services (`fix/pre-release`)
+- [ ] Check on the phone: change the country, Apply, and look at Discover, Gems and "Where to watch"
+- [x] Leave shops such as "Apple TV Store" out of the service list (`69103f3`)
+- [ ] Count a swipe that starts within 0.2 seconds of the last one
+
+## 2. Task 3 — Signed-in test (needs 21's email and password)
+
+- [ ] Sign up from a guest and check that the picks carry over.
+- [ ] Sign out and in again, and on a cleared app: do the picks still match?
+- [x] Hidden gems read the account's lists too (`fix/pre-release`).
+- [x] Reset lasts after a restart for signed-in users (`fix/pre-release`).
+- [ ] Check both with a real account.
+
+## 3. Phase B — OMDb Multi-Source Ratings (`#1`)
+
+- [x] 21 opens the activation link in the OMDb email (key activated). The key is kept in `scripts/keys.local.json` (ignored by Git, as `run.ps1` is public).
+- [x] (`feature/omdb-ratings`, `2c8cfbc`) Look up the IMDb ID through TMDB (`tmdb_service.dart`) + cached `lib/core/services/omdb_service.dart`.
+- [x] (`feature/omdb-ratings`, `2c8cfbc`) Render **IMDb · Rotten Tomatoes · Metacritic** in a `CinemaSurface` strip on `MovieDetailScreen` (hidden gracefully when key is empty).
+- [x] Check real scores: confirmed outside the app on 23 December.
+- [ ] See the scores in the app on a phone.
+- [x] Merge `feature/omdb-ratings` into `dev` (pull request 7, `e7c1fcd`).
+
+## 4. Phase C — Tier 3 Flagship (`feature/v2-flagship`, after 21's yes)
+
+- [ ] `#11` **"Pick Together" Live Match Rooms** — Supabase Realtime Broadcast + Presence (0 new Postgres tables, 4-char code, guest-friendly). Plan reviewed and updated: `docs/pick-together-plan.md`. Started 23 December on `feature/pick-together` (user's go-ahead, before the phone test), merged into `dev` in pull request 13. Steps 1 to 4 of 5 done (299/299 tests); groups of 2 to 6 for beta 5 built on `feature/pick-together-groups` (324/324 tests, fake channel only, live checks open); the two-phone check is left.
+  - [x] Live room test on one computer against Supabase (23 December, `6e9a829`, 11/11 checks; details in the handover)
+  - [ ] Test on two real phones
+  - [x] Beta 4 stays at two people; the full-room message says groups are coming
+  - [ ] Not tried live: a connection that drops repeatedly, and recording refusals from the server
+- [ ] `#13` **Shareable 9:16 Cinema DNA Card** — `RepaintBoundary.toImage` (ask 21 before adding `share_plus` + `path_provider`).
+- [x] (`9f9eba1`) `#12` **Hold-to-Peek Quick Preview** — instant darkroom preview sheet (backdrop, 2-line hook, streaming badges, runtime/commitment badge, 1-tap `Play trailer`) instead of WebView-in-swiper.
+- [x] (`9f9eba1`, `4aa5a58`) `#14` **Offline Deck Pre-Cache** — Hive snapshot of the latest deck (up to 25 cards, 20 in practice).
+  - [ ] Not built: poster warm-up and offline save queue.
+
+## Speed fixes (23 December, pull request 8)
+
+- [x] Glow baked once, images decoded to size, next posters loaded early, fewer rebuilds, faster history reads, parallel start-up, token out of debug logs.
+- [x] Review and merge into `dev`.
+- [ ] Phone check on `TECNO_BG7`: smoothness, glow, poster sharpness, start-up and first deck load.
+- [ ] Not built: show the saved deck while a new one loads, and stop one slow request holding up the deck.
+
+## Crash reports (Sentry, 23 December)
+
+- [x] Crash and app-not-responding reports only, cleaned before sending; one test event accepted
+- [x] Review and merge `claude/sentry-crash-reports-c4bf8a` (pull request 10, `9cf9e06`)
+- [x] Beta 3 (`v2.0.0-beta.3`, build 2.0.0+3) published as a pre-release; download checked
+- [x] On the Sentry site: the test event arrived clean
+- [ ] On the Sentry site: turn on "Prevent Storing of IP Addresses" (still off, the user decides)
+- [ ] Phone check: the app starts as fast as before, a forced crash arrives, being offline sends nothing
+
+## Lag fixes (23 December, branch `claude/lag-hunt-0d7e61`)
+
+- [x] Find why it still lags (findings in the handover)
+- [x] Fewer repaints (details scroll, card drag), quick swipes count, shorter picture fades, old glow dropped, swipe history kept in memory, emulator code out of the release APK
+- [ ] Measure on the phone, Impeller against Skia (two test apps ready; 21 agreed, waiting for the phone by cable)
+- [ ] Phone check of the fixes after a build (list in the handover)
+- [x] Review and merge into `dev` (pull request 12)
+
+## Beta 5 fixes (24 December, branch `feature/beta-5-fixes`)
+
+- [x] Edit beside YOUR TOP 3, one name per thing, swipe down does nothing, small and faint text
+- [ ] Review and merge (together with the groups branch)
+- [ ] Phone check: edit favourites, drag a card down, read the details screen over a bright poster
+
+## 5. Release (only when 21 says so)
+
+- [x] Merge `feature/v2-quick-wins` into `dev`
+- [x] 21 backed up the signing key file
+- [ ] 21 confirms the signing key password is kept somewhere safe
+- [ ] Publish 2.0.0 on GitHub (the file must be named `app-release.apk`)
+- [ ] Merge `dev` into `main`
+- [ ] New TMDB key, and ask TMDB about its terms

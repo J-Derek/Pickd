@@ -1,21 +1,19 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_card_swiper/flutter_card_swiper.dart';
-import 'package:go_router/go_router.dart';
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/models/media_item.dart';
-import '../../../core/services/hive_service.dart';
 import '../../../core/services/discovery_service.dart';
+import '../../../core/services/hive_service.dart';
 import '../../../core/services/supabase_auth_service.dart';
 import '../../../core/services/supabase_db_service.dart';
+import '../../../core/widgets/media_deck.dart';
+import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/shimmer_card.dart';
-import '../../watchlist/providers/watchlist_provider.dart';
-import '../../../core/widgets/genre_chip.dart';
+import '../../../core/widgets/state_message.dart';
+import '../../swipe/providers/swipe_provider.dart';
 
 class GemsScreen extends ConsumerStatefulWidget {
   const GemsScreen({super.key});
@@ -25,10 +23,13 @@ class GemsScreen extends ConsumerStatefulWidget {
 }
 
 class _GemsScreenState extends ConsumerState<GemsScreen> {
-  final CardSwiperController _swiperController = CardSwiperController();
   List<MediaItem> _gems = [];
   bool _loading = true;
   String? _error;
+  int _page = 1;
+  // Counts reloads, so a late answer never replaces a newer list.
+  int _load = 0;
+  List<Map<String, dynamic>> _accountRows = const [];
 
   @override
   void initState() {
@@ -36,531 +37,174 @@ class _GemsScreenState extends ConsumerState<GemsScreen> {
     _loadGems();
   }
 
-  @override
-  void dispose() {
-    _swiperController.dispose();
-    super.dispose();
+  Future<List<MediaItem>> _fetch(int page) async {
+    final profile = HiveService.getProfile();
+    final user = ref.read(currentUserProvider);
+    var seenKeys = HiveService.getSwipedKeys();
+    if (user != null) {
+      try {
+        seenKeys = {
+          ...seenKeys,
+          ...await ref
+              .read(supabaseDbServiceProvider)
+              .getSwipedMediaKeys(user.id),
+        };
+      } catch (e) {
+        debugPrint(
+            'Supabase gems seen-keys fetch failed, using local Hive: $e');
+      }
+    }
+    return DiscoveryService.buildDeck(
+      tasteSeedMovieIds: profile.tasteSeedMovieIds,
+      tasteSeedTvIds: profile.tasteSeedTvIds,
+      moodIds: profile.selectedMoodIds,
+      gemsMode: true,
+      page: page,
+      seenKeys: seenKeys,
+      accountRows: _accountRows,
+    );
   }
 
   Future<void> _loadGems() async {
+    final load = ++_load;
     setState(() {
       _loading = true;
       _error = null;
+      _page = 1;
     });
     try {
-      final profile = HiveService.getProfile();
-      final user = ref.read(currentUserProvider);
-      
-      Set<String> seenKeys = HiveService.getSwipedKeys();
-      if (user != null) {
-        try {
-          final supabaseKeys = await ref.read(supabaseDbServiceProvider).getSwipedMediaKeys(user.id);
-          seenKeys = {...seenKeys, ...supabaseKeys};
-        } catch (e) {
-          debugPrint('Supabase gems seen-keys fetch failed, using local Hive: $e');
-        }
-      }
-      
-      final gems = await DiscoveryService.buildDeck(
-        tasteSeedMovieIds: profile.tasteSeedMovieIds,
-        tasteSeedTvIds: profile.tasteSeedTvIds,
-        moodIds: profile.selectedMoodIds,
-        gemsMode: true,
-        seenKeys: seenKeys,
-      );
-      if (mounted) {
-        setState(() {
-          _gems = gems;
-          _loading = false;
-        });
-      }
+      final rows = await ref.read(swipeDeckProvider.notifier).accountLikes();
+      if (!mounted || load != _load) return;
+      _accountRows = rows;
+      final gems = await _fetch(1);
+      if (!mounted || load != _load) return;
+      setState(() {
+        _gems = gems;
+        _loading = false;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = 'Could not load gems. Tap to retry.';
-          _loading = false;
-        });
-      }
+      if (!mounted || load != _load) return;
+      setState(() {
+        _error = 'Check your connection and try again.';
+        _loading = false;
+      });
     }
   }
 
   Future<void> _loadMoreGems() async {
+    final load = _load;
     try {
-      final profile = HiveService.getProfile();
-      final user = ref.read(currentUserProvider);
-      
-      Set<String> seenKeys = HiveService.getSwipedKeys();
-      if (user != null) {
-        try {
-          final supabaseKeys = await ref.read(supabaseDbServiceProvider).getSwipedMediaKeys(user.id);
-          seenKeys = {...seenKeys, ...supabaseKeys};
-        } catch (e) {
-          debugPrint('Supabase gems loadMore seen-keys fetch failed, using local Hive: $e');
-        }
-      }
-      
-      final newGems = await DiscoveryService.buildDeck(
-        tasteSeedMovieIds: profile.tasteSeedMovieIds,
-        tasteSeedTvIds: profile.tasteSeedTvIds,
-        moodIds: profile.selectedMoodIds,
-        gemsMode: true,
-        seenKeys: seenKeys,
-      );
-      if (mounted) {
-        setState(() {
-          final existingKeys = _gems.map((e) => e.mediaKey).toSet();
-          _gems.addAll(newGems.where((g) => !existingKeys.contains(g.mediaKey)));
-        });
-      }
+      final more = await _fetch(++_page);
+      if (!mounted || load != _load) return;
+      final shown = _gems.map((g) => g.mediaKey).toSet();
+      setState(
+          () => _gems.addAll(more.where((g) => !shown.contains(g.mediaKey))));
     } catch (e) {
       // Ignore background load errors
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.bgPrimary,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Row(
-                          children: [
-                            Text(
-                              'Hidden Gems',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                                color: AppTheme.textPrimary,
-                                letterSpacing: -1,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Under-the-radar picks. Popularity < 30, before 2020.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                  Material(
-                    color: AppTheme.bgSurface,
-                    shape: Border.all(color: AppTheme.bgMuted, width: 2),
-                    child: InkWell(
-                      onTap: _loadGems,
-                      child: const SizedBox(
-                        width: 40,
-                        height: 40,
-                        child: Icon(
-                          LucideIcons.refreshCw,
-                          color: AppTheme.textSecondary,
-                          size: 20,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            Expanded(child: _buildBody()),
-            if (!_loading && _gems.isNotEmpty)
-              _ActionButtons(controller: _swiperController),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
+  SwipeAction _actionFor(CardSwiperDirection direction) =>
+      direction == CardSwiperDirection.right
+          ? SwipeAction.save
+          : SwipeAction.skip;
+
+  void _onSwipe(MediaItem item, CardSwiperDirection direction) {
+    ref.read(swipeDeckProvider.notifier).record(item, _actionFor(direction));
+    if (_gems.length - _gems.indexOf(item) <= 5) _loadMoreGems();
   }
 
-  Widget _buildBody() {
-    if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-        child: ShimmerCard(
-          width: double.infinity,
-          height: double.infinity,
-          borderRadius: 0,
-        ),
-      );
-    }
-
-    if (_error != null) {
-      return Center(
-        child: GestureDetector(
-          onTap: _loadGems,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 12),
-              Text(_error!, style: Theme.of(context).textTheme.bodyMedium),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (_gems.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(LucideIcons.search, size: 48, color: AppTheme.textMuted),
-            const SizedBox(height: 12),
-            Text(
-              'No gems found for your taste.\nTry adjusting your mood.',
-              style: Theme.of(context).textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      );
-    }
-
-    return CardSwiper(
-      controller: _swiperController,
-      cardsCount: _gems.length,
-      numberOfCardsDisplayed: _gems.length >= 3 ? 3 : _gems.length,
-      allowedSwipeDirection:
-          const AllowedSwipeDirection.only(left: true, right: true),
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-      scale: 0.92,
-      cardBuilder: (context, index, percentX, percentY) {
-        if (index >= _gems.length) return const SizedBox.shrink();
-        final movie = _gems[index];
-        return GestureDetector(
-          onTap: () =>
-              context.push('/movie/${movie.id}', extra: movie),
-          child: _GemCard(movie: movie, percentX: percentX.toDouble()),
-        );
-      },
-      onSwipe: (prev, curr, dir) {
-        if (prev >= _gems.length) return true;
-        final movie = _gems[prev];
-        if (dir == CardSwiperDirection.right) {
-          switch (movie) {
-            case MovieItem(:final movie):
-              ref.read(watchlistProvider.notifier).add(movie);
-            case TvItem(:final show):
-              ref.read(watchlistProvider.notifier).addTv(show);
-          }
-          HapticFeedback.mediumImpact();
-        } else {
-          HapticFeedback.lightImpact();
-        }
-        final currentIndex = curr ?? prev + 1;
-        if (_gems.length - currentIndex < 5) _loadMoreGems();
-        return true;
-      },
-    );
-  }
-}
-
-class _GemCard extends StatelessWidget {
-  final MediaItem movie;
-  final double percentX;
-
-  const _GemCard({required this.movie, required this.percentX});
+  void _onUndo(MediaItem item, CardSwiperDirection direction) =>
+      ref.read(swipeDeckProvider.notifier).forget(item, _actionFor(direction));
 
   @override
   Widget build(BuildContext context) {
-    final opacity = (percentX.abs() / 100).clamp(0.0, 1.0);
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: AppTheme.cardShadow,
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            movie.posterPath != null
-                ? CachedNetworkImage(
-                    imageUrl: movie.posterUrl,
-                    fit: BoxFit.cover,
-                  )
-                : Container(color: AppTheme.bgSurface),
-            // Bottom gradient overlay
-            const Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: AppTheme.cardBottomGradient,
-                ),
-              ),
-            ),
-            if (percentX > 0)
-              Positioned(
-                top: 24,
-                left: 24,
-                child: Opacity(
-                  opacity: opacity,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        color: AppTheme.accentPrimary,
-                        width: 2.5,
-                      ),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text(
-                      'WATCH',
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.accentPrimary,
-                        letterSpacing: 2,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            if (percentX < 0)
-              Positioned(
-                top: 24,
-                right: 24,
-                child: Opacity(
-                  opacity: opacity,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        color: AppTheme.accentSecondary,
-                        width: 2.5,
-                      ),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text(
-                      'SKIP',
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.accentSecondary,
-                        letterSpacing: 2,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+    // Only taste, mood, age-filter and reset changes bump this; a tab switch does not.
+    ref.listen<int>(gemsRefreshProvider, (_, __) => _loadGems());
+    final header = Padding(
+      padding:
+          const EdgeInsets.fromLTRB(AppTheme.gutter, 8, AppTheme.gutter, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
                   children: [
-                    if (movie.genreIds.isNotEmpty)
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: movie.genreIds.take(3)
-                            .map((id) => GenreChip(genreId: id))
-                            .toList(),
-                      ),
-                    const SizedBox(height: 8),
-                    Text(
-                      movie.title,
-                      style: const TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Text(
-                          '${movie.year}',
-                          style: const TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 13,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        const Icon(LucideIcons.star,
-                            color: AppTheme.accentPrimary, size: 16),
-                        const SizedBox(width: 4),
-                        Text(
-                          movie.voteAverage.toStringAsFixed(1),
-                          style: const TextStyle(
-                            fontFamily: 'JetBrains Mono',
-                            fontSize: 13,
-                            color: AppTheme.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
+                    const Icon(LucideIcons.gem, size: 12, color: AppTheme.pick),
+                    const SizedBox(width: 6),
+                    Text('UNDER-THE-RADAR', style: AppTheme.kicker()),
                   ],
                 ),
+                const SizedBox(height: 2),
+                Text('Hidden gems', style: AppTheme.title(32)),
+              ],
+            ),
+          ),
+          Tooltip(
+            message: 'Find new gems',
+            child: BouncyTap(
+              onTap: _loading ? null : _loadGems,
+              haptic: TapHaptic.light,
+              child: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: AppTheme.bgSurface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.line),
+                ),
+                child: Icon(
+                  LucideIcons.refreshCw,
+                  size: 18,
+                  color: _loading ? AppTheme.textMuted : AppTheme.textPrimary,
+                ),
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (!_loading && _error == null && _gems.isNotEmpty) {
+      return Scaffold(
+        body: MediaDeck(
+          header: header,
+          items: _gems,
+          onSwipe: _onSwipe,
+          onUndo: _onUndo,
+          end: StateMessage(
+            title: 'That is every gem for now',
+            message: 'Look again for more films most people missed.',
+            actionLabel: 'Find more',
+            onAction: _loadGems,
+          ),
+        ),
+      );
+    }
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            header,
+            Expanded(
+              child: _loading
+                  ? const DeckSkeleton()
+                  : StateMessage(
+                      title: _error == null
+                          ? 'No gems to show'
+                          : 'Gems did not load',
+                      message: _error ??
+                          'Check your connection, or pick a different mood on Discover.',
+                      actionLabel: 'Try again',
+                      onAction: _loadGems,
+                    ),
             ),
           ],
         ),
       ),
     );
   }
-}
-
-class _ActionButtons extends StatelessWidget {
-  final CardSwiperController controller;
-
-  const _ActionButtons({required this.controller});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          // Undo (Small)
-          _LabeledGlassButton(
-            onTap: () {
-              HapticFeedback.lightImpact();
-              controller.undo();
-            },
-            size: 52,
-            icon: Icons.undo_rounded,
-            iconColor: AppTheme.textMuted,
-            label: 'UNDO',
-          ),
-          
-          // Skip / X (Large)
-          _LabeledGlassButton(
-            onTap: () {
-              HapticFeedback.lightImpact();
-              controller.swipe(CardSwiperDirection.left);
-            },
-            size: 72,
-            icon: Icons.close_rounded,
-            iconColor: AppTheme.accentSecondary,
-            label: 'SKIP',
-          ),
-
-          // Like / Heart (Large FAB)
-          _LabeledGlassButton(
-            onTap: () {
-              HapticFeedback.mediumImpact();
-              controller.swipe(CardSwiperDirection.right);
-            },
-            size: 72,
-            icon: Icons.favorite_rounded,
-            iconColor: AppTheme.gemsColor,
-            label: 'LIKE',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LabeledGlassButton extends StatefulWidget {
-  final VoidCallback onTap;
-  final double size;
-  final IconData icon;
-  final Color iconColor;
-  final String label;
-  final List<BoxShadow>? boxShadow;
-
-  const _LabeledGlassButton({
-    required this.onTap,
-    required this.size,
-    required this.icon,
-    required this.iconColor,
-    required this.label,
-    this.boxShadow,
-  });
-
-  @override
-  State<_LabeledGlassButton> createState() => _LabeledGlassButtonState();
-}
-
-class _LabeledGlassButtonState extends State<_LabeledGlassButton> {
-  bool _isPressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _isPressed = true),
-      onTapUp: (_) {
-        setState(() => _isPressed = false);
-        widget.onTap();
-      },
-      onTapCancel: () => setState(() => _isPressed = false),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            width: widget.size,
-            height: widget.size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: widget.boxShadow,
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(widget.size / 2),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: AppTheme.glassBlur, sigmaY: AppTheme.glassBlur),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  decoration: BoxDecoration(
-                    color: _isPressed 
-                        ? widget.iconColor.withValues(alpha: 0.3) 
-                        : AppTheme.glassBackground,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: _isPressed ? widget.iconColor : AppTheme.glassBorder, 
-                      width: 1.5,
-                    ),
-                  ),
-                  child: Icon(
-                    widget.icon, 
-                    color: _isPressed ? widget.iconColor : AppTheme.textMuted, 
-                    size: widget.size * 0.45,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            widget.label,
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: _isPressed ? widget.iconColor : AppTheme.textMuted,
-              letterSpacing: 1.0,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
 }

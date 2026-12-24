@@ -28,5 +28,9 @@ $Args += "--dart-define=TMDB_TOKEN=eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiI5ODEwZWZkZTMw
 $Args += "--dart-define=SUPABASE_URL=https://ludhagtgszsaexhfgpcl.supabase.co"
 $Args += "--dart-define=SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx1ZGhhZ3Rnc3pzYWV4aGZncGNsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM1MDYyNjcsImV4cCI6MjA5OTA4MjI2N30.B6TR3U3ULovXYzPHhEa8fgNSI8jf4aH-KjLvVWthyo0"
 
+# Private keys that are not on GitHub, such as OMDB_API_KEY
+$KeysFile = Join-Path $PSScriptRoot "keys.local.json"
+if (Test-Path $KeysFile) { $Args += "--dart-define-from-file=$KeysFile" }
+
 # Execute
 flutter @Args

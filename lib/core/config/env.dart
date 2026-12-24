@@ -15,7 +15,21 @@ class Env {
     defaultValue: '',
   );
 
+  /// Optional. Without it the details page leaves out the outside scores.
+  static const omdbApiKey = String.fromEnvironment(
+    'OMDB_API_KEY',
+    defaultValue: '',
+  );
+
+  /// Optional. Without it no crash reports are sent.
+  static const sentryDsn = String.fromEnvironment(
+    'SENTRY_DSN',
+    defaultValue: '',
+  );
+
   static const tmdbBaseUrl = 'https://api.themoviedb.org/3';
+  static const tmdbImageBaseW185 = 'https://image.tmdb.org/t/p/w185';
+  static const tmdbImageBaseW342 = 'https://image.tmdb.org/t/p/w342';
   static const tmdbImageBaseW500 = 'https://image.tmdb.org/t/p/w500';
   static const tmdbImageBaseOriginal = 'https://image.tmdb.org/t/p/original';
   static const youtubeBaseUrl = 'https://www.youtube.com/watch?v=';
@@ -23,4 +37,5 @@ class Env {
   // Hidden gem thresholds (from CONTEXT.md)
   static const hiddenGemMaxPopularity = 30.0;
   static const hiddenGemMaxYear = 2020;
+  static const hiddenGemMaxVotes = 2000; // more raters than this is no secret
 }

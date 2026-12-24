@@ -1,16 +1,22 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/models/media_item.dart';
-import '../../../core/widgets/custom_snackbar.dart';
 import '../../../core/widgets/clearable_text_field.dart';
-import '../providers/watchlist_provider.dart';
+import '../../../core/widgets/confirm_dialog.dart';
+import '../../../core/widgets/custom_snackbar.dart';
+import '../../../core/widgets/media_meta.dart';
+import '../../../core/widgets/media_row.dart';
+import '../../../core/widgets/motion.dart';
+import '../../../core/widgets/poster.dart';
+import '../../../core/widgets/shimmer_card.dart';
+import '../../../core/widgets/state_message.dart';
 import '../providers/watched_vault_provider.dart';
-
-// ─── Filter Enums & Helpers ───────────────────────────────────────────────────
+import '../providers/watchlist_provider.dart';
+import '../widgets/roulette_sheet.dart';
 
 enum _SortOrder { newest, oldest, az }
 
@@ -22,7 +28,7 @@ List<MediaItem> _applyFilters(
   required _TypeFilter typeFilter,
   required _SortOrder sortOrder,
 }) {
-  var result = list.where((item) {
+  final result = list.where((item) {
     final matchesSearch =
         item.title.toLowerCase().contains(searchQuery.toLowerCase());
     final matchesType = switch (typeFilter) {
@@ -43,89 +49,46 @@ List<MediaItem> _applyFilters(
   }
 }
 
-// ─── Main Screen ──────────────────────────────────────────────────────────────
-
-class WatchlistScreen extends ConsumerStatefulWidget {
+class WatchlistScreen extends StatefulWidget {
   const WatchlistScreen({super.key});
 
   @override
-  ConsumerState<WatchlistScreen> createState() => _WatchlistScreenState();
+  State<WatchlistScreen> createState() => _WatchlistScreenState();
 }
 
-class _WatchlistScreenState extends ConsumerState<WatchlistScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
+class _WatchlistScreenState extends State<WatchlistScreen> {
+  bool _watched = false;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.bgPrimary,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-              child: Text(
-                'My Collection',
-                style: Theme.of(context).textTheme.displayLarge,
-              ),
+              padding: const EdgeInsets.fromLTRB(
+                  AppTheme.gutter, 12, AppTheme.gutter, 12),
+              child: Text('Watchlist', style: AppTheme.title(36)),
             ),
-            const SizedBox(height: 16),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Container(
-                height: 48,
-                decoration: BoxDecoration(
-                  color: AppTheme.bgElevated,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: AppTheme.bgMuted),
-                ),
-                child: TabBar(
-                  controller: _tabController,
-                  indicatorSize: TabBarIndicatorSize.tab,
-                  indicator: BoxDecoration(
-                    color: AppTheme.accentPrimary,
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  dividerColor: Colors.transparent,
-                  labelColor: AppTheme.textPrimary,
-                  unselectedLabelColor: AppTheme.textSecondary,
-                  labelStyle: const TextStyle(
-                      fontFamily: 'SFProText',
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14),
-                  unselectedLabelStyle: const TextStyle(
-                      fontFamily: 'SFProText',
-                      fontWeight: FontWeight.w500,
-                      fontSize: 14),
-                  tabs: const [
-                    Tab(text: 'To Watch'),
-                    Tab(text: 'Watched'),
-                  ],
-                ),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+              child: SlidingSegmentedPill<bool>(
+                warmThumb: true,
+                items: const [
+                  (false, 'To watch'),
+                  (true, 'Watched'),
+                ],
+                selected: _watched,
+                onSelected: (v) => setState(() => _watched = v),
               ),
             ),
+            const SizedBox(height: 8),
             Expanded(
-              child: TabBarView(
-                controller: _tabController,
-                children: [
-                  _ToWatchTab(
-                      onSwitchToWatched: () => _tabController.animateTo(1)),
-                  const _WatchedTab(),
-                ],
+              child: _Collection(
+                key: ValueKey(_watched),
+                watched: _watched,
               ),
             ),
           ],
@@ -135,998 +98,435 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen>
   }
 }
 
-// ─── To Watch Tab ─────────────────────────────────────────────────────────────
+class _Collection extends ConsumerStatefulWidget {
+  final bool watched;
 
-class _ToWatchTab extends ConsumerStatefulWidget {
-  final VoidCallback onSwitchToWatched;
-  const _ToWatchTab({required this.onSwitchToWatched});
+  const _Collection({super.key, required this.watched});
 
   @override
-  ConsumerState<_ToWatchTab> createState() => _ToWatchTabState();
+  ConsumerState<_Collection> createState() => _CollectionState();
 }
 
-class _ToWatchTabState extends ConsumerState<_ToWatchTab> {
+class _CollectionState extends ConsumerState<_Collection> {
+  final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
+  bool _searching = false;
   bool _isGrid = true;
-  String _searchQuery = '';
   _TypeFilter _typeFilter = _TypeFilter.all;
   _SortOrder _sortOrder = _SortOrder.newest;
-
-  @override
-  Widget build(BuildContext context) {
-    final watchlist = ref.watch(watchlistProvider);
-    final isLoading = ref.watch(isWatchlistLoadingProvider);
-
-    if (isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(
-          color: AppTheme.accentPrimary,
-        ),
-      );
-    }
-
-    if (watchlist.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 60),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('0 items.',
-                style: TextStyle(
-                    fontFamily: 'SFProDisplay',
-                    fontSize: 48,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.textPrimary,
-                    height: 1.0,
-                    letterSpacing: -1.5)),
-            const SizedBox(height: 12),
-            const Text(
-                'Swipe right on movies or shows to add them to your collection.',
-                style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 15,
-                    color: AppTheme.textSecondary,
-                    height: 1.5)),
-            const SizedBox(height: 32),
-            Material(
-              color: AppTheme.accentPrimary,
-              child: InkWell(
-                onTap: () => context.go('/swipe'),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-                  child: const Text('Discover titles',
-                      style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.textInverse)),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final filtered = _applyFilters(watchlist,
-        searchQuery: _searchQuery,
-        typeFilter: _typeFilter,
-        sortOrder: _sortOrder);
-
-    return Column(
-      children: [
-        _WatchlistFilterBar(
-          searchHint: 'Search your collection...',
-          searchQuery: _searchQuery,
-          typeFilter: _typeFilter,
-          sortOrder: _sortOrder,
-          onSearchChanged: (v) => setState(() => _searchQuery = v),
-          onTypeChanged: (v) => setState(() => _typeFilter = v),
-          onSortChanged: (v) => setState(() => _sortOrder = v),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 4, 24, 4),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                  '${filtered.length} ${filtered.length == 1 ? "item" : "items"}',
-                  style: Theme.of(context).textTheme.bodyMedium),
-              Row(
-                children: [
-                  IconButton(
-                    icon: Icon(
-                        _isGrid
-                            ? Icons.view_list_rounded
-                            : Icons.grid_view_rounded,
-                        color: AppTheme.textSecondary),
-                    onPressed: () => setState(() => _isGrid = !_isGrid),
-                  ),
-                  TextButton(
-                    onPressed: () async {
-                      final confirm = await showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          backgroundColor: AppTheme.bgSurface,
-                          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-                          title: const Text('Clear Watchlist',
-                              style:
-                                  TextStyle(color: AppTheme.textPrimary)),
-                          content: const Text('Are you sure?',
-                              style:
-                                  TextStyle(color: AppTheme.textSecondary)),
-                          actions: [
-                            TextButton(
-                                onPressed: () =>
-                                    Navigator.of(ctx).pop(false),
-                                child: const Text('Cancel',
-                                    style: TextStyle(
-                                        color: AppTheme.textSecondary))),
-                            TextButton(
-                                onPressed: () =>
-                                    Navigator.of(ctx).pop(true),
-                                child: const Text('Clear',
-                                    style: TextStyle(
-                                        color: AppTheme.accentSecondary))),
-                          ],
-                        ),
-                      );
-                      if (confirm == true) {
-                        ref.read(watchlistProvider.notifier).clear();
-                      }
-                    },
-                    child: const Text('Clear All',
-                        style: TextStyle(color: AppTheme.textMuted)),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: filtered.isEmpty
-              ? _NoResults(query: _searchQuery)
-              : _isGrid
-                  ? GridView.builder(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 24, vertical: 8),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              childAspectRatio: 0.68,
-                              crossAxisSpacing: 12,
-                              mainAxisSpacing: 16),
-                      itemCount: filtered.length,
-                      itemBuilder: (itemCtx, index) {
-                        final movie = filtered[index];
-                        return _GridItemCard(
-                          item: movie,
-                          actionIcon: Icons.visibility_outlined,
-                          actionColor: AppTheme.accentGreen,
-                          onActionTap: () async {
-                            showCustomSnackBar(
-                              context,
-                              message: 'Moved to Watched',
-                              isSuccess: true,
-                            );
-                            await ref
-                                .read(watchedVaultProvider.notifier)
-                                .addMedia(movie);
-                            await ref
-                                .read(watchlistProvider.notifier)
-                                .remove(movie.mediaKey);
-                          },
-                          onRemove: () async {
-                            showCustomSnackBar(
-                              context,
-                              message: 'Removed ${movie.title}',
-                              isSuccess: true,
-                            );
-                            final notifier = ref.read(watchlistProvider.notifier);
-                            await notifier.remove(movie.mediaKey);
-                          },
-                          onTap: () => context.push(
-                              '/movie/${movie.id}',
-                              extra: movie),
-                        );
-                      },
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 24, vertical: 8),
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, __) =>
-                          const SizedBox(height: 16),
-                      itemBuilder: (itemCtx, index) {
-                        final movie = filtered[index];
-                        return _ListItemCard(
-                          item: movie,
-                          actionIcon: Icons.visibility_outlined,
-                          actionColor: AppTheme.accentGreen,
-                          onActionTap: () async {
-                            showCustomSnackBar(
-                              context,
-                              message: 'Moved to Watched',
-                              isSuccess: true,
-                            );
-                            await ref
-                                .read(watchedVaultProvider.notifier)
-                                .addMedia(movie);
-                            await ref
-                                .read(watchlistProvider.notifier)
-                                .remove(movie.mediaKey);
-                          },
-                          onRemove: () async {
-                            showCustomSnackBar(
-                              context,
-                              message: 'Removed ${movie.title}',
-                              isSuccess: true,
-                            );
-                            final notifier = ref.read(watchlistProvider.notifier);
-                            await notifier.remove(movie.mediaKey);
-                          },
-                          onTap: () => context.push(
-                              '/movie/${movie.id}',
-                              extra: movie),
-                        );
-                      },
-                    ),
-        ),
-      ],
-    );
-  }
-}
-
-// ─── Watched Tab ──────────────────────────────────────────────────────────────
-
-class _WatchedTab extends ConsumerStatefulWidget {
-  const _WatchedTab();
-
-  @override
-  ConsumerState<_WatchedTab> createState() => _WatchedTabState();
-}
-
-class _WatchedTabState extends ConsumerState<_WatchedTab> {
-  bool _isGrid = true;
-  String _searchQuery = '';
-  _TypeFilter _typeFilter = _TypeFilter.all;
-  _SortOrder _sortOrder = _SortOrder.newest;
-
-  @override
-  Widget build(BuildContext context) {
-    final watchedList = ref.watch(watchedVaultProvider);
-    final isLoading = ref.watch(isWatchedLoadingProvider);
-
-    if (isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(
-          color: AppTheme.accentPrimary,
-        ),
-      );
-    }
-
-    if (watchedList.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 40, vertical: 60),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('0 watched.',
-                style: TextStyle(
-                    fontFamily: 'SFProDisplay',
-                    fontSize: 48,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.textPrimary,
-                    height: 1.0,
-                    letterSpacing: -1.5)),
-            SizedBox(height: 12),
-            Text(
-                'Movies and shows you mark as watched will appear here.',
-                style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 15,
-                    color: AppTheme.textSecondary,
-                    height: 1.5)),
-          ],
-        ),
-      );
-    }
-
-    final filtered = _applyFilters(watchedList,
-        searchQuery: _searchQuery,
-        typeFilter: _typeFilter,
-        sortOrder: _sortOrder);
-
-    return Column(
-      children: [
-        _WatchlistFilterBar(
-          searchHint: 'Search watched history...',
-          searchQuery: _searchQuery,
-          typeFilter: _typeFilter,
-          sortOrder: _sortOrder,
-          onSearchChanged: (v) => setState(() => _searchQuery = v),
-          onTypeChanged: (v) => setState(() => _typeFilter = v),
-          onSortChanged: (v) => setState(() => _sortOrder = v),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 4, 24, 4),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('${filtered.length} watched',
-                  style: Theme.of(context).textTheme.bodyMedium),
-              Row(
-                children: [
-                  IconButton(
-                    icon: Icon(
-                        _isGrid
-                            ? Icons.view_list_rounded
-                            : Icons.grid_view_rounded,
-                        color: AppTheme.textSecondary),
-                    onPressed: () => setState(() => _isGrid = !_isGrid),
-                  ),
-                  TextButton(
-                    onPressed: () async {
-                      final confirm = await showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          backgroundColor: AppTheme.bgSurface,
-                          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-                          title: const Text('Clear History',
-                              style:
-                                  TextStyle(color: AppTheme.textPrimary)),
-                          content: const Text('Are you sure?',
-                              style:
-                                  TextStyle(color: AppTheme.textSecondary)),
-                          actions: [
-                            TextButton(
-                                onPressed: () =>
-                                    Navigator.of(ctx).pop(false),
-                                child: const Text('Cancel',
-                                    style: TextStyle(
-                                        color: AppTheme.textSecondary))),
-                            TextButton(
-                                onPressed: () =>
-                                    Navigator.of(ctx).pop(true),
-                                child: const Text('Clear',
-                                    style: TextStyle(
-                                        color: AppTheme.accentSecondary))),
-                          ],
-                        ),
-                      );
-                      if (confirm == true) {
-                        ref.read(watchedVaultProvider.notifier).clear();
-                      }
-                    },
-                    child: const Text('Clear All',
-                        style: TextStyle(color: AppTheme.textMuted)),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: filtered.isEmpty
-              ? _NoResults(query: _searchQuery)
-              : _isGrid
-                  ? GridView.builder(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 24, vertical: 8),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              childAspectRatio: 0.68,
-                              crossAxisSpacing: 12,
-                              mainAxisSpacing: 16),
-                      itemCount: filtered.length,
-                      itemBuilder: (itemCtx, index) {
-                        final movie = filtered[index];
-                        return _GridItemCard(
-                          item: movie,
-                          actionIcon: Icons.bookmark_add_outlined,
-                          actionColor: AppTheme.accentPrimary,
-                          onActionTap: () async {
-                            showCustomSnackBar(
-                              context,
-                              message: 'Moved back to Watchlist',
-                              isSuccess: true,
-                            );
-                            await ref
-                                .read(watchlistProvider.notifier)
-                                .addMedia(movie);
-                            await ref
-                                .read(watchedVaultProvider.notifier)
-                                .remove(movie.mediaKey);
-                          },
-                          onRemove: () async {
-                            showCustomSnackBar(
-                              context,
-                              message: 'Removed ${movie.title}',
-                              isSuccess: true,
-                            );
-                            final notifier = ref.read(watchedVaultProvider.notifier);
-                            await notifier.remove(movie.mediaKey);
-                          },
-                          onTap: () => context.push(
-                              '/movie/${movie.id}',
-                              extra: movie),
-                        );
-                      },
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 24, vertical: 8),
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, __) =>
-                          const SizedBox(height: 16),
-                      itemBuilder: (itemCtx, index) {
-                        final movie = filtered[index];
-                        return _ListItemCard(
-                          item: movie,
-                          actionIcon: Icons.bookmark_add_outlined,
-                          actionColor: AppTheme.accentPrimary,
-                          onActionTap: () async {
-                            showCustomSnackBar(
-                              context,
-                              message: 'Moved back to Watchlist',
-                              isSuccess: true,
-                            );
-                            await ref
-                                .read(watchlistProvider.notifier)
-                                .addMedia(movie);
-                            await ref
-                                .read(watchedVaultProvider.notifier)
-                                .remove(movie.mediaKey);
-                          },
-                          onRemove: () async {
-                            showCustomSnackBar(
-                              context,
-                              message: 'Removed ${movie.title}',
-                              isSuccess: true,
-                            );
-                            final notifier = ref.read(watchedVaultProvider.notifier);
-                            await notifier.remove(movie.mediaKey);
-                          },
-                          onTap: () => context.push(
-                              '/movie/${movie.id}',
-                              extra: movie),
-                        );
-                      },
-                    ),
-        ),
-      ],
-    );
-  }
-}
-
-// ─── Filter Bar Widget ────────────────────────────────────────────────────────
-
-class _WatchlistFilterBar extends StatefulWidget {
-  final String searchHint;
-  final String searchQuery;
-  final _TypeFilter typeFilter;
-  final _SortOrder sortOrder;
-  final ValueChanged<String> onSearchChanged;
-  final ValueChanged<_TypeFilter> onTypeChanged;
-  final ValueChanged<_SortOrder> onSortChanged;
-
-  const _WatchlistFilterBar({
-    required this.searchHint,
-    required this.searchQuery,
-    required this.typeFilter,
-    required this.sortOrder,
-    required this.onSearchChanged,
-    required this.onTypeChanged,
-    required this.onSortChanged,
-  });
-
-  @override
-  State<_WatchlistFilterBar> createState() => _WatchlistFilterBarState();
-}
-
-class _WatchlistFilterBarState extends State<_WatchlistFilterBar> {
-  late TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.searchQuery);
-  }
-
-  @override
-  void didUpdateWidget(covariant _WatchlistFilterBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.searchQuery != oldWidget.searchQuery && widget.searchQuery != _controller.text) {
-      _controller.text = widget.searchQuery;
-    }
-  }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
+  Future<void> _move(MediaItem item) async {
+    final watchlist = ref.read(watchlistProvider.notifier);
+    final vault = ref.read(watchedVaultProvider.notifier);
+    showCustomSnackBar(
+      context,
+      message: widget.watched ? 'Back on your watchlist' : 'Moved to Watched',
+      isSuccess: true,
+    );
+    // Both lists share one stored record per title, so removing it last would
+    // delete what was just added.
+    if (widget.watched) {
+      await vault.remove(item.mediaKey);
+      await watchlist.addMedia(item);
+    } else {
+      await watchlist.remove(item.mediaKey);
+      await vault.addMedia(item);
+    }
+  }
+
+  Future<void> _remove(MediaItem item) async {
+    showCustomSnackBar(context,
+        message: 'Removed ${item.title}', isSuccess: true);
+    if (widget.watched) {
+      await ref.read(watchedVaultProvider.notifier).remove(item.mediaKey);
+    } else {
+      await ref.read(watchlistProvider.notifier).remove(item.mediaKey);
+    }
+  }
+
+  Future<void> _clear(int count) async {
+    final sure = await confirm(
+      context,
+      title: widget.watched ? 'Clear Watched?' : 'Clear your watchlist?',
+      message:
+          'This removes ${count == 1 ? 'the 1 title' : 'all $count titles'} here. You cannot undo it.',
+      action: 'Clear all',
+    );
+    if (!sure || !mounted) return;
+    if (widget.watched) {
+      ref.read(watchedVaultProvider.notifier).clear();
+    } else {
+      ref.read(watchlistProvider.notifier).clear();
+    }
+  }
+
+  void _open(MediaItem item) => context.push('/movie/${item.id}', extra: item);
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-      child: Column(
-        children: [
-          TextField(
-            controller: _controller,
-            onChanged: widget.onSearchChanged,
-            style: const TextStyle(
-                fontFamily: 'SFProText',
-                color: AppTheme.textPrimary,
-                fontSize: 14),
-            decoration: InputDecoration(
-              hintText: widget.searchHint,
-              hintStyle: const TextStyle(
-                  fontFamily: 'SFProText',
-                  color: AppTheme.textMuted,
-                  fontSize: 14),
-              prefixIcon: const Icon(Icons.search_rounded,
-                  color: AppTheme.textMuted, size: 20),
-              suffixIcon: ClearSuffixIcon(
-                controller: _controller,
-                onCleared: () => widget.onSearchChanged(''),
-              ),
-              suffixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              filled: true,
-              fillColor: AppTheme.bgElevated,
-              contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(24),
-                  borderSide: BorderSide.none),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
+    final items =
+        ref.watch(widget.watched ? watchedVaultProvider : watchlistProvider);
+    final isLoading = ref.watch(widget.watched
+        ? isWatchedLoadingProvider
+        : isWatchlistLoadingProvider);
+
+    if (isLoading) {
+      return GridView.builder(
+        padding: const EdgeInsets.all(AppTheme.gutter),
+        gridDelegate: posterGrid(context),
+        itemCount: 9,
+        itemBuilder: (_, __) => const ShimmerCard(),
+      );
+    }
+    if (items.isEmpty) {
+      return StateMessage(
+        title: widget.watched ? 'Nothing watched yet' : 'Nothing saved yet',
+        message: widget.watched
+            ? 'Swipe up on a title you have seen and it lands here.'
+            : 'Swipe right on a title you want to watch and it lands here.',
+        actionLabel: 'Find something',
+        onAction: () => context.go('/swipe'),
+      );
+    }
+
+    final query = _searching ? _searchController.text.trim() : '';
+    final filtered = _applyFilters(items,
+        searchQuery: query, typeFilter: _typeFilter, sortOrder: _sortOrder);
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+              AppTheme.gutter, 2, 8, 4),
+          child: Row(
             children: [
-              _TypePill(
-                  label: 'All',
-                  value: _TypeFilter.all,
-                  current: widget.typeFilter,
-                  onTap: widget.onTypeChanged),
-              const SizedBox(width: 8),
-              _TypePill(
-                  label: 'Movies',
-                  value: _TypeFilter.movies,
-                  current: widget.typeFilter,
-                  onTap: widget.onTypeChanged),
-              const SizedBox(width: 8),
-              _TypePill(
-                  label: 'TV',
-                  value: _TypeFilter.tv,
-                  current: widget.typeFilter,
-                  onTap: widget.onTypeChanged),
-              const Spacer(),
-              _SortBtn(current: widget.sortOrder, onChanged: widget.onSortChanged),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final (type, label) in [
+                        (_TypeFilter.all, 'All ${items.length}'),
+                        (_TypeFilter.movies, 'Movies'),
+                        (_TypeFilter.tv, 'TV'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: BouncyTap(
+                            onTap: () => setState(() => _typeFilter = type),
+                            haptic: TapHaptic.selection,
+                            selected: _typeFilter == type,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              height: 32,
+                              margin: const EdgeInsets.symmetric(vertical: 8),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              alignment: Alignment.center,
+                              decoration: ShapeDecoration(
+                                color: _typeFilter == type
+                                    ? AppTheme.pickTint
+                                    : AppTheme.bgSurface,
+                                shape: StadiumBorder(
+                                  side: BorderSide(
+                                    color: _typeFilter == type
+                                        ? AppTheme.pick
+                                        : AppTheme.line,
+                                  ),
+                                ),
+                              ),
+                              child: Text(
+                                label,
+                                style: AppTheme.text(
+                                  12.5,
+                                  weight: 600,
+                                  color: _typeFilter == type
+                                      ? AppTheme.pick
+                                      : AppTheme.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (!widget.watched && items.length >= 2)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: BouncyTap(
+                            onTap: () => showModalBottomSheet<void>(
+                              context: context,
+                              isScrollControlled: true,
+                              useSafeArea: true,
+                              builder: (_) => RouletteSheet(
+                                items: filtered.length >= 2 ? filtered : items,
+                              ),
+                            ),
+                            haptic: TapHaptic.selection,
+                            child: Container(
+                              height: 32,
+                              margin: const EdgeInsets.symmetric(vertical: 8),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              alignment: Alignment.center,
+                              decoration: const ShapeDecoration(
+                                color: AppTheme.pickTint,
+                                shape: StadiumBorder(
+                                  side: BorderSide(color: AppTheme.pick),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(LucideIcons.shuffle,
+                                      size: 13, color: AppTheme.pick),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'Pick for me',
+                                    style: AppTheme.text(
+                                      12.5,
+                                      weight: 600,
+                                      color: AppTheme.pick,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: _searching ? 'Close search' : 'Search this list',
+                isSelected: _searching,
+                icon: const Icon(LucideIcons.search, size: 22),
+                selectedIcon: const Icon(LucideIcons.search,
+                    size: 22, color: AppTheme.pick),
+                onPressed: () {
+                  setState(() {
+                    _searching = !_searching;
+                    _searchController.clear();
+                  });
+                  if (_searching) _searchFocus.requestFocus();
+                },
+              ),
+              PopupMenuButton<_SortOrder>(
+                tooltip: 'Sort',
+                icon: const Icon(LucideIcons.arrowDownUp, size: 22),
+                initialValue: _sortOrder,
+                onSelected: (v) => setState(() => _sortOrder = v),
+                itemBuilder: (_) => [
+                  for (final (order, label) in const [
+                    (_SortOrder.newest, 'Newest first'),
+                    (_SortOrder.oldest, 'Oldest first'),
+                    (_SortOrder.az, 'A to Z'),
+                  ])
+                    CheckedPopupMenuItem(
+                      value: order,
+                      checked: order == _sortOrder,
+                      child: Text(label),
+                    ),
+                ],
+              ),
+              PopupMenuButton<VoidCallback>(
+                tooltip: 'More',
+                icon: const Icon(LucideIcons.ellipsis, size: 22),
+                onSelected: (run) => run(),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: () => setState(() => _isGrid = !_isGrid),
+                    child: Text(_isGrid ? 'Show as list' : 'Show as posters'),
+                  ),
+                  PopupMenuItem(
+                    value: () => _clear(items.length),
+                    child: Text('Clear all',
+                        style: AppTheme.text(16,
+                            weight: 600, color: AppTheme.love)),
+                  ),
+                ],
+              ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TypePill extends StatelessWidget {
-  final String label;
-  final _TypeFilter value;
-  final _TypeFilter current;
-  final ValueChanged<_TypeFilter> onTap;
-
-  const _TypePill(
-      {required this.label,
-      required this.value,
-      required this.current,
-      required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final isActive = value == current;
-    return GestureDetector(
-      onTap: () => onTap(value),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: isActive ? AppTheme.accentPrimary : Colors.transparent,
-          border: Border.all(
-            color: isActive ? AppTheme.accentPrimary : AppTheme.glassBorder,
-          ),
-          borderRadius: BorderRadius.circular(24),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontFamily: 'SFProText',
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: isActive
-                ? AppTheme.textInverse
-                : AppTheme.textPrimary,
+        if (_searching)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+                AppTheme.gutter, 4, AppTheme.gutter, 8),
+            child: ClearableTextField(
+              controller: _searchController,
+              hintText: 'Search this list',
+              focusNode: _searchFocus,
+              onChanged: (_) => setState(() {}),
+            ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SortBtn extends StatelessWidget {
-  final _SortOrder current;
-  final ValueChanged<_SortOrder> onChanged;
-
-  const _SortBtn({required this.current, required this.onChanged});
-
-  String get _label => switch (current) {
-        _SortOrder.newest => 'Newest',
-        _SortOrder.oldest => 'Oldest',
-        _SortOrder.az => 'A → Z',
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () async {
-        final result = await showModalBottomSheet<_SortOrder>(
-          context: context,
-          backgroundColor: AppTheme.bgSurface,
-          shape: const RoundedRectangleBorder(
-              borderRadius:
-                  BorderRadius.vertical(top: Radius.circular(20))),
-          builder: (_) => Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Sort by',
-                    style: TextStyle(
-                        fontFamily: 'Syne',
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.textPrimary)),
-                const SizedBox(height: 16),
-                for (final order in _SortOrder.values)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      switch (order) {
-                        _SortOrder.newest => 'Newest first',
-                        _SortOrder.oldest => 'Oldest first',
-                        _SortOrder.az => 'A → Z',
+        Expanded(
+          child: filtered.isEmpty
+              ? StateMessage(
+                  title: 'No matches',
+                  message: query.isEmpty
+                      ? 'Nothing of this kind here yet.'
+                      : 'Nothing here matches "$query".',
+                )
+              : _isGrid
+                  ? GridView.builder(
+                      padding: const EdgeInsets.fromLTRB(
+                          AppTheme.gutter, 8, AppTheme.gutter, 20),
+                      gridDelegate: posterGrid(context,
+                          caption: MediaQuery.textScalerOf(context).scale(46)),
+                      itemCount: filtered.length,
+                      itemBuilder: (_, index) {
+                        final item = filtered[index];
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Stack(
+                              children: [
+                                PosterButton(
+                                  item,
+                                  onTap: () => _open(item),
+                                  onLongPress: () => _showOptionsSheet(item),
+                                ),
+                                Positioned(
+                                  top: 0,
+                                  right: 0,
+                                  child: _cornerMenu(item),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              item.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.text(13, weight: 600),
+                            ),
+                            if (item.voteAverage > 0)
+                              Text(
+                                '★ ${item.voteAverage.toStringAsFixed(1)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTheme.text(12,
+                                    weight: 600, color: AppTheme.pick),
+                              ),
+                          ],
+                        );
                       },
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        color: order == current
-                            ? AppTheme.accentPrimary
-                            : AppTheme.textPrimary,
-                        fontWeight: order == current
-                            ? FontWeight.bold
-                            : FontWeight.normal,
-                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.only(bottom: 20),
+                      itemCount: filtered.length,
+                      itemBuilder: (_, index) {
+                        final item = filtered[index];
+                        return MediaRow(
+                          item,
+                          detail: MediaMeta(item,
+                              extra: [item.isTv ? 'TV series' : 'Movie']),
+                          onTap: () => _open(item),
+                          trailing: _menu(item),
+                        );
+                      },
                     ),
-                    trailing: order == current
-                        ? const Icon(Icons.check,
-                            color: AppTheme.accentPrimary)
-                        : null,
-                    onTap: () => Navigator.of(context).pop(order),
-                  ),
-              ],
-            ),
-          ),
-        );
-        if (result != null) onChanged(result);
-      },
-      child: Container(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-            color: AppTheme.bgElevated,
-            borderRadius: BorderRadius.circular(20)),
-        child: Row(
-          children: [
-            const Icon(Icons.sort_rounded,
-                size: 14, color: AppTheme.textSecondary),
-            const SizedBox(width: 4),
-            Text(_label,
-                style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textSecondary)),
-          ],
         ),
-      ),
+      ],
     );
   }
-}
 
-class _NoResults extends StatelessWidget {
-  final String query;
-  const _NoResults({required this.query});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(40),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('🔍', style: TextStyle(fontSize: 40)),
-            const SizedBox(height: 16),
-            Text(
-              query.isNotEmpty
-                  ? 'No results for "$query"'
-                  : 'No items match this filter',
-              style: const TextStyle(
-                  fontFamily: 'Syne',
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.textPrimary),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            const Text('Try a different search or filter.',
-                style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    color: AppTheme.textMuted),
-                textAlign: TextAlign.center),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ─── Grid Item Card ───────────────────────────────────────────────────────────
-
-class _GridItemCard extends StatelessWidget {
-  final MediaItem item;
-  final VoidCallback onTap;
-  final VoidCallback onRemove;
-  final VoidCallback onActionTap;
-  final IconData actionIcon;
-  final Color actionColor;
-
-  const _GridItemCard({
-    required this.item,
-    required this.onTap,
-    required this.onRemove,
-    required this.onActionTap,
-    required this.actionIcon,
-    required this.actionColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppTheme.bgSurface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppTheme.glassBorder),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: Stack(
-            fit: StackFit.expand,
+  void _showOptionsSheet(MediaItem item) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-            item.posterPath != null
-                ? CachedNetworkImage(
-                    imageUrl: item.posterUrl,
-                    fit: BoxFit.cover,
-                  )
-                : Container(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [Color(0xFF2A2A38), AppTheme.bgElevated],
-                      ),
-                    ),
-                  ),
-            Positioned(
-              top: 6,
-              right: 6,
-              child: GestureDetector(
-                onTap: onActionTap,
-                child: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: AppTheme.bgPrimary.withValues(alpha: 0.8),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(actionIcon, size: 16, color: actionColor),
+              ListTile(
+                leading: Icon(
+                  widget.watched
+                      ? Icons.bookmark_border_rounded
+                      : LucideIcons.eye,
+                  color: AppTheme.textPrimary,
                 ),
+                title: Text(widget.watched
+                    ? 'Move back to watchlist'
+                    : 'Seen it'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _move(item);
+                },
               ),
-            ),
-            Positioned(
-              top: 6,
-              left: 6,
-              child: GestureDetector(
-                onTap: onRemove,
-                child: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: AppTheme.bgPrimary.withValues(alpha: 0.8),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.close,
-                      size: 16, color: AppTheme.textMuted),
-                ),
+              ListTile(
+                leading:
+                    const Icon(LucideIcons.trash2, color: AppTheme.error),
+                title: Text('Remove',
+                    style: AppTheme.text(16,
+                        weight: 600, color: AppTheme.love)),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _remove(item);
+                },
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
-}
 
-// ─── List Item Card ───────────────────────────────────────────────────────────
-
-class _ListItemCard extends StatelessWidget {
-  final MediaItem item;
-  final VoidCallback onTap;
-  final VoidCallback onRemove;
-  final VoidCallback onActionTap;
-  final IconData actionIcon;
-  final Color actionColor;
-
-  const _ListItemCard({
-    required this.item,
-    required this.onTap,
-    required this.onRemove,
-    required this.onActionTap,
-    required this.actionIcon,
-    required this.actionColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        height: 120,
-        decoration: BoxDecoration(
-          color: AppTheme.bgElevated,
-          borderRadius: BorderRadius.circular(16),
-          border:
-              Border.all(color: AppTheme.bgMuted.withValues(alpha: 0.5)),
-        ),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius:
-                  const BorderRadius.horizontal(left: Radius.circular(15)),
-              child: SizedBox(
-                width: 80,
-                height: double.infinity,
-                child: item.posterPath != null
-                    ? CachedNetworkImage(
-                        imageUrl: item.posterUrl,
-                        fit: BoxFit.cover,
-                      )
-                    : Container(
-                        color: AppTheme.bgSurface,
-                        child: const Icon(Icons.movie,
-                            color: AppTheme.textMuted),
-                      ),
-              ),
+  Widget _cornerMenu(MediaItem item) {
+    return PopupMenuButton<VoidCallback>(
+      tooltip: 'Options for ${item.title}',
+      onSelected: (run) => run(),
+      itemBuilder: (_) => _menuItems(item),
+      child: SizedBox(
+        width: 48,
+        height: 48,
+        child: Align(
+          alignment: Alignment.topRight,
+          child: Container(
+            width: 30,
+            height: 30,
+            margin: const EdgeInsets.only(top: 6, right: 6),
+            decoration: BoxDecoration(
+              color: AppTheme.bgPrimary.withValues(alpha: 0.80),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppTheme.lineStrong),
             ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            item.title,
-                            style: const TextStyle(
-                                fontFamily: 'Syne',
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: AppTheme.textPrimary),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (item.isTv) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: AppTheme.accentPrimary
-                                  .withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Text('TV',
-                                style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.accentPrimary)),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        if (item.year > 0)
-                          Text('${item.year}',
-                              style: const TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 13,
-                                  color: AppTheme.textSecondary)),
-                        const SizedBox(width: 12),
-                        const Icon(Icons.star,
-                            color: Colors.amber, size: 14),
-                        const SizedBox(width: 4),
-                        Text(item.voteAverage.toStringAsFixed(1),
-                            style: const TextStyle(
-                                fontFamily: 'JetBrains Mono',
-                                fontSize: 13,
-                                color: AppTheme.textPrimary)),
-                      ],
-                    ),
-                    const Spacer(),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        GestureDetector(
-                          onTap: onActionTap,
-                          child: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: AppTheme.bgSurface,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                  color: actionColor.withValues(alpha: 0.3)),
-                            ),
-                            child: Icon(actionIcon,
-                                size: 18, color: actionColor),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        GestureDetector(
-                          onTap: onRemove,
-                          child: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: AppTheme.bgSurface,
-                              shape: BoxShape.circle,
-                              border:
-                                  Border.all(color: AppTheme.bgMuted),
-                            ),
-                            child: const Icon(Icons.close,
-                                size: 18, color: AppTheme.textMuted),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+            child: const Icon(LucideIcons.ellipsis,
+                size: 16, color: AppTheme.textPrimary),
+          ),
         ),
       ),
+    );
+  }
+
+  List<PopupMenuEntry<VoidCallback>> _menuItems(MediaItem item) => [
+        PopupMenuItem(
+          value: () => _move(item),
+          child: Text(
+              widget.watched ? 'Move back to watchlist' : 'Seen it'),
+        ),
+        PopupMenuItem(
+          value: () => _remove(item),
+          child: Text('Remove',
+              style: AppTheme.text(15, weight: 600, color: AppTheme.love)),
+        ),
+      ];
+
+  Widget _menu(MediaItem item) {
+    return PopupMenuButton<VoidCallback>(
+      tooltip: 'Options for ${item.title}',
+      onSelected: (run) => run(),
+      itemBuilder: (_) => _menuItems(item),
+      icon: const Icon(LucideIcons.ellipsis,
+          size: 20, color: AppTheme.textSecondary),
     );
   }
 }

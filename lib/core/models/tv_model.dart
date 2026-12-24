@@ -35,12 +35,7 @@ class TvModel extends HiveObject {
   final List<int> genreIds;
 
   @HiveField(9)
-  final String? trailerKey;
-
-  @HiveField(10)
-  final String? watchProviderLogoPath;
-
-  final String? watchProviderLink; // Not stored in Hive
+  final String? trailerKey; // 10 was used before, so a new field starts at 11
 
   // Rich TV detail fields (not stored in Hive)
   final int? numberOfSeasons;
@@ -50,6 +45,8 @@ class TvModel extends HiveObject {
   final List<String>? createdBy;
   final List<int>? episodeRunTime;
   final List<String>? networks;
+
+  final int? voteCount; // Not stored in Hive
 
   TvModel({
     required this.id,
@@ -62,8 +59,6 @@ class TvModel extends HiveObject {
     required this.popularity,
     required this.genreIds,
     this.trailerKey,
-    this.watchProviderLogoPath,
-    this.watchProviderLink,
     this.numberOfSeasons,
     this.numberOfEpisodes,
     this.status,
@@ -71,16 +66,10 @@ class TvModel extends HiveObject {
     this.createdBy,
     this.episodeRunTime,
     this.networks,
+    this.voteCount,
   });
 
   factory TvModel.fromJson(Map<String, dynamic> json) {
-    String? logoPath;
-    String? link;
-    try {
-      logoPath = json['watch/providers']['results']['US']['flatrate'][0]['logo_path'] as String?;
-      link = json['watch/providers']['results']['US']['link'] as String?;
-    } catch (_) {}
-
     int? numSeasons = json['number_of_seasons'] as int?;
     int? numEpisodes = json['number_of_episodes'] as int?;
     String? showStatus = json['status'] as String?;
@@ -120,12 +109,11 @@ class TvModel extends HiveObject {
       overview: (json['overview'] ?? '') as String,
       firstAirDate: json['first_air_date'] as String?,
       voteAverage: ((json['vote_average'] ?? 0) as num).toDouble(),
+      voteCount: (json['vote_count'] as num?)?.toInt(),
       popularity: ((json['popularity'] ?? 0) as num).toDouble(),
       genreIds: ((json['genre_ids'] ?? []) as List)
           .map((e) => e as int)
           .toList(),
-      watchProviderLogoPath: logoPath,
-      watchProviderLink: link,
       numberOfSeasons: numSeasons,
       numberOfEpisodes: numEpisodes,
       status: showStatus,
@@ -164,7 +152,6 @@ class TvModel extends HiveObject {
 
   TvModel copyWith({
     String? trailerKey,
-    String? watchProviderLogoPath,
     double? voteAverage,
   }) {
     return TvModel(
@@ -178,7 +165,6 @@ class TvModel extends HiveObject {
       popularity: popularity,
       genreIds: genreIds,
       trailerKey: trailerKey ?? this.trailerKey,
-      watchProviderLogoPath: watchProviderLogoPath ?? this.watchProviderLogoPath,
     );
   }
 }
