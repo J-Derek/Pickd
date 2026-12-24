@@ -210,6 +210,33 @@ void main() {
       });
     }
 
+    test('a creator back in a full room of six is sent no hellos, sends no films',
+        () async {
+      final people = await quick(6);
+      channelOf(people.first).disconnect();
+      await settle();
+      hub.sent.clear();
+      channelOf(people.first).reconnect();
+      await settle();
+      expect([for (final m in hub.sent) if (m.$2 == 'hello') m.$1],
+          [people.first.peerId]);
+      expect(hub.sent.where((m) => m.$2 == 'deck'), isEmpty);
+      expect([for (final p in people) p.here], everyElement(6));
+    });
+
+    test('films built while the creator was away are sent once on return',
+        () async {
+      final people = await quick(3);
+      channelOf(people.first).disconnect();
+      await settle();
+      await swipeTo(people.first, 15);
+      hub.sent.clear();
+      channelOf(people.first).reconnect();
+      await quiet();
+      expect(hub.sent.where((m) => m.$2 == 'deck'), hasLength(1));
+      expect([for (final p in people) p.cards.length], everyElement(40));
+    });
+
     test('a quiet room stops sending', () async {
       final people = await quick(6);
       await likeFilm(people[1], 1);

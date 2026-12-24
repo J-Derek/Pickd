@@ -279,6 +279,7 @@ class TogetherRoomSession extends ChangeNotifier {
   int _swiped = 0;
   int _rev = 0;
   Timer? _repeat;
+  bool _unsent = false; // the host's: films no one has been sent
   // A guest's: how many films the last deck brought, how many the creator has
   // said it holds, and how many this phone has already asked about.
   int _received = 0, _offered = 0, _askedFor = 0;
@@ -485,6 +486,7 @@ class TogetherRoomSession extends ChangeNotifier {
       _channel?.track({'role': _role}).catchError(
           (Object e) => debugPrint('Room track: $e'));
       _sendHello();
+      if (_unsent) _sendDeck();
       _sendState();
     } else {
       _roles = {};
@@ -620,6 +622,7 @@ class TogetherRoomSession extends ChangeNotifier {
   void _sendDeck() {
     // In a group also with no one seated: an older app must hear it is full.
     if (!_hasDeck || (!isGroup && _seats.isEmpty)) return;
+    _unsent = !_subscribed;
     _send('deck', {
       'peerId': peerId,
       // An app from before groups reads only this, and 'group' is nobody, so
@@ -680,8 +683,10 @@ class TogetherRoomSession extends ChangeNotifier {
     } else {
       if (role != 'host' || (_partnerId != null && from != _partnerId)) return;
       // The host may have missed everything while away. The host never answers
-      // a hello with a hello, so this cannot loop.
-      _sendHello();
+      // a hello with a hello, so this cannot loop. In a group the state is
+      // enough: a hello from each guest would bring the films once per guest,
+      // more than the server takes in a second.
+      if (!(isGroup && _hasDeck)) _sendHello();
       _sendState();
       return;
     }
