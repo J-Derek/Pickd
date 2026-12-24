@@ -237,6 +237,19 @@ void main() {
       expect([for (final p in people) p.cards.length], everyElement(40));
     });
 
+    test('a batch no guest got is asked for by one of them only', () async {
+      final people = await quick(6);
+      final missed = <String>{};
+      hub.lose = (to, event, _) => event == 'deck' && missed.add(to);
+      hub.sent.clear();
+      await swipeTo(people.first, 15);
+      expect(missed, hasLength(5));
+      await Future<void>.delayed(short * 8);
+      await settle();
+      expect([for (final p in people) p.cards.length], everyElement(40));
+      expect(hub.sent.where((m) => m.$2 == 'hello'), hasLength(1));
+    });
+
     test('a quiet room stops sending', () async {
       final people = await quick(6);
       await likeFilm(people[1], 1);

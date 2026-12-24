@@ -534,9 +534,9 @@ class TogetherRoomSession extends ChangeNotifier {
   bool _settleGroup() {
     if (!isHost || !isGroup) return false;
     final counting = _seats.where((s) => !_stopped.contains(s)).toList();
-    final changed = _tally.settle(counting, _tracker.myLikes, _deckKeys,
-            full: allSeated) ||
-        _counted != counting.length + 1;
+    final changed =
+        _tally.settle(counting, _tracker.myLikes, _deckKeys, full: allSeated) ||
+            _counted != counting.length + 1;
     _counted = counting.length + 1;
     _groupMatches = Map.of(_tally.matches);
     _closest = _tally.closest;
@@ -607,11 +607,12 @@ class TogetherRoomSession extends ChangeNotifier {
   }
 
   /// A guest's: the creator holds [cards] films. A batch still on its way gets
-  /// a moment, then one hello brings the whole deck again.
+  /// a moment, then one hello brings the whole deck again. The answer goes to
+  /// the whole room, so the guests wait their turn: seat by seat.
   void _missing(int cards) {
     _offered = cards;
     if (cards <= _received || cards <= _askedFor) return;
-    _catchUp ??= Timer(catchUpWait, () {
+    _catchUp ??= Timer(catchUpWait * (1 + max(0, _seats.indexOf(peerId))), () {
       _catchUp = null;
       if (_offered <= _received) return;
       _askedFor = _offered;
