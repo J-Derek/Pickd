@@ -1,6 +1,6 @@
 # Beta 6 plan: simpler Pickd
 
-Written 25 December by the planning session, from the code at `674955e` (beta 5). **Nothing is built.**
+Written 25 December by the planning session, from the code at `674955e` (beta 5). **Approved, being built on `feature/beta-6`.**
 Reviewed the same day by Gemini Neon in Antigravity. Its findings were checked against the code, and this version includes the ones that held.
 It turns `simplify-plan.md` into steps a worker can build from, and adds the faults found on the phone.
 
