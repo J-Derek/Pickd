@@ -99,6 +99,12 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [ ] Phone check of the fixes after a build (list in the handover)
 - [x] Review and merge into `dev` (pull request 12)
 
+## Beta 6 (plan written 25 December, not started)
+
+- [ ] Review `docs/beta-6-plan.md` (the user and a second model)
+- [ ] Steps 1 to 5 of the plan, only after the user says to build
+- [ ] Finish the beta 5 phone test: Pick Together and larger text
+
 ## Beta 5 fixes (24 December, branch `feature/beta-5-fixes`)
 
 - [x] Edit beside YOUR TOP 3, one name per thing, swipe down does nothing, small and faint text

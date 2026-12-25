@@ -2,7 +2,7 @@
 
 ## Latest status (24 December, beta 5): start here
 
-- **Beta 5 is beta 4 plus rooms of 2 to 6 and four fixes** (Edit opens the favourites picker, one name per action, a swipe down does nothing, no text under 12 with 4.5 to 1 contrast). Merged into `dev` (pull request 17, `67c30a0`). Build 2.0.0+5 is checked and published as the pre-release `v2.0.0-beta.5`; not tried on a phone. The simpler layout (`simplify-plan.md`) comes after beta 5.
+- **Beta 5 is beta 4 plus rooms of 2 to 6 and four fixes** (Edit opens the favourites picker, one name per action, a swipe down does nothing, no text under 12 with 4.5 to 1 contrast). Merged into `dev` (pull request 17, `67c30a0`). Build 2.0.0+5 is checked and published as the pre-release `v2.0.0-beta.5`. The simpler layout is beta 6.
 - **Checks:** `flutter test` 424/424, `flutter analyze` only the known `anonKey` note. Reviewed by the planning session and by Antigravity.
 - **Found in review and fixed:** a swipe up that began with a small wobble down was lost (`1a39097`, `e0676d0`).
 - **Live group test on the real Supabase (24 December, with the user's approval, run by the planning session on one computer, Broadcast and Presence only):**
@@ -11,7 +11,10 @@
   - Also fixed: a lost message is recovered (`9d56be5`), and a creator returning to a full room no longer sends the films once per guest (`b6a37d2`, `0f47da1`).
   - Second run on `457acf0`: the room of six 6 of 6 (creator back in 12.0 s, peak 78 messages in a second), then the full script 25 of 25 (peak 66; the free limit is 100). No server refusals. Largest deck message 109,642 bytes.
 - **Known limits:** a guest asks for missing films once per batch, so if that answer is lost too it waits for the next batch or a reconnect. A lost first hello when joining is not recovered. A phone that vanishes silently is noticed after about 60 s, then stops counting after another 30 s.
-- **Not tested:** real phones, mobile data, and several full rooms at the same time (they share the project's message limit).
+- **Not tested:** rooms on real phones, mobile data, and several full rooms at the same time (they share the project's message limit).
+- **Beta 5 on the user's TECNO BG7 (25 December):** cold start, lists and top 3, all swipes, Edit, trailer full screen and back, and text at the phone's own small size all pass, with no crash. Pick Together and larger text were not tried: the room test stopped before a room opened.
+- **Lag on that phone (60 Hz, late means over 25 ms):** worst is opening details from Discover, 32 to 50% late frames. Details scrolling 4 to 6%, Discover drag and swipes 0 to 2%. About 0.9 s of frames were skipped as the trailer opened. The graphics chip looks like the limit, measured on older builds only; the cause is not proven. Keep Impeller for now.
+- **Next: `beta-6-plan.md`.** Written 25 December, waiting for review by the user and a second model. Do not build before the user says so.
 
 ## Previous status (23 December)
 
