@@ -21,7 +21,7 @@ class _EmptyDeck extends SwipeDeckNotifier {
   _EmptyDeck(super.ref);
 
   @override
-  Future<void> loadDeck({bool gemsMode = false, MediaFilter? filter}) async {}
+  Future<void> loadDeck({bool? gems, MediaFilter? filter}) async {}
 }
 
 /// Every label the mood pill can show: none, tonight, and each mood alone and

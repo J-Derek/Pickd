@@ -116,7 +116,7 @@ class _Deck extends SwipeDeckNotifier {
   int loads = 0;
 
   @override
-  Future<void> loadDeck({bool gemsMode = false, MediaFilter? filter}) async {
+  Future<void> loadDeck({bool? gems, MediaFilter? filter}) async {
     loads++;
     state = state.copyWith(isLoading: false, deck: [_film]);
   }

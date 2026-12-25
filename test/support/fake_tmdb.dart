@@ -96,7 +96,8 @@ class FakeCatalog {
   }
 }
 
-/// Answers the TMDB paths the deck builder uses. Shows (TV) return nothing.
+/// Answers the TMDB paths the deck builder uses. Shows (TV) are those in
+/// [shows], none unless a test gives some.
 class FakeTmdbAdapter implements HttpClientAdapter {
   final FakeCatalog catalog;
   final List<String> calls = [];
@@ -107,7 +108,10 @@ class FakeTmdbAdapter implements HttpClientAdapter {
   /// Discover calls that did not ask for a streaming service.
   int unfilteredDiscovers = 0;
 
-  FakeTmdbAdapter(this.catalog);
+  /// Films stand in for shows here: id, genres, year, vote and popularity.
+  final List<FakeFilm> shows;
+
+  FakeTmdbAdapter(this.catalog, {this.shows = const []});
 
   @override
   Future<ResponseBody> fetch(
@@ -158,7 +162,7 @@ class FakeTmdbAdapter implements HttpClientAdapter {
       return _page(_byPopularity(), (q['page'] as int?) ?? 1);
     }
     if (parts.length == 2 && parts[0] == 'discover' && parts[1] == 'tv') {
-      return {'results': <Object>[], 'page': 1};
+      return _discoverShows(q);
     }
     if (parts.length == 3 && parts[0] == 'trending' && parts[1] == 'tv') {
       return {'results': <Object>[], 'page': 1};
@@ -196,6 +200,25 @@ class FakeTmdbAdapter implements HttpClientAdapter {
         return c != 0 ? c : a.id.compareTo(b.id);
       });
     return _page(scored, page);
+  }
+
+  Map<String, dynamic> _discoverShows(Map<String, dynamic> q) {
+    final genres = {
+      for (final s in ((q['with_genres'] as String?) ?? '').split(RegExp('[|,]')))
+        if (s.isNotEmpty) int.parse(s),
+    };
+    final matches = [
+      for (final f in shows)
+        if (genres.isEmpty || f.genres.any(genres.contains)) f,
+    ];
+    final page = _page(matches, (q['page'] as int?) ?? 1);
+    return {
+      'page': page['page'],
+      'results': [
+        for (final m in page['results'] as List<Map<String, dynamic>>)
+          {...m, 'name': m['title'], 'first_air_date': m['release_date']},
+      ],
+    };
   }
 
   Map<String, dynamic> _discover(Map<String, dynamic> q) {
