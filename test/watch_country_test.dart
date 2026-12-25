@@ -16,7 +16,7 @@ import 'package:pickd/core/services/supabase_auth_service.dart';
 import 'package:pickd/core/services/tmdb_service.dart';
 import 'package:pickd/features/detail/screens/movie_detail_screen.dart';
 import 'package:pickd/features/swipe/providers/swipe_provider.dart';
-import 'package:pickd/features/swipe/screens/mood_sheet.dart';
+import 'package:pickd/features/swipe/screens/filters_sheet.dart';
 import 'package:pickd/features/swipe/screens/swipe_screen.dart';
 
 const _congo = 'Democratic Republic of the Congo (Kinshasa)';
@@ -158,7 +158,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  const sheet = Scaffold(body: MoodSheet());
+  const sheet = Scaffold(body: FiltersSheet());
+
+  /// The panel scrolls, so a row is brought into view before it is tapped.
+  Future<void> tapRow(WidgetTester tester, Finder row) async {
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+  }
 
   testWidgets("the sheet names the country and lists its services by rank",
       (tester) async {
@@ -207,10 +215,9 @@ void main() {
         ProviderScope.containerOf(tester.element(find.byType(SwipeScreen)));
     expect(deck.loads, 1);
 
-    await tester.tap(find.byTooltip('Change mood'));
+    await tester.tap(find.byTooltip('Filters'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('United States of America'));
-    await tester.pumpAndSettle();
+    await tapRow(tester, find.text('United States of America'));
     await tester.tap(find.text('Kenya'));
     await tester.pumpAndSettle();
     expect(find.text('Zee5'), findsOneWidget);
@@ -251,8 +258,7 @@ void main() {
     expect(find.text('Netflix'), findsOneWidget);
     expect(find.text('Hulu'), findsOneWidget);
 
-    await tester.tap(find.text('KE'));
-    await tester.pumpAndSettle();
+    await tapRow(tester, find.text('KE'));
     expect(find.text('Countries did not load'), findsOneWidget);
     tmdb.offline = false;
     await tester.tap(find.text('Try again'));
@@ -284,8 +290,7 @@ void main() {
     await open(tester, sheet);
     expect(find.text(_congo), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text(_congo));
-    await tester.pumpAndSettle();
+    await tapRow(tester, find.text(_congo));
     expect(find.text('Your country'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

@@ -18,7 +18,7 @@ import 'package:pickd/features/profile/screens/profile_sheets.dart';
 import 'package:pickd/features/profile/screens/swipe_history_screen.dart';
 import 'package:pickd/features/search/screens/search_screen.dart';
 import 'package:pickd/features/swipe/screens/auth_gate_sheet.dart';
-import 'package:pickd/features/swipe/screens/mood_sheet.dart';
+import 'package:pickd/features/swipe/screens/filters_sheet.dart';
 import 'package:pickd/features/watchlist/screens/watchlist_screen.dart';
 
 /// Opens each screen as a guest without a connection, on three phone widths at
@@ -53,7 +53,7 @@ void main() {
       const Scaffold(body: ChangePasswordSheet()),
       'New password again'
     ),
-    'mood sheet': (const Scaffold(body: MoodSheet()), 'Change the mood'),
+    'filters sheet': (const Scaffold(body: FiltersSheet()), 'Filters'),
     'guest prompt': (
       const Scaffold(body: AuthGateSheet()),
       'Keep swiping as a guest'
@@ -89,14 +89,14 @@ void main() {
     }
   }
 
-  testWidgets('the mood sheet saves the mood and keeps the favorites',
+  testWidgets('the Filters panel saves the mood and keeps the favorites',
       (tester) async {
     final profile = HiveService.getProfile()
       ..selectedMoodIds = ['28']
       ..tasteSeedMovieIds = [1, 2, 3];
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.theme,
-      home: const Scaffold(body: MoodSheet()),
+      home: const Scaffold(body: FiltersSheet()),
     ));
     await tester.tap(find.text('Action'));
     await tester.tap(find.text('Adventure'));
