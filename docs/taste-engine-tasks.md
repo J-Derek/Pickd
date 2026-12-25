@@ -101,8 +101,10 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 ## Beta 6 (plan written 25 December, not started)
 
-- [ ] Review `docs/beta-6-plan.md` (the user and a second model)
-- [ ] Steps 1 to 5 of the plan, only after the user says to build
+- [x] Review of `docs/beta-6-plan.md` by Gemini Neon, checked and added to the plan
+- [ ] The user answers the four questions in the plan
+- [ ] Steps 1 to 3 and 6 of the plan (no phone needed), only after the user says to build
+- [ ] Steps 4 and 5 (need the phone)
 - [ ] Finish the beta 5 phone test: Pick Together and larger text
 
 ## Beta 5 fixes (24 December, branch `feature/beta-5-fixes`)
