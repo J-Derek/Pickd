@@ -141,9 +141,9 @@ They touch the same files, so they work one after another. The planning session 
 
 Steps 1 to 3 and 6 need no phone and little data, so they go first and into `dev` once checked. Steps 4 and 5 need the phone, charged, before they go in.
 
-## Questions for Derek
+## Answered by Derek (25 December): yes to all four
 
-Neon and the planning session recommend the same answer to 1 to 3.
+He also said to start building. Steps 1 to 3 and 6 go first. Steps 4 and 5 wait for his phone.
 
 1. **Changing films/TV takes three taps (Filters, Movies or TV, Apply) instead of one. Happy with that?** Recommended: yes, it is the price of one clean button. An earlier version of this plan said two, which was wrong.
 2. **Should Hidden gems switch off when the app closes?** Recommended: yes.

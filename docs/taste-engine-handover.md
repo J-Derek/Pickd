@@ -14,7 +14,7 @@
 - **Not tested:** rooms on real phones, mobile data, and several full rooms at the same time (they share the project's message limit).
 - **Beta 5 on the user's TECNO BG7 (25 December):** cold start, lists and top 3, all swipes, Edit, trailer full screen and back, and text at the phone's own small size all pass, with no crash. Pick Together and larger text were not tried: the room test stopped before a room opened.
 - **Lag on that phone (60 Hz, late means over 25 ms):** worst is opening details from Discover, 32 to 50% late frames. Details scrolling 4 to 6%, Discover drag and swipes 0 to 2%. About 0.9 s of frames were skipped as the trailer opened. The graphics chip looks like the limit, measured on older builds only; the cause is not proven. Keep Impeller for now.
-- **Next: `beta-6-plan.md`.** Written 25 December, then reviewed by Gemini Neon and corrected. Do not build before the user says so.
+- **Next: `beta-6-plan.md`.** Written 25 December, then reviewed by Gemini Neon and corrected. The user approved it on 25 December: steps 1 to 3 and 6 are being built on `feature/beta-6`, steps 4 and 5 wait for the phone.
 
 ## Previous status (23 December)
 
