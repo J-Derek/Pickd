@@ -103,7 +103,8 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 - [x] Review of `docs/beta-6-plan.md` by Gemini Neon, checked and added to the plan
 - [x] The user said yes to all four questions and to building (25 December)
-- [ ] Steps 1 to 3 and 6 of the plan on `feature/beta-6` (no phone needed)
+- [x] Steps 1 to 3 on `feature/beta-6`: gems mode, Filters button and panel, four tabs. Checked 28 December, 452 tests pass
+- [ ] Four small fixes from that check, then step 6 (no phone needed)
 - [ ] Steps 4 and 5 (need the phone)
 - [ ] Finish the beta 5 phone test: Pick Together and larger text
 
