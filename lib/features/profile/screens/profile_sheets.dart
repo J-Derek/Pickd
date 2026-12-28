@@ -276,12 +276,12 @@ class HowToUseSheet extends StatelessWidget {
     (
       LucideIcons.slidersHorizontal,
       'Moods & filters',
-      'Tap the mood pill or All / Movies / TV switcher at the top of Discover to change your vibe in one tap.',
+      'Tap Filters at the top of Discover to choose films or TV, your mood, streaming services, older films and more.',
     ),
     (
       LucideIcons.sparkles,
       'Hidden Gems & Reset',
-      'Open Gems for lesser-known picks, or use Reset recommendations in Profile whenever you want a fresh start.',
+      'Turn on Hidden gems in Filters for lesser-known picks, or use Reset recommendations in Profile whenever you want a fresh start.',
     ),
   ];
 

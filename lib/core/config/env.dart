@@ -32,7 +32,6 @@ class Env {
   static const tmdbImageBaseW342 = 'https://image.tmdb.org/t/p/w342';
   static const tmdbImageBaseW500 = 'https://image.tmdb.org/t/p/w500';
   static const tmdbImageBaseOriginal = 'https://image.tmdb.org/t/p/original';
-  static const youtubeBaseUrl = 'https://www.youtube.com/watch?v=';
 
   // Hidden gem thresholds (from CONTEXT.md)
   static const hiddenGemMaxPopularity = 30.0;

@@ -26,6 +26,8 @@ class SwipeDeckState {
   final String? error;
   final int swipeCount;
   final MediaFilter filter;
+  /// Hidden gems mode. It lasts for this app run only.
+  final bool gems;
   final bool gateShown;
 
   const SwipeDeckState({
@@ -34,6 +36,7 @@ class SwipeDeckState {
     this.error,
     this.swipeCount = 0,
     this.filter = MediaFilter.both,
+    this.gems = false,
     this.gateShown = false,
   });
 
@@ -43,6 +46,7 @@ class SwipeDeckState {
     String? error,
     int? swipeCount,
     MediaFilter? filter,
+    bool? gems,
     bool? gateShown,
   }) {
     return SwipeDeckState(
@@ -51,6 +55,7 @@ class SwipeDeckState {
       error: error,
       swipeCount: swipeCount ?? this.swipeCount,
       filter: filter ?? this.filter,
+      gems: gems ?? this.gems,
       gateShown: gateShown ?? this.gateShown,
     );
   }
@@ -62,6 +67,8 @@ class SwipeDeckState {
 class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
   final Ref ref;
   SwipeDeckNotifier(this.ref) : super(const SwipeDeckState(filter: MediaFilter.both));
+
+  static const _loadError = 'Something went wrong. Tap to retry.';
 
   int _currentPage = 1;
   int _deckIndex = 0;
@@ -83,7 +90,7 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
     if (user != null) await HiveService.setTasteResetAt(user.id, DateTime.now());
   }
 
-  /// The account's lists as taste rows, for Discover and Hidden gems. Rows from
+  /// The account's lists as taste rows, for Discover. Rows from
   /// before the last Reset are left out.
   Future<List<Map<String, dynamic>>> accountLikes() async {
     final user = ref.read(currentUserProvider);
@@ -124,14 +131,21 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
     }
   }
 
-  Future<void> loadDeck({bool gemsMode = false, MediaFilter? filter}) async {
+  /// Loads a new deck. A choice left out stays as it is.
+  Future<void> loadDeck({bool? gems, MediaFilter? filter}) async {
     final load = ++_load;
     final activeFilter = filter ?? state.filter;
+    final gemsOn = gems ?? state.gems;
     _currentPage = 1;
     _deckIndex = 0;
     _loadingMore = false;
     _removed.clear();
-    state = state.copyWith(isLoading: true, error: null, filter: activeFilter, deck: const []);
+    state = state.copyWith(
+        isLoading: true,
+        error: null,
+        filter: activeFilter,
+        gems: gemsOn,
+        deck: const []);
     String? cacheKey;
     try {
       final profile = HiveService.getProfile();
@@ -150,32 +164,37 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
         tasteSeedMovieIds: profile.tasteSeedMovieIds,
         tasteSeedTvIds: profile.tasteSeedTvIds,
         moodIds: profile.selectedMoodIds,
-        gemsMode: gemsMode,
+        gemsMode: gemsOn,
         filter: activeFilter,
         seenKeys: seenKeys,
         accountRows: _accountRows,
       );
       if (!mounted || load != _load) return;
-      if (!gemsMode && deck.isNotEmpty) {
+      if (!gemsOn && deck.isNotEmpty) {
         HiveService.saveCachedDeck(deck, cacheKey: cacheKey);
       }
-      if (!gemsMode && deck.isEmpty) {
+      if (deck.isEmpty) {
+        // The film calls answer nothing when offline, so ask which it is.
         final reachable = await TmdbService.isReachable();
         if (!mounted || load != _load) return;
         if (!reachable) {
-          final cached = HiveService.getCachedDeck(cacheKey: cacheKey)
-              .where((m) => !seenKeys.contains(m.mediaKey))
-              .toList();
-          if (cached.isNotEmpty) {
-            state = state.copyWith(deck: cached, isLoading: false);
-            return;
-          }
+          final cached = gemsOn
+              ? const <MediaItem>[]
+              : HiveService.getCachedDeck(cacheKey: cacheKey)
+                  .where((m) => !seenKeys.contains(m.mediaKey))
+                  .toList();
+          state = state.copyWith(
+            deck: cached,
+            isLoading: false,
+            error: cached.isEmpty ? _loadError : null,
+          );
+          return;
         }
       }
       state = state.copyWith(deck: deck, isLoading: false);
     } catch (e) {
       if (!mounted || load != _load) return;
-      if (!gemsMode && cacheKey != null) {
+      if (!gemsOn && cacheKey != null) {
         try {
           final seen = HiveService.getSwipedKeys();
           final cached = HiveService.getCachedDeck(cacheKey: cacheKey)
@@ -189,12 +208,12 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
       }
       state = state.copyWith(
         isLoading: false,
-        error: 'Something went wrong. Tap to retry.',
+        error: _loadError,
       );
     }
   }
 
-  Future<void> loadMore({bool gemsMode = false}) async {
+  Future<void> loadMore() async {
     if (_loadingMore) return;
     _loadingMore = true;
     final load = _load;
@@ -212,7 +231,7 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
           tasteSeedMovieIds: profile.tasteSeedMovieIds,
           tasteSeedTvIds: profile.tasteSeedTvIds,
           moodIds: profile.selectedMoodIds,
-          gemsMode: gemsMode,
+          gemsMode: state.gems,
           filter: state.filter,
           page: page,
           seenKeys: seenKeys,
@@ -244,7 +263,7 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
 
     // Reload if running low
     if (state.deck.length - _deckIndex < 5) {
-      loadMore(gemsMode: HiveService.getProfile().gemsMode);
+      loadMore();
     }
   }
 
@@ -256,14 +275,15 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
     _removed.add(mediaKey);
     state = state.copyWith(deck: deck);
     if (state.deck.length - _deckIndex < 5) {
-      loadMore(gemsMode: HiveService.getProfile().gemsMode);
+      loadMore();
     }
   }
 
   /// Starts again for a new account: the old deck is dropped and a new one loads.
   Future<void> resetForAccount() {
     state = state.copyWith(swipeCount: 0, gateShown: false);
-    return loadDeck();
+    // Signing out clears the moods, so gems could not be switched off again.
+    return loadDeck(gems: false, filter: MediaFilter.both);
   }
 
   /// Called when a swipe is undone on the deck.
@@ -339,15 +359,9 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
   void resetSwipeGate() {
     state = state.copyWith(gateShown: true);
   }
-
-  /// Switch the media filter and reload the deck.
-  Future<void> setFilter(MediaFilter filter) => loadDeck(filter: filter);
 }
 
 final swipeDeckProvider =
     StateNotifierProvider<SwipeDeckNotifier, SwipeDeckState>(
   (ref) => SwipeDeckNotifier(ref),
 );
-
-/// Bumped when the taste or filters change, so Hidden gems reloads its list.
-final gemsRefreshProvider = StateProvider<int>((ref) => 0);

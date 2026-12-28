@@ -2,7 +2,7 @@
 
 ## Latest status (24 December, beta 5): start here
 
-- **Beta 5 is beta 4 plus rooms of 2 to 6 and four fixes** (Edit opens the favourites picker, one name per action, a swipe down does nothing, no text under 12 with 4.5 to 1 contrast). Merged into `dev` (pull request 17, `67c30a0`). Build 2.0.0+5 is checked and published as the pre-release `v2.0.0-beta.5`; not tried on a phone. The simpler layout (`simplify-plan.md`) comes after beta 5.
+- **Beta 5 is beta 4 plus rooms of 2 to 6 and four fixes** (Edit opens the favourites picker, one name per action, a swipe down does nothing, no text under 12 with 4.5 to 1 contrast). Merged into `dev` (pull request 17, `67c30a0`). Build 2.0.0+5 is checked and published as the pre-release `v2.0.0-beta.5`. The simpler layout is beta 6.
 - **Checks:** `flutter test` 424/424, `flutter analyze` only the known `anonKey` note. Reviewed by the planning session and by Antigravity.
 - **Found in review and fixed:** a swipe up that began with a small wobble down was lost (`1a39097`, `e0676d0`).
 - **Live group test on the real Supabase (24 December, with the user's approval, run by the planning session on one computer, Broadcast and Presence only):**
@@ -11,7 +11,10 @@
   - Also fixed: a lost message is recovered (`9d56be5`), and a creator returning to a full room no longer sends the films once per guest (`b6a37d2`, `0f47da1`).
   - Second run on `457acf0`: the room of six 6 of 6 (creator back in 12.0 s, peak 78 messages in a second), then the full script 25 of 25 (peak 66; the free limit is 100). No server refusals. Largest deck message 109,642 bytes.
 - **Known limits:** a guest asks for missing films once per batch, so if that answer is lost too it waits for the next batch or a reconnect. A lost first hello when joining is not recovered. A phone that vanishes silently is noticed after about 60 s, then stops counting after another 30 s.
-- **Not tested:** real phones, mobile data, and several full rooms at the same time (they share the project's message limit).
+- **Not tested:** rooms on real phones, mobile data, and several full rooms at the same time (they share the project's message limit).
+- **Beta 5 on the user's TECNO BG7 (25 December):** cold start, lists and top 3, all swipes, Edit, trailer full screen and back, and text at the phone's own small size all pass, with no crash. Pick Together and larger text were not tried: the room test stopped before a room opened.
+- **Lag on that phone (60 Hz, late means over 25 ms):** worst is opening details from Discover, 32 to 50% late frames. Details scrolling 4 to 6%, Discover drag and swipes 0 to 2%. About 0.9 s of frames were skipped as the trailer opened. The graphics chip looks like the limit, measured on older builds only; the cause is not proven. Keep Impeller for now.
+- **Next: `beta-6-plan.md`.** Written 25 December, then reviewed by Gemini Neon and corrected. The user approved it on 25 December: steps 1 to 3 and 6 are merged into `dev` (pull request 19) and checked, with step 6 (cleanup), on 28 December: 459 tests pass. Not yet built, tried on a phone, or run against the real film service with TV gems. Steps 4 and 5 wait for the phone. No APK until the user asks for one.
 
 ## Previous status (23 December)
 
@@ -67,7 +70,7 @@
 8. **Loading more cards (measured):** the whole swipe history is decoded again for each page, so it slows down with use (3 to 46 ms on the computer from 50 to 1,000 swipes).
 
 - **Not causes:** no screen works while idle, no hidden player stays alive, and unused code is left out of the app when built.
-- **Unused:** packages `riverpod_annotation`, `freezed_annotation`, `json_annotation`, `equatable`, `freezed`, `riverpod_generator`, `json_serializable`; `assets/logo.jpg` (0.42 MB). About 23 of the APK's 69 MB is for emulators only (x86_64).
+- **Removed in beta 6:** seven unused packages and `assets/logo.jpg`. About 23 of the APK's 69 MB is for emulators only (x86_64).
 - **Needs the phone:** real frame times, and Impeller against Skia. A script and two separate test apps are ready on 21's computer. They install beside the beta and do not touch its data.
 
 **23 December, crash reports (Sentry), build 2.0.0+3:** merged into `dev` (pull request 10, `9cf9e06`), after the speed fixes (pull request 8) and the trailer swipes (pull request 9). Beta 3 (`v2.0.0-beta.3`, build 2.0.0+3) is published as a pre-release and its download was checked. The phone test of beta 3 is still open. With this, `sentry_flutter` 10 sends crash and app-not-responding reports from release builds that have `SENTRY_DSN` (in `scripts/keys.local.json`, Sentry project in the EU region). Without the address, or in a debug build, the app starts as before. If Sentry fails or takes over 2 seconds, the app starts anyway. 189/189 tests, only the `anonKey` note. **Not tried on a phone: no crash has been sent from Android.**

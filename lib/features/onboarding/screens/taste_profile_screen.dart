@@ -225,7 +225,6 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
     }
     if (!mounted) return;
     ref.read(swipeDeckProvider.notifier).loadDeck();
-    ref.read(gemsRefreshProvider.notifier).state++;
     widget.isEditing ? context.pop() : context.go('/swipe');
   }
 

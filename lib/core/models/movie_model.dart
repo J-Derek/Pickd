@@ -86,17 +86,6 @@ class MovieModel extends HiveObject {
     return int.tryParse(releaseDate!.split('-').first) ?? 0;
   }
 
-  String get youtubeUrl =>
-      trailerKey != null
-          ? '${Env.youtubeBaseUrl}$trailerKey'
-          : '';
-
-  bool get hasTrailer => trailerKey != null && trailerKey!.isNotEmpty;
-
-  bool get isHiddenGem =>
-      popularity < Env.hiddenGemMaxPopularity &&
-      releaseYear < Env.hiddenGemMaxYear;
-
   MovieModel copyWith({
     String? trailerKey,
     double? voteAverage,

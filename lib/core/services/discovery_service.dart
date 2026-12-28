@@ -360,9 +360,10 @@ class DiscoveryService {
     var kept = [for (final m in items.values) if (_passes(m, c, isTv)) m];
     if (c.gemsMode && !isTv && !tonightFilterActive && kept.length < 10) {
       final extra = await TmdbService.discoverMovies(
-        genreIds: _gemGenres,
+        genreIds: c.moodMovie.isNotEmpty ? genres.toList() : _gemGenres,
         maxPopularity: Env.hiddenGemMaxPopularity,
-        maxYear: Env.hiddenGemMaxYear,
+        minYear: _minYear(c),
+        maxYear: _gemLastYear,
         page: c.page + 1,
       );
       for (final m in extra) {
@@ -383,8 +384,9 @@ class DiscoveryService {
     }
 
     // Trending only when little else is left. It knows nothing about services or
-    // length, so Watchable Tonight goes without.
-    if (!tonightFilterActive && kept.length < _fullPool) {
+    // length, so Watchable Tonight goes without. Gems go without too: better a
+    // short deck than a film outside the mood.
+    if (!c.gemsMode && !tonightFilterActive && kept.length < _fullPool) {
       for (final m in await _trending(isTv, c.page)) {
         items.putIfAbsent(m.mediaKey, () => m);
       }
@@ -441,6 +443,10 @@ class DiscoveryService {
     return true;
   }
 
+  // The years [_passes] accepts, so no page is spent on films it refuses.
+  static int? _minYear(_Ctx c) => c.allowOld ? null : 1991;
+  static const _gemLastYear = Env.hiddenGemMaxYear - 1;
+
   // ─── Calls (cached where the answer is the same for every page) ──
 
   static Future<SeedDetails?> _details(int id, bool isTv) => _memo<SeedDetails?>(
@@ -483,9 +489,9 @@ class DiscoveryService {
     String? allGenres,
   }) async {
     final gems = c.gemsMode;
-    final minYear = (gems || c.allowOld) ? null : 1991;
+    final minYear = _minYear(c);
     final maxPopularity = gems ? Env.hiddenGemMaxPopularity : null;
-    final maxYear = gems ? Env.hiddenGemMaxYear : null;
+    final maxYear = gems ? _gemLastYear : null;
     final providerIds = c.providerIds;
     final watchRegion = c.watchRegion;
     final maxRuntime = c.shortRuntimeOnly ? 95 : null;

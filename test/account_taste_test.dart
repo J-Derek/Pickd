@@ -1,18 +1,15 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
-import 'package:pickd/core/config/app_theme.dart';
 import 'package:pickd/core/models/user_profile_model.dart';
 import 'package:pickd/core/services/discovery_service.dart';
 import 'package:pickd/core/services/hive_service.dart';
 import 'package:pickd/core/services/supabase_auth_service.dart';
 import 'package:pickd/core/services/supabase_db_service.dart';
 import 'package:pickd/core/services/tmdb_service.dart';
-import 'package:pickd/features/gems/screens/gems_screen.dart';
 import 'package:pickd/features/swipe/providers/swipe_provider.dart';
 
 import 'support/fake_account.dart';
@@ -54,28 +51,22 @@ void main() {
   final later = DateTime.now().add(const Duration(days: 1));
 
   group('Hidden gems', () {
-    Future<void> openGems(WidgetTester tester, ProviderContainer container) async {
-      await tester.pumpWidget(UncontrolledProviderScope(
-        container: container,
-        child: MaterialApp(theme: AppTheme.theme, home: const GemsScreen()),
-      ));
-      for (var i = 0; i < 10; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
+    Future<void> openGems(ProviderContainer container) async {
+      await container.read(swipeDeckProvider.notifier).loadDeck(gems: true);
       expect(tmdb.calls, isNotEmpty);
     }
 
-    testWidgets('learn from the account', (tester) async {
+    test('learn from the account', () async {
       final db = FakeAccountDb([FakeAccountDb.row(7, past)]);
-      await openGems(tester, app(db));
+      await openGems(app(db));
       expect(learnedFrom(7), isTrue);
       expect(db.watchlistReads, 1);
     });
 
-    testWidgets('stop learning from the account after Reset', (tester) async {
+    test('stop learning from the account after Reset', () async {
       final container = app(FakeAccountDb([FakeAccountDb.row(7, past)]));
       container.read(swipeDeckProvider.notifier).forgetAccountTaste();
-      await openGems(tester, container);
+      await openGems(container);
       expect(learnedFrom(7), isFalse);
     });
   });

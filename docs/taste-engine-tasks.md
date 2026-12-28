@@ -99,6 +99,17 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [ ] Phone check of the fixes after a build (list in the handover)
 - [x] Review and merge into `dev` (pull request 12)
 
+## Beta 6 (building since 25 December)
+
+- [x] Review of `docs/beta-6-plan.md` by Gemini Neon, checked and added to the plan
+- [x] The user said yes to all four questions and to building (25 December)
+- [x] Steps 1 to 3 on `feature/beta-6`: gems mode, Filters button and panel, four tabs. Checked 28 December, 452 tests pass
+- [x] Four small fixes from that check, and step 6. Checked 28 December, 459 tests pass
+- [x] Merge `feature/beta-6` into `dev` (pull request 19, 28 December)
+- [ ] Try TV gems on the real film service before the build. No APK until the user asks
+- [ ] Steps 4 and 5 (need the phone)
+- [ ] Finish the beta 5 phone test: Pick Together and larger text
+
 ## Beta 5 fixes (24 December, branch `feature/beta-5-fixes`)
 
 - [x] Edit beside YOUR TOP 3, one name per thing, swipe down does nothing, small and faint text

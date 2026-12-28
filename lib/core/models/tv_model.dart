@@ -139,17 +139,6 @@ class TvModel extends HiveObject {
     return int.tryParse(firstAirDate!.split('-').first) ?? 0;
   }
 
-  String get youtubeUrl =>
-      trailerKey != null
-          ? '${Env.youtubeBaseUrl}$trailerKey'
-          : '';
-
-  bool get hasTrailer => trailerKey != null && trailerKey!.isNotEmpty;
-
-  bool get isHiddenGem =>
-      popularity < Env.hiddenGemMaxPopularity &&
-      airYear < Env.hiddenGemMaxYear;
-
   TvModel copyWith({
     String? trailerKey,
     double? voteAverage,

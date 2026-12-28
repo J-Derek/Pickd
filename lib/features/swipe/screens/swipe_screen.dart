@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_card_swiper/flutter_card_swiper.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +11,8 @@ import '../../../core/config/mood_config.dart';
 import '../../../core/models/media_item.dart';
 import '../../../core/services/discovery_service.dart';
 import '../../../core/services/hive_service.dart';
+import '../../../core/services/supabase_auth_service.dart';
+import '../../../core/services/supabase_db_service.dart';
 import '../../../core/widgets/cinema_surface.dart';
 import '../../../core/widgets/media_deck.dart';
 import '../../../core/widgets/motion.dart';
@@ -17,7 +21,7 @@ import '../../../core/widgets/state_message.dart';
 import '../../onboarding/providers/onboarding_provider.dart';
 import '../providers/swipe_provider.dart';
 import 'auth_gate_sheet.dart';
-import 'mood_sheet.dart';
+import 'filters_sheet.dart';
 
 class SwipeScreen extends ConsumerStatefulWidget {
   const SwipeScreen({super.key});
@@ -75,40 +79,93 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
     ref.read(swipeDeckProvider.notifier).onSwiped(item, _actionFor(direction));
   }
 
-  Future<void> _changeMood() async {
-    final changed = await showModalBottomSheet<bool>(
+  Future<void> _openFilters() async {
+    final deck = ref.read(swipeDeckProvider);
+    final wasOld = HiveService.getProfile().allowOldMovies;
+    final chosen = await showModalBottomSheet<FilterChoice>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => const MoodSheet(),
+      // Some page always shows above, to tap to close. 640 is the usual width.
+      constraints: BoxConstraints(
+          maxWidth: 640, maxHeight: MediaQuery.sizeOf(context).height * .9),
+      builder: (_) => FiltersSheet(show: deck.filter, gems: deck.gems),
     );
-    if (changed != true || !mounted) return;
+    if (chosen == null || !mounted) return;
     // The full picker on Profile starts from the saved mood.
     ref.invalidate(onboardingProvider);
-    ref.read(swipeDeckProvider.notifier).loadDeck();
-    ref.read(gemsRefreshProvider.notifier).state++;
+    ref
+        .read(swipeDeckProvider.notifier)
+        .loadDeck(gems: chosen.gems, filter: chosen.show);
+    final allowOld = HiveService.getProfile().allowOldMovies;
+    if (allowOld != wasOld) unawaited(_saveAllowOld(allowOld));
+  }
+
+  /// The account keeps a copy of the older-films choice.
+  Future<void> _saveAllowOld(bool value) async {
+    try {
+      final user = ref.read(currentUserProvider);
+      if (user == null || user.isAnonymous) return;
+      await ref
+          .read(supabaseDbServiceProvider)
+          .updateAllowOldMovies(user.id, value);
+    } catch (e) {
+      debugPrint('Preference sync failed: $e');
+    }
   }
 
   void _pickTogether() => context.push('/together');
 
-  String _moodLabel() {
-    final labels = HiveService.getProfile()
-        .selectedMoodIds
+  /// The Filters button: what is shown, the first choice after it and how many
+  /// more there are. [spoken] names them all.
+  ({String? what, String? first, int more, String spoken}) _filterLabel(
+      SwipeDeckState state) {
+    final profile = HiveService.getProfile();
+    final moods = profile.selectedMoodIds
         .map((id) => kGenreLabels[int.tryParse(id)])
         .whereType<String>()
         .toList();
-    if (HiveService.tonightFilterActive) labels.add('Tonight');
-    if (labels.isEmpty) return 'Mood';
-    return labels.length == 1
-        ? labels.first
-        : '${labels.first} +${labels.length - 1}';
+    final kind = switch (state.filter) {
+      MediaFilter.both => null,
+      MediaFilter.moviesOnly => 'Movies',
+      MediaFilter.tvOnly => 'TV',
+    };
+    final what = !state.gems
+        ? kind
+        : switch (state.filter) {
+            MediaFilter.both => 'Gems',
+            MediaFilter.moviesOnly => 'Movie gems',
+            MediaFilter.tvOnly => 'TV gems',
+          };
+    final choices = [
+      ...moods,
+      if (HiveService.tonightFilterActive) 'Tonight',
+      if (profile.allowOldMovies) 'Older films',
+    ];
+    final services = HiveService.getStreamingProviderIds().length;
+    final spoken = [
+      'Filters',
+      if (kind != null) kind,
+      if (state.gems) 'Hidden gems',
+      ...moods,
+      if (HiveService.getShortRuntimeOnly()) 'About 90 minutes or less',
+      if (services > 0)
+        '$services streaming service${services == 1 ? '' : 's'}',
+      if (profile.allowOldMovies) 'Films from 1990 and older',
+    ].join(', ');
+    return (
+      what: what,
+      first: choices.firstOrNull,
+      more: choices.length > 1 ? choices.length - 1 : 0,
+      spoken: spoken,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     // Only what this screen shows: the swipe count changes on every swipe.
     ref.watch(swipeDeckProvider
-        .select((s) => (s.deck, s.isLoading, s.error, s.filter)));
+        .select((s) => (s.deck, s.isLoading, s.error, s.filter, s.gems)));
     final state = ref.read(swipeDeckProvider);
     final notifier = ref.read(swipeDeckProvider.notifier);
 
@@ -118,86 +175,85 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
       }
     });
 
-    final mood = _moodLabel();
-    final header = Padding(
-      padding: const EdgeInsets.fromLTRB(
-          AppTheme.gutter, 4, AppTheme.gutter, 0),
-      child: Row(
-        children: [
-          SizedBox(
-            // Narrower, or the longest mood is cut beside the two buttons.
-            width: MediaQuery.sizeOf(context).width < 460 ? 156 : 184,
-            child: SlidingSegmentedPill<MediaFilter>(
-              items: const [
-                (MediaFilter.both, 'All'),
-                (MediaFilter.moviesOnly, 'Movies'),
-                (MediaFilter.tvOnly, 'TV'),
-              ],
-              selected: state.filter,
-              onSelected: (filter) {
-                if (filter != state.filter) notifier.setFilter(filter);
-              },
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerRight,
+    final (:what, :first, :more, :spoken) = _filterLabel(state);
+    final style = AppTheme.text(13, weight: 600);
+    // Very large text would push the first choice out on a narrow phone.
+    final header = MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: Padding(
+        padding:
+            const EdgeInsets.fromLTRB(AppTheme.gutter, 4, AppTheme.gutter, 0),
+        child: Row(
+          children: [
+            Expanded(
               child: Semantics(
                 button: true,
-                label: mood == 'Mood' ? 'Change mood' : 'Change mood, $mood',
-                onTap: _changeMood,
+                label: spoken,
+                onTap: _openFilters,
                 excludeSemantics: true,
                 child: Tooltip(
-                  message: 'Change mood',
+                  message: 'Filters',
                   child: BouncyTap(
-                    onTap: _changeMood,
+                    onTap: _openFilters,
                     haptic: TapHaptic.selection,
                     child: Container(
                       height: 48,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
                       decoration: BoxDecoration(
                         color: AppTheme.bgElevated,
                         borderRadius: BorderRadius.circular(24),
                         border: Border.all(color: AppTheme.lineStrong),
                       ),
-                      child: Center(
-                        widthFactor: 1,
-                        child: Text(
-                          mood,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTheme.text(13, weight: 600),
-                        ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(LucideIcons.slidersHorizontal, size: 16),
+                          const SizedBox(width: 6),
+                          if (what == null && first == null)
+                            Text('Filters', style: style),
+                          if (what != null)
+                            Text(first == null ? what : '$what · ',
+                                maxLines: 1, style: style),
+                          // Only the first choice may be shortened.
+                          if (first != null)
+                            Flexible(
+                              child: Text(first,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: style),
+                            ),
+                          if (more > 0)
+                            Text(' +$more', maxLines: 1, style: style),
+                        ],
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Semantics(
-            button: true,
-            label: 'Pick together',
-            onTap: _pickTogether,
-            excludeSemantics: true,
-            child: Tooltip(
-              message: 'Pick together',
-              child: BouncyTap(
-                onTap: _pickTogether,
-                child: const CinemaSurface(
-                  radius: 24,
-                  child: SizedBox(
-                    width: 46,
-                    height: 46,
-                    child: Icon(LucideIcons.users, size: 20),
+            const SizedBox(width: 8),
+            Semantics(
+              button: true,
+              label: 'Pick together',
+              onTap: _pickTogether,
+              excludeSemantics: true,
+              child: Tooltip(
+                message: 'Pick together',
+                child: BouncyTap(
+                  onTap: _pickTogether,
+                  child: const CinemaSurface(
+                    radius: 24,
+                    child: SizedBox(
+                      width: 46,
+                      height: 46,
+                      child: Icon(LucideIcons.users, size: 20),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
 
@@ -214,13 +270,21 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
           onSwipe: _onSwipe,
           onUndo: (item, direction) =>
               notifier.onUndo(item, _actionFor(direction)),
-          end: StateMessage(
-            title: 'That is a wrap',
-            message:
-                'You have been through everything for this mood. Look for more, or tap the mood at the top to change it or its filters.',
-            actionLabel: 'Find more',
-            onAction: notifier.loadDeck,
-          ),
+          end: state.gems
+              ? StateMessage(
+                  title: 'That is a wrap',
+                  message:
+                      'That is all the hidden gems we found for these filters.',
+                  actionLabel: 'Turn off Hidden gems',
+                  onAction: () => notifier.loadDeck(gems: false),
+                )
+              : StateMessage(
+                  title: 'That is a wrap',
+                  message:
+                      'You have been through everything for these filters. Look for more, or tap Filters at the top to change them.',
+                  actionLabel: 'Find more',
+                  onAction: notifier.loadDeck,
+                ),
         ),
       );
     }
@@ -239,13 +303,20 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
                           actionLabel: 'Try again',
                           onAction: notifier.loadDeck,
                         )
-                      : StateMessage(
-                          title: 'No films to show',
-                          message:
-                              'Check your connection, or change the mood and filters at the top.',
-                          actionLabel: 'Try again',
-                          onAction: notifier.loadDeck,
-                        ),
+                      : state.gems
+                          ? StateMessage(
+                              title: 'No hidden gems to show',
+                              message: 'Nothing hidden fits these filters.',
+                              actionLabel: 'Turn off Hidden gems',
+                              onAction: () => notifier.loadDeck(gems: false),
+                            )
+                          : StateMessage(
+                              title: 'No films to show',
+                              message:
+                                  'Check your connection, or change the filters at the top.',
+                              actionLabel: 'Try again',
+                              onAction: notifier.loadDeck,
+                            ),
             ),
           ],
         ),

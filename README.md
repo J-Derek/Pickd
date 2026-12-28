@@ -164,10 +164,10 @@ Make sure you have the following installed on your machine:
    - **Skip (swipe left):** Moves past a title without saving it.
    - **Seen it:** Marks a title as watched so it moves to your Watched vault and stays out of your deck.
    - **Undo:** Brings back the last card you swiped or marked seen.
-   - **Filters & Moods:** Switch between **All / Movies / TV** or tap the top-right mood pill to change your vibe in one tap.
+   - **Filters:** Tap the Filters button at the top of Discover to choose All, Movies or TV, Hidden gems, mood, country and streaming services, about 90 minutes, and films from 1990 and older.
 3. **Details & Trailers:** Tap any poster for synopsis, Director/Creator, circular Cast row, Where to Watch providers, and in-app **Trailers & Clips** with landscape fullscreen rotation and PiP support.
-4. **Search & Hidden Gems:** Use multi-search with offline error recovery, or switch to the **Gems** tab for lesser-known picks outside mainstream blockbusters.
-5. **Profile & Taste Engine:** Pickd uses a deterministic points-based taste engine that adapts as your swipes evolve (no black-box ML). Open **Profile** for `Swipe history`, the `Include films from 1990 and older` toggle, the in-app **How Pickd works** guide, `Reset recommendations`, and optional Supabase account sync.
+4. **Search & Hidden Gems:** Use multi-search with offline error recovery, or turn on **Hidden gems** in Filters for lesser-known picks outside mainstream blockbusters.
+5. **Profile & Taste Engine:** Pickd uses a deterministic points-based taste engine that adapts as your swipes evolve (no black-box ML). Open **Profile** for `Swipe history`, the in-app **How Pickd works** guide, `Reset recommendations`, and optional Supabase account sync.
 
 | Feature | Description |
 | :--- | :--- |
@@ -214,7 +214,7 @@ graph TB
 
 - [x] Mood-based swiping engine
 - [x] TV Series support with season/episode browser  
-- [x] Hidden Gems discovery deck
+- [x] Hidden Gems filter
 - [x] Cross-device sync via Supabase
 - [ ] Multiplayer swiping rooms (watch with friends)
 - [ ] Streaming provider deep links (Netflix, Prime, Disney+)

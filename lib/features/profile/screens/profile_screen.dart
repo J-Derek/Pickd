@@ -105,7 +105,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ..resetSwipeGate()
       ..forgetAccountTaste()
       ..loadDeck();
-    ref.read(gemsRefreshProvider.notifier).state++;
     if (isGuest) {
       ref.invalidate(watchlistProvider);
       ref.invalidate(watchedVaultProvider);
@@ -113,23 +112,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     setState(() {});
     showCustomSnackBar(context,
         message: 'Recommendations reset', isSuccess: true);
-  }
-
-  Future<void> _setAllowOld(UserProfileModel profile, bool value) async {
-    setState(() => profile.allowOldMovies = value);
-    await HiveService.saveProfile(profile);
-    if (!mounted) return;
-    ref.read(swipeDeckProvider.notifier).loadDeck();
-    ref.read(gemsRefreshProvider.notifier).state++;
-    final user = ref.read(currentUserProvider);
-    if (user == null || user.isAnonymous) return;
-    try {
-      await ref
-          .read(supabaseDbServiceProvider)
-          .updateAllowOldMovies(user.id, value);
-    } catch (e) {
-      debugPrint('Preference sync failed: $e');
-    }
   }
 
   Future<void> _checkForUpdates() async {
@@ -222,13 +204,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 children: [
                   _row(LucideIcons.history, 'Swipe history',
                       () => context.push('/swipe-history')),
-                  const Divider(height: 1, color: AppTheme.line),
-                  SwitchListTile(
-                    secondary: const Icon(LucideIcons.calendar, size: 20),
-                    title: const Text('Include films from 1990 and older'),
-                    value: profile.allowOldMovies,
-                    onChanged: (value) => _setAllowOld(profile, value),
-                  ),
                   const Divider(height: 1, color: AppTheme.line),
                   _row(LucideIcons.info, 'How Pickd works',
                       () => _showSheet(const HowToUseSheet())),
