@@ -33,7 +33,7 @@ The new layout in `docs/simplify-plan.md` comes after beta 5.
 
 - Never commit to `main`. Do not push, merge or publish until 21 says so to you.
 - Stay inside the three-colour Cinema Darkroom system: `AppTheme` tokens, `CinemaSurface`, `BouncyTap`. No hardcoded colours, no neon glows, no endless animations.
-- `scripts/run.ps1` holds real keys. Use it to build, but never print the keys or copy them into other files. The same goes for every private file Git ignores.
+- `scripts/keys.local.json` and `scripts/run.ps1` hold the build keys. Use them to build, but never print the keys or copy them into other files. The same goes for every private file Git ignores.
 - When moving a title between `watchlistProvider` and `watchedVaultProvider`, remove first, then add.
 - Do not touch live Supabase accounts or data. Run one heavy Gradle build at a time.
 - Before any tap on the phone, check that it is awake and that Pickd is in front.

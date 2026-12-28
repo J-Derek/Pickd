@@ -14,7 +14,7 @@
 - **Not tested:** rooms on real phones, mobile data, and several full rooms at the same time (they share the project's message limit).
 - **Beta 5 on the user's TECNO BG7 (25 December):** cold start, lists and top 3, all swipes, Edit, trailer full screen and back, and text at the phone's own small size all pass, with no crash. Pick Together and larger text were not tried: the room test stopped before a room opened.
 - **Lag on that phone (60 Hz, late means over 25 ms):** worst is opening details from Discover, 32 to 50% late frames. Details scrolling 4 to 6%, Discover drag and swipes 0 to 2%. About 0.9 s of frames were skipped as the trailer opened. The graphics chip looks like the limit, measured on older builds only; the cause is not proven. Keep Impeller for now.
-- **Next: `beta-6-plan.md`.** Written 25 December, then reviewed by Gemini Neon and corrected. The user approved it on 25 December: steps 1 to 3 and 6 are merged into `dev` (pull request 19) and checked, with step 6 (cleanup), on 28 December: 459 tests pass. Not yet built, tried on a phone, or run against the real film service with TV gems. Steps 4 and 5 wait for the phone. No APK until the user asks for one.
+- **Next: `beta-6-plan.md`.** Written 25 December, then reviewed by Gemini Neon and corrected. The user approved it on 25 December: steps 1 to 3 and 6 are merged into `dev` (pull request 19) and checked, with step 6 (cleanup), on 28 December: 459 tests pass. Not yet built or tried on a phone. Steps 4 and 5 wait for the phone. No APK until the user asks for one.
 
 ## Previous status (23 December)
 
@@ -195,7 +195,7 @@ Known limit: TMDB's running-time filter lets a few films through up to 99 minute
 ## Rules from the user (21)
 
 - Never commit to `main`. Do not push or merge until 21 says so.
-- `scripts/run.ps1` holds real API keys. Use them to build, never print or copy them.
+- The TMDB token is in `scripts/keys.local.json` (`TMDB_TOKEN`), never in `run.ps1`. Every build needs `--dart-define-from-file=scripts/keys.local.json`, or no films show. Never print or copy the keys.
 - Stay strictly inside the three-colour Cinema Darkroom palette (`AppTheme`, `CinemaSurface`, `BouncyTap`). No neon glows, no endless animations (`pumpAndSettle()`-safe).
 - When moving a title between Watchlist and Watched, remove from the old list first, then add to the new list.
 - Do not create accounts or modify live Supabase data without 21's explicit go-ahead.

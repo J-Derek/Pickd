@@ -49,7 +49,7 @@ Implement these 5 upgrades in order on `feature/ui-redesign`, staying strictly i
 - [x] **5.6 Verify, commit, and rebuild APK:**
   - Run `flutter analyze` (expect only the 1 pre-existing `anonKey` note) and `flutter test` (all tests green; add unit/widget tests for any new logic if helpful).
   - Commit on `feature/ui-redesign` (never `main`, never push without 21's approval).
-  - Rebuild `build/app/outputs/flutter-apk/app-release.apk` using the `--dart-define` keys from `scripts/run.ps1` without printing them.
+  - Rebuild `build/app/outputs/flutter-apk/app-release.apk` using the `--dart-define` keys from `scripts/run.ps1` and `--dart-define-from-file=scripts/keys.local.json` (which holds `TMDB_TOKEN`) without printing them.
 
 ---
 

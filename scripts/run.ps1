@@ -1,3 +1,12 @@
+# Private keys that are not on GitHub. The app shows no films without the TMDB token.
+$KeysFile = Join-Path $PSScriptRoot "keys.local.json"
+$Token = $null
+try { $Token = (Get-Content $KeysFile -Raw -ErrorAction Stop | ConvertFrom-Json).TMDB_TOKEN } catch {}
+if (-not $Token) {
+    Write-Host "TMDB_TOKEN is missing: add it to scripts\keys.local.json." -ForegroundColor Red
+    exit 1
+}
+
 $DeviceName = "tecno bg7"
 # Check if the primary device is connected
 $devices = flutter devices
@@ -24,13 +33,11 @@ if ($TargetDevice) {
     $Args += $TargetDevice
 }
 
-$Args += "--dart-define=TMDB_TOKEN=eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiI5ODEwZWZkZTMwZGE0ZGMyNTZjNjI1MmVhY2NjOTc4MSIsIm5iZiI6MTc3NDA5NzQ3NC4wODYwMDAyLCJzdWIiOiI2OWJlOTQ0MjQ3MjI1NzFhYzkwZTJhOTYiLCJzY29wZXMiOlsiYXBpX3JlYWQiXSwidmVyc2lvbiI6MX0.xUFgUaLVe6oasd764gAOIFIYIpE_Vb1E-FP5YOY9H2c"
 $Args += "--dart-define=SUPABASE_URL=https://ludhagtgszsaexhfgpcl.supabase.co"
 $Args += "--dart-define=SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx1ZGhhZ3Rnc3pzYWV4aGZncGNsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM1MDYyNjcsImV4cCI6MjA5OTA4MjI2N30.B6TR3U3ULovXYzPHhEa8fgNSI8jf4aH-KjLvVWthyo0"
 
-# Private keys that are not on GitHub, such as OMDB_API_KEY
-$KeysFile = Join-Path $PSScriptRoot "keys.local.json"
-if (Test-Path $KeysFile) { $Args += "--dart-define-from-file=$KeysFile" }
+# TMDB_TOKEN and others, such as OMDB_API_KEY
+$Args += "--dart-define-from-file=$KeysFile"
 
 # Execute
 flutter @Args
