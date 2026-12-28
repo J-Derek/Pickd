@@ -6,6 +6,7 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 ## Done
 
+- [ ] Beta 6 step 4b, smooth details slide (`fix/details-slide`): built and tested on the computer; phone measurement and merge open
 - [x] Six faults from the phone test, plus six found in review (`331ff6d`)
 - [x] Picks learn from swipes, ratings and favourites
 - [x] Hidden gems no longer shows very famous films

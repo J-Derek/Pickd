@@ -174,6 +174,8 @@ Filters opens with 7 to 18% late (one 0.6 s pause the first time), scrolls with 
 
 **Not tried:** larger text, the trailer, mobile data on the phone, Wi-Fi lost on the phone itself, a crash report from this build.
 
+**4b built (branch `fix/details-slide`, not merged, not tried on a phone):** the six requests' answers, the wide still and the glow now wait for the slide to end and arrive in one update. The work has moved to just after the slide, so measure the slide and the moment after it separately.
+
 ## Still open from beta 5
 
 - Larger text sizes were not tried on the phone.

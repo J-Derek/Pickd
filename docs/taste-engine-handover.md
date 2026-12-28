@@ -2,6 +2,8 @@
 
 ## Latest status (24 December, beta 5): start here
 
+**28 December, beta 6 step 4b (branch `fix/details-slide`, not merged, not tried on a phone):** a details page now slides in with only what it was given. The requests' answers, the wide still and the glow arrive in one update when the slide ends.
+
 - **Beta 5 is beta 4 plus rooms of 2 to 6 and four fixes** (Edit opens the favourites picker, one name per action, a swipe down does nothing, no text under 12 with 4.5 to 1 contrast). Merged into `dev` (pull request 17, `67c30a0`). Build 2.0.0+5 is checked and published as the pre-release `v2.0.0-beta.5`. The simpler layout is beta 6.
 - **Checks:** `flutter test` 424/424, `flutter analyze` only the known `anonKey` note. Reviewed by the planning session and by Antigravity.
 - **Found in review and fixed:** a swipe up that began with a small wobble down was lost (`1a39097`, `e0676d0`).
