@@ -16,7 +16,6 @@ import 'features/swipe/screens/swipe_screen.dart';
 import 'features/detail/screens/micro_deck_screen.dart';
 import 'features/detail/screens/movie_detail_screen.dart';
 import 'features/watchlist/screens/watchlist_screen.dart';
-import 'features/gems/screens/gems_screen.dart';
 import 'features/profile/screens/profile_screen.dart';
 import 'features/profile/screens/swipe_history_screen.dart';
 import 'features/shell/main_shell.dart';
@@ -71,13 +70,6 @@ final _router = GoRouter(
         ]),
         StatefulShellBranch(routes: [
           GoRoute(
-            path: '/gems',
-            builder: (context, state) =>
-                const _AccountScoped(child: GemsScreen()),
-          ),
-        ]),
-        StatefulShellBranch(routes: [
-          GoRoute(
             path: '/profile',
             builder: (context, state) =>
                 const _AccountScoped(child: ProfileScreen()),
@@ -85,6 +77,8 @@ final _router = GoRouter(
         ]),
       ],
     ),
+    // Hidden gems is a filter on Discover now.
+    GoRoute(path: '/gems', redirect: (_, __) => '/swipe'),
     GoRoute(
       path: '/swipe-history',
       builder: (context, state) => const SwipeHistoryScreen(),

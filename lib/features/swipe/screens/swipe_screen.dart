@@ -97,7 +97,6 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
     ref
         .read(swipeDeckProvider.notifier)
         .loadDeck(gems: chosen.gems, filter: chosen.show);
-    ref.read(gemsRefreshProvider.notifier).state++;
     final allowOld = HiveService.getProfile().allowOldMovies;
     if (allowOld != wasOld) unawaited(_saveAllowOld(allowOld));
   }

@@ -211,8 +211,6 @@ void main() {
     await open(tester, const SwipeScreen(), overrides: [
       swipeDeckProvider.overrideWith((ref) => deck = _Deck(ref)),
     ]);
-    final container =
-        ProviderScope.containerOf(tester.element(find.byType(SwipeScreen)));
     expect(deck.loads, 1);
 
     await tester.tap(find.byTooltip('Filters'));
@@ -227,7 +225,6 @@ void main() {
     expect(HiveService.getWatchRegion(), 'KE');
     expect(HiveService.getStreamingProviderIds(), [8]);
     expect(deck.loads, 2);
-    expect(container.read(gemsRefreshProvider), 1);
 
     await tester.runAsync(() => DiscoveryService.buildDeck(
           tasteSeedMovieIds: const [],

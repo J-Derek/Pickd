@@ -46,7 +46,6 @@ GoRouter _router() => GoRouter(
             for (final (path, label) in [
               ('/search', 'Search page'),
               ('/watchlist', 'Watchlist page'),
-              ('/gems', 'Gems page'),
               ('/profile', 'Profile page'),
             ])
               StatefulShellBranch(routes: [
@@ -74,7 +73,8 @@ void main() {
     await tester.pump();
     expect(find.text('bumps 1'), findsOneWidget);
 
-    for (final tab in ['Search', 'Watchlist', 'Gems', 'Profile', 'Discover']) {
+    expect(find.text('Gems'), findsNothing);
+    for (final tab in ['Search', 'Watchlist', 'Profile', 'Discover']) {
       await tester.tap(find.text(tab));
       await tester.pumpAndSettle();
     }

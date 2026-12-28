@@ -24,7 +24,6 @@ class _MainShellState extends State<MainShell> {
     (LucideIcons.clapperboard, 'Discover'),
     (LucideIcons.search, 'Search'),
     (LucideIcons.bookmark, 'Watchlist'),
-    (LucideIcons.gem, 'Gems'),
     (LucideIcons.user, 'Profile'),
   ];
 

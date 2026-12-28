@@ -90,7 +90,7 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
     if (user != null) await HiveService.setTasteResetAt(user.id, DateTime.now());
   }
 
-  /// The account's lists as taste rows, for Discover and Hidden gems. Rows from
+  /// The account's lists as taste rows, for Discover. Rows from
   /// before the last Reset are left out.
   Future<List<Map<String, dynamic>>> accountLikes() async {
     final user = ref.read(currentUserProvider);
@@ -368,6 +368,3 @@ final swipeDeckProvider =
     StateNotifierProvider<SwipeDeckNotifier, SwipeDeckState>(
   (ref) => SwipeDeckNotifier(ref),
 );
-
-/// Bumped when the taste or filters change, so Hidden gems reloads its list.
-final gemsRefreshProvider = StateProvider<int>((ref) => 0);
