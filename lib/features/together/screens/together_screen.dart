@@ -39,6 +39,11 @@ RoomDeckBuilder roomDeckBuilder(
     RoomChoices choices, Set<String> Function() watched) {
   var page = 1;
   return (shownKeys) async {
+    // Not worth ten pages of looking: no series has these moods.
+    if (choices.filter == MediaFilter.tvOnly &&
+        DiscoveryService.missingOnTv(choices.moodIds).isNotEmpty) {
+      return const [];
+    }
     final seen = watched();
     // As Discover's loadMore: an empty page is not yet the end.
     while (page <= 10) {

@@ -227,6 +227,22 @@ void main() {
     });
   }
 
+  for (final gems in [false, true]) {
+    testWidgets('TV without the mood says so and offers Movies, gems $gems',
+        (tester) async {
+      HiveService.getProfile().selectedMoodIds = ['27'];
+      await open(tester, cards: [], gems: gems);
+      await deck.loadDeck(filter: MediaFilter.tvOnly);
+      await tester.pumpAndSettle();
+      expect(find.text('TV has no Horror'), findsOneWidget);
+      expect(find.text('Try Movies instead.'), findsOneWidget);
+      deck.asked.clear();
+      await tap(tester, find.text('Try Movies'));
+      expect(deck.asked, [(null, MediaFilter.moviesOnly)]);
+      expect(find.text('TV has no Horror'), findsNothing);
+    });
+  }
+
   Future<void> allowOldFilms(WidgetTester tester) async {
     await openPanel(tester);
     await tap(tester, find.text('Include films from 1990 and older'));
