@@ -196,6 +196,50 @@ class _SeenItButton extends ConsumerWidget {
 }
 
 /// Detail screen for any MediaItem — works for both movies and TV series.
+/// Calls [onDone] once the page has finished sliding in. A widget of its own, so
+/// the page itself does not listen to its route and rebuild when it is covered.
+class _SlideEnd extends StatefulWidget {
+  final VoidCallback onDone;
+
+  const _SlideEnd(this.onDone);
+
+  @override
+  State<_SlideEnd> createState() => _SlideEndState();
+}
+
+class _SlideEndState extends State<_SlideEnd> {
+  bool _watching = false;
+  Animation<double>? _slide;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_watching) return;
+    _watching = true;
+    final route = ModalRoute.of(context);
+    // After the frame: on the first one a route with a Hero reads as finished.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final slide = route?.animation;
+      if (slide == null || slide.isCompleted) return widget.onDone();
+      _slide = slide..addStatusListener(_onStatus);
+    });
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) widget.onDone();
+  }
+
+  @override
+  void dispose() {
+    _slide?.removeStatusListener(_onStatus);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
 class MovieDetailScreen extends ConsumerStatefulWidget {
   final int movieId;
   final Object? movieExtra;
@@ -237,6 +281,61 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
   final _scroll = ScrollController();
   final _scrolled = ValueNotifier<bool>(false);
 
+  // The page is not built and drawn while it slides in: what the requests
+  // return, the wide still and the glow all wait until the slide has ended.
+  bool _arrived = false;
+  bool _preloaded = false;
+  final _held = <VoidCallback>[];
+
+  void _show(VoidCallback change) {
+    if (!mounted) return;
+    if (_arrived) return setState(change);
+    _held.add(change);
+  }
+
+  void _arrive() {
+    if (!mounted || _arrived) return;
+    setState(() {
+      _arrived = true;
+      for (final change in _held) {
+        change();
+      }
+      _held.clear();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_preloaded) return;
+    _preloaded = true;
+    _preloadStill();
+  }
+
+  /// Starts the still downloading during the slide, as showing it used to.
+  void _preloadStill() {
+    final item = _item;
+    if (item?.backdropPath == null) return;
+    final pixels = _stillPixels(_stillHeight());
+    precacheImage(
+      ResizeImage(
+          CachedNetworkImageProvider(sizedBackdrop(item!.backdropUrl, pixels)),
+          width: pixels),
+      context,
+      // The still shows nothing when its picture fails.
+      onError: (_, __) {},
+    );
+  }
+
+  double _stillHeight() {
+    final size = MediaQuery.sizeOf(context);
+    return (size.width * .8).clamp(0.0, size.height * .5).toDouble();
+  }
+
+  // The 16:9 picture is cropped at the sides when the box is taller.
+  int _stillPixels(double height) => pixelsFor(
+      context, math.max(MediaQuery.sizeOf(context).width, height * 16 / 9));
+
   @override
   void initState() {
     super.initState();
@@ -273,8 +372,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
       final movie = await TmdbService.getMovieDetails(widget.movieId);
       if (movie != null) details = MediaItem.movie(movie);
     }
-    if (!mounted) return;
-    setState(() {
+    _show(() {
       _item = details ?? _item;
       _failed = _item == null;
     });
@@ -282,8 +380,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
 
   Future<void> _fetchTrailer() async {
     final videos = await TmdbService.getVideos(widget.movieId, isTv: _isTv);
-    if (!mounted) return;
-    setState(() {
+    _show(() {
       _videos = videos;
       _trailerKey = videos.firstOrNull?.key;
       _loadingTrailer = false;
@@ -296,7 +393,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
         ? await TmdbService.getTvWatchProviders(widget.movieId, region: region)
         : await TmdbService.getMovieWatchProviders(widget.movieId,
             region: region);
-    if (mounted) setState(() => _watchProviders = providers);
+    _show(() => _watchProviders = providers);
   }
 
   Future<void> _fetchRelated() async {
@@ -305,8 +402,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
             .map(MediaItem.tv)
         : (await TmdbService.getRecommendations(widget.movieId))
             .map(MediaItem.movie);
-    if (!mounted) return;
-    setState(() {
+    _show(() {
       _relatedItems = related
           .where((i) => i.posterPath != null && i.id != widget.movieId)
           .toList();
@@ -315,12 +411,12 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
 
   Future<void> _fetchCredits() async {
     final credits = await TmdbService.getCredits(widget.movieId, isTv: _isTv);
-    if (mounted) setState(() => _credits = credits);
+    _show(() => _credits = credits);
   }
 
   Future<void> _fetchRatings() async {
     final ratings = await OmdbService.ratings(widget.movieId, isTv: _isTv);
-    if (mounted) setState(() => _ratings = ratings);
+    _show(() => _ratings = ratings);
   }
 
   Future<void> _openTrailer({String? videoId, double startSeconds = 0}) async {
@@ -513,7 +609,9 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
             children: [
               if (item != null) ...[
                 AmbientBackdrop(
-                    imageUrl: item.posterPath == null ? null : item.posterUrl),
+                    imageUrl: !_arrived || item.posterPath == null
+                        ? null
+                        : item.posterUrl),
                 RepaintBoundary(child: _content(item)),
               ] else if (_failed)
                 StateMessage(
@@ -554,14 +652,13 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
             onExpandToFullscreen: (pos) =>
                 _openTrailer(videoId: _trailerKey, startSeconds: pos),
           ),
+        if (!_arrived) _SlideEnd(_arrive),
       ],
     );
   }
 
   Widget _content(MediaItem item) {
-    final size = MediaQuery.sizeOf(context);
-    final stillHeight =
-        (size.width * .8).clamp(0.0, size.height * .5).toDouble();
+    final stillHeight = _stillHeight();
     final isSaved = ref.watch(isInWatchlistProvider(item.mediaKey));
     final genres = _genresOf(item);
 
@@ -723,10 +820,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
     if (item.backdropPath == null) {
       return SizedBox(height: MediaQuery.paddingOf(context).top + 72);
     }
-    // The 16:9 picture is cropped at the sides when the box is taller.
-    final pixels = pixelsFor(context,
-        math.max(MediaQuery.sizeOf(context).width, height * 16 / 9));
-    return ExcludeSemantics(
+    final pixels = _stillPixels(height);
+    final still = ExcludeSemantics(
       child: ShaderMask(
         blendMode: BlendMode.dstIn,
         shaderCallback: (rect) => const LinearGradient(
@@ -747,6 +842,12 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
           errorWidget: (_, __, ___) => const SizedBox.shrink(),
         ),
       ),
+    );
+    // Fades in even when the picture is in memory and would just appear.
+    return AnimatedSwitcher(
+      duration: kPictureFade,
+      child:
+          _arrived ? still : SizedBox(width: double.infinity, height: height),
     );
   }
 
