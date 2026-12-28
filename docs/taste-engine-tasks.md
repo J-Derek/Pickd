@@ -106,7 +106,8 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [x] Steps 1 to 3 on `feature/beta-6`: gems mode, Filters button and panel, four tabs. Checked 28 December, 452 tests pass
 - [x] Four small fixes from that check, and step 6. Checked 28 December, 459 tests pass
 - [x] Merge `feature/beta-6` into `dev` (pull request 19, 28 December)
-- [ ] Try TV gems on the real film service before the build. No APK until the user asks
+- [x] TV gems on the real film service: enough for Comedy, Drama and Documentary, thin for Romance, none for Horror and Thriller, as TMDB has no such TV genres
+- [ ] Test build 2.0.0+6, once the user says yes to an APK
 - [ ] Steps 4 and 5 (need the phone)
 - [ ] Finish the beta 5 phone test: Pick Together and larger text
 
@@ -123,4 +124,5 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [ ] 21 confirms the signing key password is kept somewhere safe
 - [ ] Publish 2.0.0 on GitHub (the file must be named `app-release.apk`)
 - [ ] Merge `dev` into `main`
-- [ ] New TMDB key, and ask TMDB about its terms
+- [x] New TMDB key (28 December): the old one stopped working, so builds made with it, beta 5 included, probably show no films
+- [ ] Ask TMDB about its terms
