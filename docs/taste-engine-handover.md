@@ -14,7 +14,7 @@
 - **Not tested:** rooms on real phones, mobile data, and several full rooms at the same time (they share the project's message limit).
 - **Beta 5 on the user's TECNO BG7 (25 December):** cold start, lists and top 3, all swipes, Edit, trailer full screen and back, and text at the phone's own small size all pass, with no crash. Pick Together and larger text were not tried: the room test stopped before a room opened.
 - **Lag on that phone (60 Hz, late means over 25 ms):** worst is opening details from Discover, 32 to 50% late frames. Details scrolling 4 to 6%, Discover drag and swipes 0 to 2%. About 0.9 s of frames were skipped as the trailer opened. The graphics chip looks like the limit, measured on older builds only; the cause is not proven. Keep Impeller for now.
-- **Next: `beta-6-plan.md`.** Written 25 December, then reviewed by Gemini Neon and corrected. The user approved it on 25 December: steps 1 to 3 are built on `feature/beta-6` (local, not pushed) and checked on 28 December with 452 tests passing. Four small fixes and step 6 are being done now. Steps 4 and 5 wait for the phone. No APK until the user asks for one.
+- **Next: `beta-6-plan.md`.** Written 25 December, then reviewed by Gemini Neon and corrected. The user approved it on 25 December: steps 1 to 3 and 6 are built on `feature/beta-6` (local, not pushed) and checked, with step 6 (cleanup), on 28 December: 459 tests pass. Not yet built, tried on a phone, or run against the real film service with TV gems. Steps 4 and 5 wait for the phone. No APK until the user asks for one.
 
 ## Previous status (23 December)
 
@@ -70,7 +70,7 @@
 8. **Loading more cards (measured):** the whole swipe history is decoded again for each page, so it slows down with use (3 to 46 ms on the computer from 50 to 1,000 swipes).
 
 - **Not causes:** no screen works while idle, no hidden player stays alive, and unused code is left out of the app when built.
-- **Unused:** packages `riverpod_annotation`, `freezed_annotation`, `json_annotation`, `equatable`, `freezed`, `riverpod_generator`, `json_serializable`; `assets/logo.jpg` (0.42 MB). About 23 of the APK's 69 MB is for emulators only (x86_64).
+- **Removed in beta 6:** seven unused packages and `assets/logo.jpg`. About 23 of the APK's 69 MB is for emulators only (x86_64).
 - **Needs the phone:** real frame times, and Impeller against Skia. A script and two separate test apps are ready on 21's computer. They install beside the beta and do not touch its data.
 
 **23 December, crash reports (Sentry), build 2.0.0+3:** merged into `dev` (pull request 10, `9cf9e06`), after the speed fixes (pull request 8) and the trailer swipes (pull request 9). Beta 3 (`v2.0.0-beta.3`, build 2.0.0+3) is published as a pre-release and its download was checked. The phone test of beta 3 is still open. With this, `sentry_flutter` 10 sends crash and app-not-responding reports from release builds that have `SENTRY_DSN` (in `scripts/keys.local.json`, Sentry project in the EU region). Without the address, or in a debug build, the app starts as before. If Sentry fails or takes over 2 seconds, the app starts anyway. 189/189 tests, only the `anonKey` note. **Not tried on a phone: no crash has been sent from Android.**

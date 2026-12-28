@@ -106,7 +106,7 @@
   * *Instead of:* "Application loading." -> *Pickd says:* "Building your deck..."
 
 ## 9. Marketing Assets Already Available
-* `assets/logo.jpg`
+* `pickd-web/public/logo.jpg`
 * `assets/images/pickd_logo_enhanced.jpg`
 * `assets/screenshots/02_mood_selection.png`
 * `assets/screenshots/03_pick3.png`
