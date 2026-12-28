@@ -105,7 +105,7 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [x] The user said yes to all four questions and to building (25 December)
 - [x] Steps 1 to 3 on `feature/beta-6`: gems mode, Filters button and panel, four tabs. Checked 28 December, 452 tests pass
 - [x] Four small fixes from that check, and step 6. Checked 28 December, 459 tests pass
-- [ ] Merge `feature/beta-6` into `dev`
+- [x] Merge `feature/beta-6` into `dev` (pull request 19, 28 December)
 - [ ] Try TV gems on the real film service before the build. No APK until the user asks
 - [ ] Steps 4 and 5 (need the phone)
 - [ ] Finish the beta 5 phone test: Pick Together and larger text
