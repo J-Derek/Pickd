@@ -247,7 +247,7 @@ class _FiltersSheetState extends State<FiltersSheet> {
                 AppTheme.gutter, 8, AppTheme.gutter, 16),
             child: FilledButton(
               onPressed: _picked.isEmpty || checking ? null : _apply,
-              child: Text(_picked.isEmpty ? 'Pick at least 1' : 'Apply'),
+              child: Text(_picked.isEmpty ? 'Pick at least 1 mood' : 'Apply'),
             ),
           ),
         ],

@@ -149,7 +149,8 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
       if (state.gems) 'Hidden gems',
       ...moods,
       if (HiveService.getShortRuntimeOnly()) 'About 90 minutes or less',
-      if (services > 0) '$services streaming service${services == 1 ? '' : 's'}',
+      if (services > 0)
+        '$services streaming service${services == 1 ? '' : 's'}',
       if (profile.allowOldMovies) 'Films from 1990 and older',
     ].join(', ');
     return (
@@ -176,77 +177,83 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
 
     final (:what, :first, :more, :spoken) = _filterLabel(state);
     final style = AppTheme.text(13, weight: 600);
-    final header = Padding(
-      padding: const EdgeInsets.fromLTRB(
-          AppTheme.gutter, 4, AppTheme.gutter, 0),
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
+    // Very large text would push the first choice out on a narrow phone.
+    final header = MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: Padding(
+        padding:
+            const EdgeInsets.fromLTRB(AppTheme.gutter, 4, AppTheme.gutter, 0),
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                button: true,
+                label: spoken,
+                onTap: _openFilters,
+                excludeSemantics: true,
+                child: Tooltip(
+                  message: 'Filters',
+                  child: BouncyTap(
+                    onTap: _openFilters,
+                    haptic: TapHaptic.selection,
+                    child: Container(
+                      height: 48,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        color: AppTheme.bgElevated,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: AppTheme.lineStrong),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(LucideIcons.slidersHorizontal, size: 16),
+                          const SizedBox(width: 6),
+                          if (what == null && first == null)
+                            Text('Filters', style: style),
+                          if (what != null)
+                            Text(first == null ? what : '$what · ',
+                                maxLines: 1, style: style),
+                          // Only the first choice may be shortened.
+                          if (first != null)
+                            Flexible(
+                              child: Text(first,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: style),
+                            ),
+                          if (more > 0)
+                            Text(' +$more', maxLines: 1, style: style),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Semantics(
               button: true,
-              label: spoken,
-              onTap: _openFilters,
+              label: 'Pick together',
+              onTap: _pickTogether,
               excludeSemantics: true,
               child: Tooltip(
-                message: 'Filters',
+                message: 'Pick together',
                 child: BouncyTap(
-                  onTap: _openFilters,
-                  haptic: TapHaptic.selection,
-                  child: Container(
-                    height: 48,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: BoxDecoration(
-                      color: AppTheme.bgElevated,
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: AppTheme.lineStrong),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        if (what == null && first == null)
-                          Text('Filters', style: style),
-                        if (what != null)
-                          Text(first == null ? what : '$what · ',
-                              maxLines: 1, style: style),
-                        // Only the first choice may be shortened.
-                        if (first != null)
-                          Flexible(
-                            child: Text(first,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: style),
-                          ),
-                        if (more > 0)
-                          Text(' +$more', maxLines: 1, style: style),
-                      ],
+                  onTap: _pickTogether,
+                  child: const CinemaSurface(
+                    radius: 24,
+                    child: SizedBox(
+                      width: 46,
+                      height: 46,
+                      child: Icon(LucideIcons.users, size: 20),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Semantics(
-            button: true,
-            label: 'Pick together',
-            onTap: _pickTogether,
-            excludeSemantics: true,
-            child: Tooltip(
-              message: 'Pick together',
-              child: BouncyTap(
-                onTap: _pickTogether,
-                child: const CinemaSurface(
-                  radius: 24,
-                  child: SizedBox(
-                    width: 46,
-                    height: 46,
-                    child: Icon(LucideIcons.users, size: 20),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
 
@@ -267,7 +274,7 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
               ? StateMessage(
                   title: 'That is a wrap',
                   message:
-                      'You have been through every hidden gem for these filters.',
+                      'That is all the hidden gems we found for these filters.',
                   actionLabel: 'Turn off Hidden gems',
                   onAction: () => notifier.loadDeck(gems: false),
                 )

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive/hive.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:pickd/core/config/app_theme.dart';
 import 'package:pickd/core/config/mood_config.dart';
 import 'package:pickd/core/models/user_profile_model.dart';
@@ -114,7 +115,8 @@ void main() {
   }
 
   for (final width in [320.0, 360.0, 381.0, 412.0, 430.0, 460.0, 600.0]) {
-    for (final scale in [1.0, 1.3]) {
+    // 2.0x checks the row's own 1.3x limit.
+    for (final scale in [1.0, 1.3, 2.0]) {
       testWidgets('$width wide at ${scale}x: only the first choice is cut',
           (tester) async {
         tester.view.physicalSize = Size(width, 800);
@@ -177,6 +179,7 @@ void main() {
         expect(find.text(text), findsOneWidget);
       }
       expect(find.bySemanticsLabel(spoken), findsOneWidget);
+      expect(find.byIcon(LucideIcons.slidersHorizontal), findsOneWidget);
     });
   }
 
