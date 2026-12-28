@@ -109,9 +109,9 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [x] TV gems on the real film service: enough for Comedy, Drama and Documentary, thin for Romance, none for Horror and Thriller, as TMDB has no such TV genres
 - [x] Test build 2.0.0+6 on the phone (28 December): Discover, Filters, Hidden gems, four tabs and Pick Together all work, no crash. Results in `beta-6-plan.md`
 - [ ] Details page: hold the content until it has slid in (step 4b, cause now known)
-- [ ] Filters panel leaves almost no page above it on the phone
-- [ ] Pick Together: after Pickd is closed and reopened, a rejoined room starts at film 1 and shows old matches again
-- [ ] Films/TV on TV with Horror or Thriller, gems off, shows other genres, as TMDB has none for TV
+- [x] Filters panel leaves 64 px of page above it (`bc1468c`; not yet tried on the phone)
+- [x] Pick Together: a guest who comes back carries on where they left and sees no old match again (`55f7776`; not yet tried on the phone). A creator who closes Pickd still cannot get the room back: only a new room with a new code
+- [x] TV with only Horror or Thriller says so and offers Movies, instead of showing other genres (`3fd763c`; not yet tried on the phone). Romance on TV stays, as a short deck
 - [ ] Steps 4 and 5 (need the phone)
 - [ ] Larger text on the phone (Pick Together was tried on 28 December)
 
