@@ -6,6 +6,7 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 ## Done
 
+- [ ] Beta 6 step 4b, smooth details slide (`fix/details-slide`): built and tested on the computer; phone measurement and merge open
 - [x] Six faults from the phone test, plus six found in review (`331ff6d`)
 - [x] Picks learn from swipes, ratings and favourites
 - [x] Hidden gems no longer shows very famous films
@@ -107,9 +108,13 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [x] Four small fixes from that check, and step 6. Checked 28 December, 459 tests pass
 - [x] Merge `feature/beta-6` into `dev` (pull request 19, 28 December)
 - [x] TV gems on the real film service: enough for Comedy, Drama and Documentary, thin for Romance, none for Horror and Thriller, as TMDB has no such TV genres
-- [ ] Test build 2.0.0+6, once the user says yes to an APK
+- [x] Test build 2.0.0+6 on the phone (28 December): Discover, Filters, Hidden gems, four tabs and Pick Together all work, no crash. Results in `beta-6-plan.md`
+- [ ] Details page: hold the content until it has slid in (step 4b, cause now known)
+- [x] Filters panel leaves 64 px of page above it (`bc1468c`; not yet tried on the phone)
+- [x] Pick Together: a guest who comes back carries on where they left and sees no old match again (`55f7776`; not yet tried on the phone). A creator who closes Pickd still cannot get the room back: only a new room with a new code
+- [x] TV with only Horror or Thriller says so and offers Movies, instead of showing other genres (`3fd763c`; not yet tried on the phone). Romance on TV stays, as a short deck
 - [ ] Steps 4 and 5 (need the phone)
-- [ ] Finish the beta 5 phone test: Pick Together and larger text
+- [ ] Larger text on the phone (Pick Together was tried on 28 December)
 
 ## Beta 5 fixes (24 December, branch `feature/beta-5-fixes`)
 

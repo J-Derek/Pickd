@@ -53,6 +53,10 @@ class DiscoveryService {
   static const _mixHit = 2.0; // points for a genre mix they like
   static const _fullPool = 15; // fewer candidates than this adds trending
   static const _gemGenres = [18, 878, 9648, 53];
+  // TMDB lists no Horror, Thriller or Romance for series. No series carries the
+  // first two; a few carry Romance all the same.
+  static const _noSeries = {27, 53};
+  static const _fewSeries = {10749};
 
   // Seed answers are the same on every page and every load, so they are kept
   // for this app run. Empty or failed answers are asked again.
@@ -81,6 +85,13 @@ class DiscoveryService {
       if (!keep(value)) _cache.remove(key);
     });
     return future;
+  }
+
+  /// The names of the chosen moods when no series has any of them, else empty.
+  static List<String> missingOnTv(List<String> moodIds) {
+    final genres = _moodGenres(moodIds);
+    if (genres.isEmpty || !genres.every(_noSeries.contains)) return const [];
+    return [for (final genre in genres) kGenreLabels[genre]!];
   }
 
   /// Builds a swipe deck. [excludeKeys] are the titles already shown or removed,
@@ -240,6 +251,10 @@ class DiscoveryService {
     Map<String, SeedDetails> details,
     Map<String, String> seedTitles,
   ) async {
+    // Nothing can fit, and other shows would only look like a wrong answer.
+    if (isTv && c.moodMovie.isNotEmpty && c.moodMovie.every(_noSeries.contains)) {
+      return [];
+    }
     final items = <String, MediaItem>{};
     final agreement = <String, double>{};
     final bestHit = <String, double>{};
@@ -392,7 +407,11 @@ class DiscoveryService {
       }
       kept = [for (final m in items.values) if (_passes(m, c, isTv)) m];
       // A strict mood must not leave the deck blank: trending ignores it last.
-      if (kept.isEmpty) {
+      // Not for series when a chosen mood is one they mostly lack.
+      final lacking = isTv &&
+          c.moodMovie
+              .any((g) => _noSeries.contains(g) || _fewSeries.contains(g));
+      if (kept.isEmpty && !lacking) {
         kept = [
           for (final m in items.values)
             if (_passes(m, c, isTv, ignoreMood: true)) m,

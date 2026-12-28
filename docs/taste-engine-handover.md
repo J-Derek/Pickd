@@ -2,6 +2,8 @@
 
 ## Latest status (24 December, beta 5): start here
 
+**28 December, beta 6 step 4b (branch `fix/details-slide`, not merged, not tried on a phone):** a details page now slides in with only what it was given. The requests' answers, the wide still and the glow arrive in one update when the slide ends.
+
 - **Beta 5 is beta 4 plus rooms of 2 to 6 and four fixes** (Edit opens the favourites picker, one name per action, a swipe down does nothing, no text under 12 with 4.5 to 1 contrast). Merged into `dev` (pull request 17, `67c30a0`). Build 2.0.0+5 is checked and published as the pre-release `v2.0.0-beta.5`. The simpler layout is beta 6.
 - **Checks:** `flutter test` 424/424, `flutter analyze` only the known `anonKey` note. Reviewed by the planning session and by Antigravity.
 - **Found in review and fixed:** a swipe up that began with a small wobble down was lost (`1a39097`, `e0676d0`).
@@ -14,7 +16,7 @@
 - **Not tested:** rooms on real phones, mobile data, and several full rooms at the same time (they share the project's message limit).
 - **Beta 5 on the user's TECNO BG7 (25 December):** cold start, lists and top 3, all swipes, Edit, trailer full screen and back, and text at the phone's own small size all pass, with no crash. Pick Together and larger text were not tried: the room test stopped before a room opened.
 - **Lag on that phone (60 Hz, late means over 25 ms):** worst is opening details from Discover, 32 to 50% late frames. Details scrolling 4 to 6%, Discover drag and swipes 0 to 2%. About 0.9 s of frames were skipped as the trailer opened. The graphics chip looks like the limit, measured on older builds only; the cause is not proven. Keep Impeller for now.
-- **Next: `beta-6-plan.md`.** Written 25 December, then reviewed by Gemini Neon and corrected. The user approved it on 25 December: steps 1 to 3 and 6 are merged into `dev` (pull request 19) and checked, with step 6 (cleanup), on 28 December: 459 tests pass. Not yet built or tried on a phone. Steps 4 and 5 wait for the phone. No APK until the user asks for one.
+- **Next: `beta-6-plan.md`.** Written 25 December, then reviewed by Gemini Neon and corrected. The user approved it on 25 December: steps 1 to 3 and 6 are merged into `dev` (pull request 19) and checked, with step 6 (cleanup), on 28 December: 459 tests pass. Test build 2.0.0+6 was tried on the phone the same day and works; see "Phone test" in the plan for the four things found. Steps 4 and 5 wait for the phone. It is not published.
 
 ## Previous status (23 December)
 

@@ -111,7 +111,11 @@ class FakeTmdbAdapter implements HttpClientAdapter {
   /// Films stand in for shows here: id, genres, year, vote and popularity.
   final List<FakeFilm> shows;
 
-  FakeTmdbAdapter(this.catalog, {this.shows = const []});
+  /// The week's trending shows.
+  final List<FakeFilm> trendingShows;
+
+  FakeTmdbAdapter(this.catalog,
+      {this.shows = const [], this.trendingShows = const []});
 
   @override
   Future<ResponseBody> fetch(
@@ -165,7 +169,17 @@ class FakeTmdbAdapter implements HttpClientAdapter {
       return _discoverShows(q);
     }
     if (parts.length == 3 && parts[0] == 'trending' && parts[1] == 'tv') {
-      return {'results': <Object>[], 'page': 1};
+      return {
+        'page': 1,
+        'results': [
+          for (final f in trendingShows)
+            {
+              ...f.toJson(),
+              'name': 'Film ${f.id}',
+              'first_air_date': '${f.year}-01-01',
+            },
+        ],
+      };
     }
     return null;
   }

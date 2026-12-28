@@ -150,9 +150,34 @@ He also said to start building. Steps 1 to 3 and 6 go first. Steps 4 and 5 wait 
 3. **Hold the beta 6 release until the lag is measured on your phone?** Recommended: yes, but build steps 1 to 3 and 6 now. If the phone stays away for long, release those as beta 6 and keep steps 4 and 5 for beta 7.
 4. **Use YouTube's own controls on trailers (step 5)?** Recommended: yes, it follows YouTube's rules and removes the double bar. The cost is no sideways drag to seek.
 
+## Phone test (28 December, TECNO BG7, 2.0.0+6)
+
+**Works:** films load with the new key, Filters, TV gems, the empty gems message and its button, skip and undo, all four tabs. Pick Together with the laptop as two friends: join, three-way match, closest picks, creator away and back (a like made meanwhile still counted), leave, and the phone as creator with real films. No crash.
+
+**Lag, the answer to 4a.** Late frames (over 25 ms) while details opens:
+
+| Opened from | Late frames |
+|---|---|
+| Trending, first time (three films) | 3, 7 and 2% |
+| Trending, the same films again (two times each) | 26 to 43% |
+| Search, one film already loaded (four times) | 40 to 48% |
+| Discover, the same film (four times) | 30 to 41% |
+
+So Discover underneath is not the cost. The first open is smooth because the page is still empty while it slides in. When everything is already in memory, the whole page is built and drawn during the slide. **4b is the fix:** keep the content back until the slide ends, also when it is ready at once. 4c and 4d only if that is not enough.
+
+Filters opens with 7 to 18% late (one 0.6 s pause the first time), scrolls with 4%, and dragging a card has none. The trailer was not measured again.
+
+**Found:**
+1. The Filters panel leaves almost no page above it. It opens inside the tabs, so 90% of the screen fills nearly all the room there is.
+2. After Pickd is closed and reopened, a rejoined room starts at film 1 and shows the old matches again. The likes are kept.
+3. TV with Horror or Thriller and gems off shows other genres (The Pitt for Horror). TMDB has no such TV genres, so the deck falls back to trending. Older than beta 6.
+
+**Not tried:** larger text, the trailer, mobile data on the phone, Wi-Fi lost on the phone itself, a crash report from this build.
+
+**4b built (branch `fix/details-slide`, not merged, not tried on a phone):** the six requests' answers, the wide still and the glow now wait for the slide to end and arrive in one update. The work has moved to just after the slide, so measure the slide and the moment after it separately.
+
 ## Still open from beta 5
 
-- Pick Together has not been tried on a real phone. The test stopped before a room opened.
 - Larger text sizes were not tried on the phone.
 
 ## Done when

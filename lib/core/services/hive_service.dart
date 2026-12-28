@@ -314,6 +314,19 @@ class HiveService {
         .putAll({'${slot}Code': code, '${slot}PeerId': peerId});
   }
 
+  /// How far a guest got in the last room: see [TogetherRoomSession].
+  static Map<String, dynamic>? getRoomProgress() {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return null;
+    final saved = Hive.box<String>(_prefsBoxName).get('lastRoomProgress');
+    return saved == null ? null : jsonDecode(saved) as Map<String, dynamic>;
+  }
+
+  static Future<void> setRoomProgress(Map<String, dynamic> progress) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    await Hive.box<String>(_prefsBoxName)
+        .put('lastRoomProgress', jsonEncode(progress));
+  }
+
   // ─── Update Checker Preferences ──────────────────────────────
   static bool get isPrefsOpen => Hive.isBoxOpen(_prefsBoxName);
 
