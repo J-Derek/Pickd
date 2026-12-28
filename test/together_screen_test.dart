@@ -509,6 +509,39 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a guest who opens the room again carries on where they were',
+      (tester) async {
+    smallPhone(tester);
+    final host = TogetherRoomSession.host(
+        connect: hub.connect,
+        buildDeck: (_) async => [_film(1), _film(2), _film(3)],
+        code: 'ABCD');
+    addTearDown(host.dispose);
+    await host.start();
+    await settle(tester);
+    host.swipe(_film(1), liked: true);
+    await tester.pumpWidget(phone(_Films(), key: const ValueKey(1)));
+    await settle(tester);
+    await join(tester, 'ABCD');
+    await tap(tester, label('Like'));
+    expect(find.byType(TogetherMatchSheet), findsOneWidget);
+
+    // Closed, and opened again.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(phone(_Films(), key: const ValueKey(2)));
+    await settle(tester);
+    await join(tester, 'ABCD');
+    expect(find.text('Film 2'), findsWidgets);
+    expect(find.text('Film 1'), findsNothing);
+    expect(find.byType(TogetherMatchSheet), findsNothing);
+    expect(find.text('Matches (1)'), findsOneWidget);
+    // Nothing from before can be taken back, and that does no harm.
+    await tap(tester, label('Undo'));
+    expect(find.text('Film 2'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await close(tester);
+  });
+
   testWidgets('Back asks before leaving, and closing the screen ends the room',
       (tester) async {
     smallPhone(tester);

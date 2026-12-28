@@ -1070,6 +1070,8 @@ void main() {
     test('and skipping the film this time takes the like back', () async {
       final [a, b, c] = await room(3);
       await like(c, 1);
+      // A phone that also lost its place is shown the film again.
+      await Hive.box<String>('appPrefs').delete('lastRoomProgress');
       final again = await restart(c);
       await swipeTo(again, 1);
       await like(a, 1);
@@ -1141,5 +1143,90 @@ void main() {
     });
     expect(b.size, 2);
     expect(b.hasDeck, isTrue);
+  });
+
+  group('closed and opened again', () {
+    Future<TogetherRoomSession> reopen(TogetherRoomSession s) {
+      channelOf(s).disconnect(); // force-stopped
+      s.dispose();
+      sessions.remove(s);
+      return guest();
+    }
+
+    int front(TogetherRoomSession s) => s.cards[s.cards.length - s.left].id;
+
+    test('a guest carries on, and an earlier like can still match', () async {
+      final h = await host();
+      final g = await guest();
+      await swipeTo(g, 3, like: {1});
+
+      final back = await reopen(g);
+      expect(front(back), 4);
+      // Only now does the host like it.
+      await swipeTo(h, 1, like: {1});
+      expect(keys(h.matches), ['movie_1']);
+      expect(keys(back.matches), ['movie_1']);
+    });
+
+    test('matches seen stay listed, and only new ones are still to show',
+        () async {
+      final h = await host();
+      final g = await guest();
+      await swipeTo(h, 2, like: {1, 2});
+      await swipeTo(g, 1, like: {1});
+      g.sawMatch(g.nextMatch!.mediaKey);
+      await swipeTo(g, 1, like: {2});
+
+      final back = await reopen(g);
+      expect(keys(back.matches), ['movie_1', 'movie_2']);
+      expect(back.nextMatch?.mediaKey, 'movie_2');
+    });
+
+    test('Undo steps back a film, also in what is remembered', () async {
+      await host();
+      final g = await guest();
+      await swipeTo(g, 3);
+      final back = await reopen(g);
+      final card = back.cards[3];
+      back.swipe(card, liked: true);
+      back.undo(card);
+      await settle();
+      expect(front(back), 4);
+      expect(front(await reopen(back)), 4);
+    });
+
+    test('the same code with another room behind it starts fresh', () async {
+      final h = await host();
+      final g = await guest();
+      await swipeTo(g, 3, like: {1});
+      g.sawMatch('movie_1');
+      h.dispose();
+      sessions.remove(h);
+      channelOf(g).disconnect();
+      g.dispose();
+      sessions.remove(g);
+      await settle();
+
+      builder.next = 1; // the same films again
+      final other = await host();
+      final back = await guest();
+      expect(front(back), 1);
+      await swipeTo(other, 1, like: {1});
+      expect(back.matches, isEmpty);
+    });
+
+    test('a guest of a group carries on too', () async {
+      await HiveService.setLastRoom('ABCD', 'x', joined: false);
+      final h = TogetherRoomSession.host(
+          connect: hub.connect, buildDeck: builder.call, code: 'ABCD', size: 3);
+      sessions.add(h);
+      await h.start();
+      await settle();
+      final g = await guest();
+      await swipeTo(g, 3, like: {2});
+      final back = await reopen(g);
+      expect(back.peerId, g.peerId);
+      expect(front(back), 4);
+    });
   });
 }

@@ -107,7 +107,6 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
   Timer? _searchTimer;
   bool _searchedLong = false;
 
-  int _shownMatches = 0;
   bool _sheetOpen = false;
 
   @override
@@ -185,7 +184,6 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     setState(() {
       _room = null;
       _searchedLong = false;
-      _shownMatches = 0;
     });
   }
 
@@ -229,12 +227,14 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     if (!mounted ||
         room == null ||
         _sheetOpen ||
-        !(ModalRoute.of(context)?.isCurrent ?? true) ||
-        _shownMatches >= room.matches.length) {
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
       return;
     }
+    final match = room.nextMatch;
+    if (match == null) return;
+    room.sawMatch(match.mediaKey);
     HapticFeedback.heavyImpact();
-    await _duringSheet(() => _openMatch(room.matches[_shownMatches++]));
+    await _duringSheet(() => _openMatch(match));
   }
 
   Future<void> _duringSheet(Future<void> Function() show) async {

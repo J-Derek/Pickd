@@ -277,6 +277,10 @@ class TogetherRoomSession extends ChangeNotifier {
   final Duration _awayWait;
   final Duration catchUpWait, repeatAfter;
   int _swiped = 0;
+  // What a guest keeps, to carry on after the app was closed: the cards it
+  // swiped, liked or not, and the matches it has popped up.
+  final Map<String, bool> _swipedCards = {};
+  final Set<String> _seenMatches = {};
   int _rev = 0;
   Timer? _repeat;
   bool _unsent = false; // the host's: films no one has been sent
@@ -391,6 +395,20 @@ class TogetherRoomSession extends ChangeNotifier {
     return [for (final key in keys) byKey[key]!];
   }
 
+  /// The first match this phone has not popped up yet. The order of [matches]
+  /// can differ after a return, so it goes by title.
+  MediaItem? get nextMatch {
+    for (final match in matches) {
+      if (!_seenMatches.contains(match.mediaKey)) return match;
+    }
+    return null;
+  }
+
+  void sawMatch(String key) {
+    _seenMatches.add(key);
+    _saveProgress();
+  }
+
   /// In a group, how many wanted the title [key] when it matched.
   int? matchedBy(String key) => _groupMatches[key];
 
@@ -425,6 +443,8 @@ class TogetherRoomSession extends ChangeNotifier {
     // Skipping a film liked before this phone started again takes it back.
     final changed = liked || _tracker.myLikes.contains(card.mediaKey);
     liked ? _tracker.like(card.mediaKey) : _tracker.unlike(card.mediaKey);
+    _swipedCards[card.mediaKey] = liked;
+    _saveProgress();
     if (changed) _settleGroup();
     if (changed || left == _lowCards) _sendState();
     _maybeBuild();
@@ -436,9 +456,48 @@ class TogetherRoomSession extends ChangeNotifier {
     _swiped--;
     final wasLiked = _tracker.myLikes.contains(card.mediaKey);
     _tracker.unlike(card.mediaKey);
+    _swipedCards.remove(card.mediaKey);
+    _saveProgress();
     if (wasLiked) _settleGroup();
     if (wasLiked) _sendState();
     _changed();
+  }
+
+  /// The room is told apart by its code and its host, whose ID is new for
+  /// every room.
+  void _saveProgress() {
+    if (isHost || !_hasDeck) return;
+    unawaited(HiveService.setRoomProgress({
+      'code': _code,
+      'peerId': peerId,
+      'host': _partnerId,
+      'swiped': _swipedCards,
+      'seen': _seenMatches.toList(),
+    }));
+  }
+
+  /// Carries on where this phone left the room of [host]. Its own likes are
+  /// the newest there are: the host of a room of two does not send them back.
+  bool _restoreProgress(String host) {
+    final saved = HiveService.getRoomProgress();
+    if (saved == null ||
+        saved['code'] != _code ||
+        saved['peerId'] != peerId ||
+        saved['host'] != host) {
+      return false;
+    }
+    _swipedCards.addAll(Map<String, bool>.from(saved['swiped'] as Map));
+    _seenMatches.addAll((saved['seen'] as List).cast<String>());
+    _tracker.myLikes
+      ..clear()
+      ..addAll([
+        for (final entry in _swipedCards.entries)
+          if (entry.value) entry.key
+      ]);
+    _swiped = cards
+        .takeWhile((c) => _swipedCards.containsKey(c.mediaKey))
+        .length;
+    return true;
   }
 
   @override
@@ -741,14 +800,17 @@ class TogetherRoomSession extends ChangeNotifier {
     final added = _addCards(list.map(_parseCard).whereType<MediaItem>());
     // Counted as sent: a card refused here is not one that went missing.
     _received = list.length;
+    final resumed = first && _restoreProgress(from);
     _hasDeck = true;
     _end = end;
+    if (first) _saveProgress();
     var matched = _tracker.addToDeck(_deckKeys);
     final held = _heldStates[from];
     _heldStates.clear();
     if (held != null) matched = _applyState(held) || matched;
     // New cards may all be hidden here, so the host is told if few are left.
-    if (matched || ((first || added) && !_end && left <= _lowCards)) {
+    // A return says again what it likes, in case the last word never left.
+    if (matched || resumed || ((first || added) && !_end && left <= _lowCards)) {
       _sendState();
     }
     _changed();
