@@ -47,7 +47,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
-    - assets/logo.jpg
   fonts:
     - family: SofiaSans
       fonts:
