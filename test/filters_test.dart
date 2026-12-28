@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hive/hive.dart';
 import 'package:pickd/core/config/app_theme.dart';
 import 'package:pickd/core/models/media_item.dart';
@@ -16,6 +17,7 @@ import 'package:pickd/core/services/supabase_auth_service.dart';
 import 'package:pickd/core/services/supabase_db_service.dart';
 import 'package:pickd/core/services/tmdb_service.dart';
 import 'package:pickd/features/onboarding/screens/mood_selection_screen.dart';
+import 'package:pickd/features/shell/main_shell.dart';
 import 'package:pickd/features/swipe/providers/swipe_provider.dart';
 import 'package:pickd/features/swipe/screens/filters_sheet.dart';
 import 'package:pickd/features/swipe/screens/swipe_screen.dart';
@@ -174,6 +176,56 @@ void main() {
     expect(tester.getBottomLeft(find.text('Apply')).dy, lessThan(640));
     expect(tester.takeException(), isNull);
   });
+
+  // The panel opens inside the tabs, so the status and tab bars take room.
+  for (final (size, scale) in [
+    (const Size(360, 806), 1.0),
+    (const Size(320, 640), 1.3),
+  ]) {
+    testWidgets('in the tabs, page stays above the panel at $size',
+        (tester) async {
+      const status = 32.0;
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(top: status);
+      tester.view.viewPadding = const FakeViewPadding(top: status);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      // No look for a new version from here.
+      await HiveService.setLastUpdateCheckAt(DateTime.now());
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          currentUserProvider.overrideWithValue(null),
+          swipeDeckProvider
+              .overrideWith((ref) => deck = _Deck(ref, [_film])),
+        ],
+        child: MaterialApp.router(
+          theme: AppTheme.theme,
+          routerConfig: GoRouter(initialLocation: '/swipe', routes: [
+            StatefulShellRoute.indexedStack(
+              builder: (_, __, shell) => MainShell(navigationShell: shell),
+              branches: [
+                for (final path in ['/swipe', '/a', '/b', '/c'])
+                  StatefulShellBranch(routes: [
+                    GoRoute(path: path, builder: (_, __) => const SwipeScreen()),
+                  ]),
+              ],
+            ),
+          ]),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await openPanel(tester);
+      final top = tester.getTopLeft(find.byType(BottomSheet)).dy;
+      expect(top - status, greaterThanOrEqualTo(64 - .01));
+      expect(find.text('Apply').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tapAt(Offset(size.width / 2, status + 32));
+      await tester.pumpAndSettle();
+      expect(find.byType(FiltersSheet), findsNothing);
+    });
+  }
 
   Future<void> allowOldFilms(WidgetTester tester) async {
     await openPanel(tester);

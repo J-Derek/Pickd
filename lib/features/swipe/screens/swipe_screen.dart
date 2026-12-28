@@ -82,13 +82,15 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
   Future<void> _openFilters() async {
     final deck = ref.read(swipeDeckProvider);
     final wasOld = HiveService.getProfile().allowOldMovies;
+    // The panel opens inside the tabs: the room is this screen's, not the
+    // phone's. 64 of page stays above it, below the status bar.
+    final room = context.size!.height - MediaQuery.paddingOf(context).top - 64;
     final chosen = await showModalBottomSheet<FilterChoice>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      // Some page always shows above, to tap to close. 640 is the usual width.
-      constraints: BoxConstraints(
-          maxWidth: 640, maxHeight: MediaQuery.sizeOf(context).height * .9),
+      // 640 is the usual width.
+      constraints: BoxConstraints(maxWidth: 640, maxHeight: room),
       builder: (_) => FiltersSheet(show: deck.filter, gems: deck.gems),
     );
     if (chosen == null || !mounted) return;
