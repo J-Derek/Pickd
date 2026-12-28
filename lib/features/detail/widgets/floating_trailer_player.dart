@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 import '../../../core/config/app_theme.dart';
 
@@ -7,12 +9,14 @@ enum MiniPlayerSize { small, medium, large }
 /// Draggable floating YouTube trailer player widget with 3 size presets and fullscreen expand.
 class FloatingTrailerPlayer extends StatefulWidget {
   final String videoId;
+  final double startSeconds;
   final VoidCallback onClose;
-  final VoidCallback? onExpandToFullscreen;
+  final ValueChanged<double>? onExpandToFullscreen;
 
   const FloatingTrailerPlayer({
     super.key,
     required this.videoId,
+    this.startSeconds = 0,
     required this.onClose,
     this.onExpandToFullscreen,
   });
@@ -33,9 +37,12 @@ class _FloatingTrailerPlayerState extends State<FloatingTrailerPlayer> {
     _controller = YoutubePlayerController.fromVideoId(
       videoId: widget.videoId,
       autoPlay: true,
+      startSeconds: widget.startSeconds,
       params: const YoutubePlayerParams(
         showControls: true,
         showFullscreenButton: false,
+        origin: 'https://com.pickd.pickd',
+        privacyEnhancedMode: false,
       ),
     );
   }
@@ -74,9 +81,9 @@ class _FloatingTrailerPlayerState extends State<FloatingTrailerPlayer> {
     final screenSize = MediaQuery.of(context).size;
     final safeArea = MediaQuery.of(context).padding;
     final width = _getWidth(screenSize.width);
-    final height = width * (9 / 16);
+    final height = width * (9 / 16) + 48; // video plus the button bar
 
-    final minX = 8.0;
+    const minX = 8.0;
     final maxX = (screenSize.width - width - 8.0).clamp(8.0, double.infinity);
     final minY = safeArea.top + 8.0;
     final maxY = (screenSize.height - height - safeArea.bottom - 60.0).clamp(minY, double.infinity);
@@ -88,129 +95,88 @@ class _FloatingTrailerPlayerState extends State<FloatingTrailerPlayer> {
       left: clampedX,
       top: clampedY,
       child: Material(
+        color: AppTheme.bgPrimary,
         elevation: 12,
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTheme.radius),
+          side: const BorderSide(color: AppTheme.lineStrong),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
           width: width,
-          height: height,
-          decoration: BoxDecoration(
-            color: Colors.black,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppTheme.accentPrimary.withValues(alpha: 0.6), width: 1.5),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.8),
-                  blurRadius: 16,
-                  spreadRadius: 2,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: Stack(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(15),
-                  child: YoutubePlayer(
-                    controller: _controller,
-                    aspectRatio: 16 / 9,
-                  ),
-                ),
-                // Controls Bar Overlay
-                Positioned(
-                  top: 4,
-                  left: 4,
-                  right: 4,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onScaleUpdate: (details) {
-                      setState(() {
-                        _xPos = (_xPos + details.focalPointDelta.dx).clamp(minX, maxX);
-                        _yPos = (_yPos + details.focalPointDelta.dy).clamp(minY, maxY);
-                        if (details.scale > 1.25 && _playerSize != MiniPlayerSize.large) {
-                          _playerSize = _playerSize == MiniPlayerSize.small ? MiniPlayerSize.medium : MiniPlayerSize.large;
-                        } else if (details.scale < 0.75 && _playerSize != MiniPlayerSize.small) {
-                          _playerSize = _playerSize == MiniPlayerSize.large ? MiniPlayerSize.medium : MiniPlayerSize.small;
-                        }
-                      });
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.75),
-                        borderRadius: BorderRadius.circular(10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onScaleUpdate: (details) {
+                  setState(() {
+                    _xPos =
+                        (_xPos + details.focalPointDelta.dx).clamp(minX, maxX);
+                    _yPos =
+                        (_yPos + details.focalPointDelta.dy).clamp(minY, maxY);
+                    if (details.scale > 1.25 &&
+                        _playerSize != MiniPlayerSize.large) {
+                      _playerSize = _playerSize == MiniPlayerSize.small
+                          ? MiniPlayerSize.medium
+                          : MiniPlayerSize.large;
+                    } else if (details.scale < 0.75 &&
+                        _playerSize != MiniPlayerSize.small) {
+                      _playerSize = _playerSize == MiniPlayerSize.large
+                          ? MiniPlayerSize.medium
+                          : MiniPlayerSize.small;
+                    }
+                  });
+                },
+                child: ColoredBox(
+                  color: AppTheme.bgElevated,
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Icon(Icons.drag_indicator_rounded,
+                              size: 20, color: AppTheme.textMuted),
+                        ),
                       ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        // Drag Handle & Size Badge
-                        Row(
-                          children: [
-                            const Icon(Icons.drag_indicator_rounded, color: AppTheme.textMuted, size: 16),
-                            const SizedBox(width: 2),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: AppTheme.accentPrimary.withValues(alpha: 0.25),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                _playerSize == MiniPlayerSize.small
-                                    ? 'S'
-                                    : _playerSize == MiniPlayerSize.medium
-                                        ? 'M'
-                                        : 'L',
-                                style: const TextStyle(
-                                  fontFamily: 'SFProText',
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppTheme.accentPrimary,
-                                ),
-                              ),
-                            ),
-                          ],
+                      IconButton(
+                        tooltip: 'Open in YouTube',
+                        onPressed: () => launchUrl(
+                          Uri.parse(
+                              'https://www.youtube.com/watch?v=${widget.videoId}'),
+                          mode: LaunchMode.externalApplication,
                         ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            // Size Cycle Button
-                            GestureDetector(
-                              onTap: _cycleSize,
-                              child: Container(
-                                padding: const EdgeInsets.all(3),
-                                child: const Icon(Icons.aspect_ratio_rounded, color: Colors.white, size: 16),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            // Fullscreen Button
-                            if (widget.onExpandToFullscreen != null)
-                              GestureDetector(
-                                onTap: widget.onExpandToFullscreen,
-                                child: Container(
-                                  padding: const EdgeInsets.all(3),
-                                  child: const Icon(Icons.fullscreen_rounded, color: Colors.white, size: 18),
-                                ),
-                              ),
-                            const SizedBox(width: 4),
-                            // Close Button
-                            GestureDetector(
-                              onTap: widget.onClose,
-                              child: Container(
-                                padding: const EdgeInsets.all(3),
-                                child: const Icon(Icons.close_rounded, color: Colors.white, size: 18),
-                              ),
-                            ),
-                          ],
+                        icon: const Icon(LucideIcons.externalLink, size: 17),
+                      ),
+                      IconButton(
+                        tooltip: 'Change size',
+                        onPressed: _cycleSize,
+                        icon: const Icon(Icons.aspect_ratio_rounded, size: 20),
+                      ),
+                      if (widget.onExpandToFullscreen != null)
+                        IconButton(
+                          tooltip: 'Full screen',
+                          onPressed: () async {
+                            final pos = await _controller.currentTime;
+                            widget.onExpandToFullscreen?.call(pos);
+                          },
+                          icon: const Icon(Icons.fullscreen_rounded, size: 24),
                         ),
-                      ],
-                    ),
-                  ),
+                      IconButton(
+                        tooltip: 'Close trailer',
+                        onPressed: widget.onClose,
+                        icon: const Icon(Icons.close_rounded, size: 22),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+              YoutubePlayer(controller: _controller, aspectRatio: 16 / 9),
+            ],
           ),
         ),
+      ),
     );
   }
 }

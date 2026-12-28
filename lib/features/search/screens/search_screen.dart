@@ -1,16 +1,25 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons/lucide_icons.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/models/media_item.dart';
 import '../../../core/services/hive_service.dart';
 import '../../../core/services/tmdb_service.dart';
+import '../../../core/widgets/cinema_surface.dart';
 import '../../../core/widgets/clearable_text_field.dart';
+import '../../../core/widgets/custom_snackbar.dart';
+import '../../../core/widgets/media_meta.dart';
+import '../../../core/widgets/media_row.dart';
+import '../../../core/widgets/motion.dart';
+import '../../../core/widgets/poster.dart';
+import '../../../core/widgets/shimmer_card.dart';
+import '../../watchlist/providers/watched_vault_provider.dart';
+import '../../watchlist/providers/watchlist_provider.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
@@ -20,467 +29,488 @@ class SearchScreen extends ConsumerStatefulWidget {
 }
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
-  final TextEditingController _searchController = TextEditingController();
-  final FocusNode _focusNode = FocusNode();
-  
-  List<String> _recentSearches = [];
-  List<MediaItem> _trendingItems = [];
-  List<MediaItem> _searchResults = [];
-  
-  bool _isLoadingTrending = false;
-  bool _isLoadingSearch = false;
-  Timer? _debounceTimer;
+  static const _quickMoods = [
+    (28, 'Action'),
+    (53, 'Thriller'),
+    (878, 'Sci-Fi'),
+    (35, 'Comedy'),
+    (27, 'Horror'),
+    (18, 'Drama'),
+  ];
+
+  final _searchController = TextEditingController();
+  final _focusNode = FocusNode();
+  List<String> _recent = HiveService.getRecentSearches();
+  List<MediaItem> _trending = [];
+  List<MediaItem> _results = [];
+  String _query = '';
+  int? _selectedGenreId;
+  bool _loadingTrending = true;
+  bool _loadingSearch = false;
+  // A request that failed, as opposed to a search that found nothing.
+  bool _failed = false;
+  Timer? _debounce;
 
   @override
   void initState() {
     super.initState();
-    _loadRecentSearches();
     _loadTrending();
     _searchController.addListener(_onSearchChanged);
   }
 
   @override
   void dispose() {
-    _debounceTimer?.cancel();
-    _searchController.removeListener(_onSearchChanged);
+    _debounce?.cancel();
     _searchController.dispose();
     _focusNode.dispose();
     super.dispose();
   }
 
-  void _loadRecentSearches() {
-    setState(() {
-      _recentSearches = HiveService.getRecentSearches();
-    });
-  }
-
   Future<void> _loadTrending() async {
-    setState(() {
-      _isLoadingTrending = true;
-    });
+    setState(() => _loadingTrending = true);
     final items = await TmdbService.getTrendingMulti();
-    if (mounted) {
-      setState(() {
-        _trendingItems = items.take(5).toList();
-        _isLoadingTrending = false;
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      _trending = items.take(9).toList();
+      _loadingTrending = false;
+    });
   }
 
   void _onSearchChanged() {
-    if (_debounceTimer?.isActive ?? false) _debounceTimer!.cancel();
-    
     final query = _searchController.text.trim();
-    if (query.isEmpty) {
+    if (query == _query) return;
+    _debounce?.cancel();
+    setState(() {
+      _query = query;
+      _failed = false;
+      if (query.isNotEmpty) _selectedGenreId = null;
+      _loadingSearch = query.isNotEmpty;
+      if (query.isEmpty && _selectedGenreId == null) _results = [];
+    });
+    if (query.isEmpty) return;
+    _debounce =
+        Timer(const Duration(milliseconds: 500), () => _fetchTyped(query));
+  }
+
+  Future<void> _fetchTyped(String query) async {
+    try {
+      final results = await TmdbService.searchMulti(query, failOnError: true);
+      if (!mounted || query != _query) return;
       setState(() {
-        _searchResults = [];
-        _isLoadingSearch = false;
+        _results = results;
+        _loadingSearch = false;
+      });
+    } catch (_) {
+      if (!mounted || query != _query) return;
+      setState(() {
+        _results = [];
+        _failed = true;
+        _loadingSearch = false;
+      });
+    }
+  }
+
+  /// Repeats the search that failed: the same genre, or the same text.
+  void _retry() {
+    setState(() {
+      _failed = false;
+      _loadingSearch = true;
+    });
+    final genreId = _selectedGenreId;
+    if (genreId != null) {
+      _fetchGenre(genreId);
+    } else {
+      _fetchTyped(_query);
+    }
+  }
+
+  Future<void> _selectGenre(int genreId) async {
+    _debounce?.cancel();
+    _focusNode.unfocus();
+    if (_selectedGenreId == genreId) {
+      setState(() {
+        _selectedGenreId = null;
+        _loadingSearch = false;
+        _results = [];
       });
       return;
     }
-
-    _debounceTimer = Timer(const Duration(milliseconds: 500), () {
-      _performSearch(query);
+    _searchController.clear();
+    setState(() {
+      _query = '';
+      _selectedGenreId = genreId;
+      _loadingSearch = true;
+      _failed = false;
+      _results = [];
     });
+    await _fetchGenre(genreId);
   }
 
-  Future<void> _performSearch(String query) async {
-    setState(() {
-      _isLoadingSearch = true;
-    });
-    final results = await TmdbService.searchMulti(query);
-    if (mounted) {
+  Future<void> _fetchGenre(int genreId) async {
+    try {
+      final (movies, tv) = await (
+        TmdbService.discoverMovies(genreIds: [genreId], failOnError: true),
+        TmdbService.discoverTv(genreIds: [genreId], failOnError: true),
+      ).wait;
+      if (!mounted || _selectedGenreId != genreId) return;
+      final combined = <MediaItem>[
+        for (var i = 0; i < movies.length || i < tv.length; i++) ...[
+          if (i < movies.length) MediaItem.movie(movies[i]),
+          if (i < tv.length) MediaItem.tv(tv[i]),
+        ],
+      ];
       setState(() {
-        _searchResults = results;
-        _isLoadingSearch = false;
+        _results = combined;
+        _loadingSearch = false;
+      });
+    } catch (_) {
+      if (!mounted || _selectedGenreId != genreId) return;
+      setState(() {
+        _results = [];
+        _failed = true;
+        _loadingSearch = false;
       });
     }
   }
 
-  Future<void> _onSearchSubmitted(String query) async {
-    final q = query.trim();
-    if (q.isNotEmpty) {
-      await HiveService.addRecentSearch(q);
-      _loadRecentSearches();
+  Future<void> _remember(String query) async {
+    if (query.trim().isEmpty) return;
+    await HiveService.addRecentSearch(query.trim());
+    if (mounted) setState(() => _recent = HiveService.getRecentSearches());
+  }
+
+  void _open(MediaItem item) {
+    if (_query.isNotEmpty) _remember(item.title);
+    context.push('/movie/${item.id}', extra: item);
+  }
+
+  Future<void> _toggleSave(MediaItem item, bool saved) async {
+    HapticFeedback.mediumImpact();
+    final notifier = ref.read(watchlistProvider.notifier);
+    if (saved) {
+      await notifier.remove(item.mediaKey);
+    } else {
+      final isWatched = ref
+          .read(watchedVaultProvider)
+          .any((w) => w.mediaKey == item.mediaKey);
+      if (isWatched) {
+        await ref.read(watchedVaultProvider.notifier).remove(item.mediaKey);
+      }
+      await notifier.addMedia(item);
     }
+    if (!mounted) return;
+    showCustomSnackBar(
+      context,
+      message: saved ? 'Removed from watchlist' : 'Saved to watchlist',
+      isSuccess: true,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final hasQuery = _searchController.text.trim().isNotEmpty;
-
+    final showingResults = _query.isNotEmpty || _selectedGenreId != null;
     return Scaffold(
-      backgroundColor: AppTheme.bgPrimary,
       body: SafeArea(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SizedBox(height: 16),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24),
-              child: Text(
-                'Search',
-                style: TextStyle(
-                  fontFamily: 'SFProDisplay',
-                  fontSize: 34,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.textPrimary,
-                  letterSpacing: -1.0,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            // Header & Search Box
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
+              padding: const EdgeInsets.fromLTRB(
+                  AppTheme.gutter, 12, AppTheme.gutter, 8),
               child: ClearableTextField(
                 controller: _searchController,
                 focusNode: _focusNode,
-                textInputAction: TextInputAction.search,
-                onSubmitted: _onSearchSubmitted,
-                hintText: 'Movies, shows, directors...',
-                prefixIcon: const Icon(
-                  LucideIcons.search,
-                  color: AppTheme.textMuted,
-                  size: 18,
-                ),
+                hintText: 'Search movies and TV',
+                onSubmitted: _remember,
               ),
             ),
-            const SizedBox(height: 24),
-
-            // Content
             Expanded(
-              child: hasQuery
-                  ? _buildSearchResults()
-                  : _buildHomeState(),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHomeState() {
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Recent Section
-          if (_recentSearches.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'RECENT',
-                    style: TextStyle(
-                      fontFamily: 'SFProText',
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textMuted,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () async {
-                      await HiveService.clearRecentSearches();
-                      _loadRecentSearches();
-                      HapticFeedback.lightImpact();
-                    },
-                    child: const Text(
-                      'Clear All',
-                      style: TextStyle(
-                        fontFamily: 'SFProText',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textMuted,
+              child: CustomScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                slivers: [
+                  if (_query.isEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _quickMoodStrip(),
                       ),
                     ),
+                  if (showingResults)
+                    ..._resultSlivers()
+                  else if (_recent.isNotEmpty)
+                    SliverToBoxAdapter(child: _recentSearches()),
+                  _heading('Trending this week'),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(
+                        AppTheme.gutter, 0, AppTheme.gutter, 20),
+                    sliver: _trending.isEmpty && !_loadingTrending
+                        ? SliverToBoxAdapter(
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Trending did not load. Check your connection.',
+                                    style:
+                                        Theme.of(context).textTheme.bodyMedium,
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: _loadTrending,
+                                  child: const Text('Try again'),
+                                ),
+                              ],
+                            ),
+                          )
+                        : SliverGrid.builder(
+                            gridDelegate: posterGrid(context),
+                            itemCount: _loadingTrending ? 9 : _trending.length,
+                            itemBuilder: (_, index) {
+                              if (_loadingTrending) return const ShimmerCard();
+                              final item = _trending[index];
+                              return StaggeredReveal(
+                                index: index,
+                                child: Stack(
+                                  children: [
+                                    PosterButton(
+                                      item,
+                                      onTap: () => _open(item),
+                                    ),
+                                    if (index < 3)
+                                      Positioned(
+                                        top: 6,
+                                        left: 6,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: AppTheme.bgPrimary
+                                                .withValues(alpha: 0.86),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                            border: Border.all(
+                                                color: index == 0
+                                                    ? AppTheme.pick
+                                                    : AppTheme.lineStrong),
+                                          ),
+                                          child: Text(
+                                            '0${index + 1}',
+                                            style: AppTheme.title(15,
+                                                color: index == 0
+                                                    ? AppTheme.pick
+                                                    : AppTheme.textPrimary),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 38,
-              child: ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                itemCount: _recentSearches.length,
-                itemBuilder: (context, index) {
-                  final query = _recentSearches[index];
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: GestureDetector(
-                      onTap: () {
-                        _searchController.text = query;
-                        _focusNode.unfocus();
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: AppTheme.bgSurface,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppTheme.bgMuted),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              LucideIcons.history,
-                              size: 14,
-                              color: AppTheme.textSecondary,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              query,
-                              style: const TextStyle(
-                                fontFamily: 'SFProText',
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: AppTheme.textPrimary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 32),
           ],
-
-          // Trending Section
-          const Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Text(
-              'TRENDING',
-              style: TextStyle(
-                fontFamily: 'SFProText',
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textMuted,
-                letterSpacing: 1.2,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (_isLoadingTrending)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: 40),
-                child: CircularProgressIndicator(color: AppTheme.accentPrimary),
-              ),
-            )
-          else if (_trendingItems.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-              child: Text(
-                'No trending items available.',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 14,
-                  color: AppTheme.textMuted,
-                ),
-              ),
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  childAspectRatio: 0.65,
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
-                ),
-                itemCount: _trendingItems.length,
-                itemBuilder: (context, index) {
-                  final item = _trendingItems[index];
-                  final rank = index + 1;
-                  return GestureDetector(
-                    onTap: () {
-                      _onSearchSubmitted(item.title);
-                      context.push('/movie/${item.id}', extra: item);
-                    },
-                    child: Stack(
-                      children: [
-                        Container(
-                          width: double.infinity,
-                          height: double.infinity,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            color: AppTheme.bgElevated,
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
-                            child: item.posterPath != null
-                                ? CachedNetworkImage(
-                                    imageUrl: item.posterUrl,
-                                    fit: BoxFit.cover,
-                                    errorWidget: (_, __, ___) => const Icon(
-                                      LucideIcons.imageOff,
-                                      color: AppTheme.textMuted,
-                                    ),
-                                  )
-                                : const Icon(LucideIcons.imageOff, color: AppTheme.textMuted),
-                          ),
-                        ),
-                        Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.transparent,
-                                Colors.black.withValues(alpha: 0.8),
-                              ],
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: -8,
-                          left: -4,
-                          child: Text(
-                            '$rank',
-                            style: TextStyle(
-                              fontFamily: 'SFProDisplay',
-                              fontSize: 80,
-                              fontWeight: FontWeight.w900,
-                              color: Colors.white.withValues(alpha: 0.8),
-                              height: 0.8,
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: 12,
-                          left: 36,
-                          right: 12,
-                          child: Text(
-                            item.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontFamily: 'SFProText',
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildSearchResults() {
-    if (_isLoadingSearch) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppTheme.accentPrimary),
-      );
-    }
+  Widget _quickMoodStrip() {
+    return SizedBox(
+      height: 48,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+        itemCount: _quickMoods.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final (genreId, label) = _quickMoods[i];
+          final active = _selectedGenreId == genreId;
+          return BouncyTap(
+            onTap: () => _selectGenre(genreId),
+            haptic: TapHaptic.selection,
+            selected: active,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              margin: const EdgeInsets.symmetric(vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              alignment: Alignment.center,
+              decoration: ShapeDecoration(
+                color: active ? AppTheme.pickTint : AppTheme.bgSurface,
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: active ? AppTheme.pick : AppTheme.line,
+                  ),
+                ),
+              ),
+              child: Text(
+                label,
+                style: AppTheme.text(
+                  12.5,
+                  weight: 600,
+                  color: active ? AppTheme.pick : AppTheme.textSecondary,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
 
-    if (_searchResults.isEmpty) {
-      return const Center(
-        child: Text(
-          'No results found.',
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 15,
-            color: AppTheme.textMuted,
+  Widget _heading(String text) => SliverPadding(
+        padding: const EdgeInsets.fromLTRB(
+            AppTheme.gutter, 16, AppTheme.gutter, 12),
+        sliver: SliverToBoxAdapter(
+          child: Semantics(
+            header: true,
+            child: Text(text, style: Theme.of(context).textTheme.titleLarge),
           ),
         ),
       );
-    }
 
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      physics: const BouncingScrollPhysics(),
-      itemCount: _searchResults.length,
-      itemBuilder: (context, index) {
-        final item = _searchResults[index];
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: GestureDetector(
-            onTap: () {
-              _onSearchSubmitted(item.title);
-              context.push('/movie/${item.id}', extra: item);
-            },
-            child: Row(
+  List<Widget> _resultSlivers() {
+    if (_loadingSearch) {
+      return [
+        SliverList.builder(
+          itemCount: 3,
+          itemBuilder: (_, __) => const Padding(
+            padding: EdgeInsets.symmetric(
+                horizontal: AppTheme.gutter, vertical: 8),
+            child: SizedBox(height: 108, child: ShimmerCard()),
+          ),
+        ),
+      ];
+    }
+    if (_failed) {
+      return [
+        SliverPadding(
+          padding: const EdgeInsets.all(AppTheme.gutter),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.network(
-                    item.posterUrl,
-                    width: 46,
-                    height: 68,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: 46,
-                      height: 68,
-                      color: AppTheme.bgSurface,
-                      child: const Icon(
-                        Icons.movie,
-                        color: AppTheme.textMuted,
-                        size: 20,
-                      ),
-                    ),
+                Text('Could not search. Check your connection.',
+                    style: AppTheme.title(30)),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _retry,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppTheme.pick,
+                    padding: EdgeInsets.zero,
                   ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${item.isTv ? "TV Series" : "Movie"} • ${item.year}',
-                        style: const TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 13,
-                          color: AppTheme.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppTheme.textMuted,
-                  size: 20,
+                  child: const Text('Try again'),
                 ),
               ],
             ),
           ),
-        );
-      },
+        ),
+      ];
+    }
+    if (_results.isEmpty) {
+      final genreLabel = _selectedGenreId == null
+          ? null
+          : _quickMoods
+              .where((g) => g.$1 == _selectedGenreId)
+              .map((g) => g.$2)
+              .firstOrNull;
+      return [
+        SliverPadding(
+          padding: const EdgeInsets.all(AppTheme.gutter),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  genreLabel != null
+                      ? 'Nothing loaded for $genreLabel'
+                      : 'No matches for "$_query"',
+                  style: AppTheme.title(30),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                    genreLabel != null
+                        ? 'Check your connection and try again.'
+                        : 'Check the spelling and your connection.',
+                    style: Theme.of(context).textTheme.bodyMedium),
+              ],
+            ),
+          ),
+        ),
+      ];
+    }
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+        sliver: SliverList.separated(
+          itemCount: _results.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          itemBuilder: (_, index) {
+            final item = _results[index];
+            final saved = ref.watch(isInWatchlistProvider(item.mediaKey));
+            return CinemaSurface(
+              child: MediaRow(
+                item,
+                compact: true,
+                detail:
+                    MediaMeta(item, extra: [item.isTv ? 'TV series' : 'Movie']),
+                onTap: () => _open(item),
+                trailing: IconButton(
+                  tooltip: saved ? 'Remove from watchlist' : 'Save to watchlist',
+                  onPressed: () => _toggleSave(item, saved),
+                  icon: Icon(
+                    saved
+                        ? Icons.bookmark_rounded
+                        : Icons.bookmark_border_rounded,
+                    size: 20,
+                    color: saved ? AppTheme.pick : AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    ];
+  }
+
+  Widget _recentSearches() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppTheme.gutter, 8, 8, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('RECENT', style: AppTheme.kicker()),
+              ),
+              TextButton(
+                onPressed: () async {
+                  await HiveService.clearRecentSearches();
+                  if (mounted) setState(() => _recent = []);
+                },
+                child: const Text('Clear'),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final query in _recent)
+                ActionChip(
+                  avatar: const Icon(LucideIcons.history),
+                  label: Text(query),
+                  onPressed: () {
+                    _searchController.text = query;
+                    _focusNode.unfocus();
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
-
-// Removed _TrendingTile

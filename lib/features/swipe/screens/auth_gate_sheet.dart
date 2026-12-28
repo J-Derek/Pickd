@@ -4,8 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/config/app_theme.dart';
 import '../../../core/services/hive_service.dart';
 
-/// Non-blocking auth gate shown after 5 swipes.
-/// User can dismiss and continue as guest.
+/// Account prompt shown after five swipes. Guests can dismiss it.
 class AuthGateSheet extends StatefulWidget {
   const AuthGateSheet({super.key});
 
@@ -18,121 +17,47 @@ class _AuthGateSheetState extends State<AuthGateSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-      decoration: BoxDecoration(
-        color: AppTheme.bgSurface,
-        borderRadius: BorderRadius.zero,
-        border: Border.all(color: AppTheme.bgMuted),
-      ),
-      padding: const EdgeInsets.all(28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Handle
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: AppTheme.bgMuted,
-              borderRadius: BorderRadius.zero,
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding:
+            const EdgeInsets.fromLTRB(AppTheme.gutter, 4, AppTheme.gutter, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Keep your watchlist safe', style: AppTheme.title(42)),
+            const SizedBox(height: 8),
+            Text(
+              'A free account syncs your picks and favorites to any phone.',
+              style: Theme.of(context).textTheme.bodyMedium,
             ),
-          ),
-          const SizedBox(height: 24),
-          // Amber glow icon
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              color: AppTheme.accentPrimary.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: AppTheme.accentPrimary.withValues(alpha: 0.3),
-              ),
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                context.push('/auth');
+              },
+              child: const Text('Create free account'),
             ),
-            child: const Icon(
-              Icons.favorite_border,
-              color: AppTheme.accentPrimary,
-              size: 36,
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Keep swiping as a guest'),
             ),
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Save your taste forever',
-            style: TextStyle(
-              fontFamily: 'Syne',
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textPrimary,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'Create a free account to sync your watchlist, taste profile, and picks across devices.',
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 14,
-              color: AppTheme.textSecondary,
-              height: 1.5,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 28),
-          // Sign up CTA
-          ElevatedButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              context.push('/auth');
-            },
-            child: const Text('Create free account'),
-          ),
-          const SizedBox(height: 12),
-          // Don't show again checkbox
-          Theme(
-            data: ThemeData(unselectedWidgetColor: AppTheme.textMuted),
-            child: CheckboxListTile(
+            CheckboxListTile(
               value: _dontShowAgain,
-              onChanged: (val) {
-                setState(() => _dontShowAgain = val ?? false);
+              onChanged: (value) {
+                setState(() => _dontShowAgain = value ?? false);
                 final profile = HiveService.getProfile();
                 profile.suppressAuthGate = _dontShowAgain;
                 HiveService.saveProfile(profile);
               },
-              title: const Text(
-                "Don't show this again",
-                style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppTheme.textMuted),
-              ),
-              activeColor: AppTheme.accentPrimary,
+              title: Text("Don't show this again",
+                  style: AppTheme.text(16, color: AppTheme.textSecondary)),
               controlAffinity: ListTileControlAffinity.leading,
               contentPadding: EdgeInsets.zero,
-              dense: true,
             ),
-          ),
-          // Dismiss — keep swiping
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () {
-                // State is already saved in onChanged
-                Navigator.of(context).pop();
-              },
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text(
-                  'Keep swiping as guest',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    color: AppTheme.textMuted,
-                    decoration: TextDecoration.underline,
-                    decorationColor: AppTheme.textMuted,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

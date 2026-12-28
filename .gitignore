@@ -57,3 +57,7 @@ agent/
 .graphifyignore
 android/build/
 supabase/.temp/
+pickd-webredesign/
+
+# Private keys, never committed
+scripts/keys.local.json

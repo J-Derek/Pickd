@@ -71,7 +71,7 @@
 
 | Term | Definition |
 |---|---|
-| **Feature-First Structure** | Our folder structure. Each feature (mood, swipe, watchlist, gems, profile) has its own folder with screens/, widgets/, models/, services/. |
+| **Feature-First Structure** | Our folder structure. Each feature (mood, swipe, watchlist, profile) has its own folder with screens/, widgets/, models/, services/. |
 | **Hive Box** | A Hive data container. We have boxes for: userProfile, watchlist, swipeHistory, preferences. |
 | **Discovery Service** | The class responsible for calling TMDB, applying filters (mood, hidden gem threshold, taste seeds), and returning a curated list of movies for the swipe deck. |
 | **Riverpod** | State management library. All state flows through Riverpod providers. No setState outside of trivial local widget state. |

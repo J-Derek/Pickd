@@ -27,14 +27,13 @@ class MovieModelAdapter extends TypeAdapter<MovieModel> {
       popularity: fields[7] as double,
       genreIds: (fields[8] as List).cast<int>(),
       trailerKey: fields[9] as String?,
-      watchProviderLogoPath: fields[10] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, MovieModel obj) {
     writer
-      ..writeByte(11)
+      ..writeByte(10)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -54,9 +53,7 @@ class MovieModelAdapter extends TypeAdapter<MovieModel> {
       ..writeByte(8)
       ..write(obj.genreIds)
       ..writeByte(9)
-      ..write(obj.trailerKey)
-      ..writeByte(10)
-      ..write(obj.watchProviderLogoPath);
+      ..write(obj.trailerKey);
   }
 
   @override

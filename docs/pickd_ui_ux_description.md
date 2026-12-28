@@ -1,4 +1,7 @@
 # Pickd - UI & UX Description
+
+> Describes the interface before the redesign. See [DESIGN.md](DESIGN.md) for the current one.
+
 This document provides a comprehensive breakdown of the Pickd app's User Interface (UI) and User Experience (UX) flow. It is designed to be fed into a UI/UX analysis tool (like Stitch) to evaluate the design system, user journeys, and identify areas for improvement.
 
 ## 1. Global Design System & Aesthetics

@@ -1,0 +1,65 @@
+import 'package:flutter/material.dart';
+
+import '../config/app_theme.dart';
+import '../config/mood_config.dart';
+import '../models/media_item.dart';
+
+/// Rating, year and a few extra facts on one wrapping line.
+class MediaMeta extends StatelessWidget {
+  final MediaItem item;
+  final List<String> extra;
+  final WrapAlignment alignment;
+
+  const MediaMeta(
+    this.item, {
+    super.key,
+    this.extra = const [],
+    this.alignment = WrapAlignment.start,
+  });
+
+  static String genres(MediaItem item) => item.genreIds
+      .map((id) => kGenreLabels[id])
+      .whereType<String>()
+      .take(2)
+      .join(', ');
+
+  @override
+  Widget build(BuildContext context) {
+    final style = AppTheme.text(14, color: AppTheme.textSecondary);
+    final dotStyle = AppTheme.text(14, color: AppTheme.textMuted);
+    final parts = <String>[
+      if (item.year > 0) '${item.year}',
+      for (final fact in extra)
+        if (fact.isNotEmpty) fact,
+    ];
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      alignment: alignment,
+      children: [
+        if (item.voteAverage > 0)
+          Semantics(
+            label: 'Rated ${item.voteAverage.toStringAsFixed(1)} out of 10',
+            excludeSemantics: true,
+            child: Text.rich(TextSpan(children: [
+              const WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Icon(Icons.star_rounded,
+                    size: 16, color: AppTheme.pick),
+              ),
+              TextSpan(
+                text: ' ${item.voteAverage.toStringAsFixed(1)}',
+                style: AppTheme.text(14, weight: 700),
+              ),
+            ])),
+          ),
+        for (var i = 0; i < parts.length; i++) ...[
+          if (item.voteAverage > 0 || i > 0) Text('·', style: dotStyle),
+          Text(parts[i], style: style),
+        ],
+      ],
+    );
+  }
+}

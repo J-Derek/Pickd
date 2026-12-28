@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:open_mail_app/open_mail_app.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/services/hive_service.dart';
@@ -22,10 +21,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
-  bool _isSignUp = false;
+  // Every way in says "Create free account".
+  bool _isSignUp = true;
   bool _isLoading = false;
-  bool _obscurePassword = true;
-  bool _obscureConfirmPassword = true;
+  String? _error;
 
   @override
   void dispose() {
@@ -61,52 +60,24 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     return 'Authentication error. Please check your details and try again.';
   }
 
-  Future<void> _openEmailApp() async {
-    final result = await OpenMailApp.openMailApp();
-    
-    if (!result.didOpen && !result.canOpen) {
-      if (mounted) {
-        showCustomSnackBar(
-          context,
-          message: 'No mail apps installed',
-          isError: true,
-        );
-      }
-    } else if (!result.didOpen && result.canOpen) {
-      if (mounted) {
-        showDialog(
-          context: context,
-          builder: (_) => MailAppPickerDialog(
-            mailApps: result.options,
-          ),
-        );
-      }
-    }
-  }
-
   Future<void> _submit() async {
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
 
     if (email.isEmpty || password.isEmpty) {
-      showCustomSnackBar(
-        context,
-        message: 'Please fill in all fields',
-        isError: true,
-      );
+      setState(() => _error = 'Fill in every field.');
       return;
     }
 
     if (_isSignUp && password != _confirmPasswordController.text.trim()) {
-      showCustomSnackBar(
-        context,
-        message: 'Passwords do not match',
-        isError: true,
-      );
+      setState(() => _error = 'The passwords do not match.');
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
 
     try {
       final authService = ref.read(authServiceProvider);
@@ -117,14 +88,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           if (mounted) {
             showCustomSnackBar(
               context,
-              message: 'Verification email sent! Please check your inbox.',
+              message: 'Check your inbox to confirm your email.',
               isSuccess: true,
               duration: const Duration(seconds: 8),
-              action: SnackBarAction(
-                label: 'Open Email',
-                textColor: AppTheme.accentPrimary,
-                onPressed: _openEmailApp,
-              ),
             );
             setState(() => _isSignUp = false);
             return;
@@ -146,21 +112,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               context: context,
               barrierDismissible: false,
               builder: (ctx) => AlertDialog(
-                backgroundColor: AppTheme.bgSurface,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                title: const Text('Merge Guest Watchlist?', style: TextStyle(color: AppTheme.textPrimary, fontFamily: 'Syne', fontWeight: FontWeight.bold)),
+                title: const Text('Add your guest picks?'),
                 content: const Text(
-                  'We found local swipes and watchlists on this device. Would you like to sync them into your account?',
-                  style: TextStyle(color: AppTheme.textSecondary, fontFamily: 'Inter'),
+                  'This phone has swipes and a watchlist from before you signed in. Add them to your account?',
                 ),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.of(ctx).pop(false),
-                    child: const Text('Skip', style: TextStyle(color: AppTheme.textMuted)),
+                    child: const Text('Not now'),
                   ),
                   TextButton(
                     onPressed: () => Navigator.of(ctx).pop(true),
-                    child: const Text('Merge & Sync', style: TextStyle(color: AppTheme.accentPrimary, fontWeight: FontWeight.bold)),
+                    child: const Text('Add them'),
                   ),
                 ],
               ),
@@ -182,11 +145,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       }
     } catch (e) {
       if (mounted) {
-        showCustomSnackBar(
-          context,
-          message: _friendlyAuthError(e),
-          isError: true,
-        );
+        setState(() => _error = _friendlyAuthError(e));
       }
     } finally {
       if (mounted) {
@@ -198,38 +157,28 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Future<void> _handleForgotPassword() async {
     final email = _emailController.text.trim();
     if (email.isEmpty) {
-      showCustomSnackBar(
-        context,
-        message: 'Please enter your email address above first',
-        isError: true,
-      );
+      setState(() => _error = 'Type your email first, then tap Forgot password.');
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
 
     try {
       await ref.read(authServiceProvider).resetPasswordForEmail(email);
       if (mounted) {
         showCustomSnackBar(
           context,
-          message: 'Password reset email sent to $email!',
+          message: 'Password reset email sent to $email',
           isSuccess: true,
           duration: const Duration(seconds: 8),
-          action: SnackBarAction(
-            label: 'Open Email',
-            textColor: AppTheme.accentPrimary,
-            onPressed: _openEmailApp,
-          ),
         );
       }
     } catch (e) {
       if (mounted) {
-        showCustomSnackBar(
-          context,
-          message: _friendlyAuthError(e),
-          isError: true,
-        );
+        setState(() => _error = _friendlyAuthError(e));
       }
     } finally {
       if (mounted) {
@@ -241,168 +190,89 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.bgPrimary,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.textPrimary),
-          onPressed: () {
-            if (context.canPop()) {
-              context.pop();
-            } else {
-              context.go('/swipe');
-            }
-          },
+          tooltip: 'Back',
+          icon: const Icon(LucideIcons.chevronLeft, size: 26),
+          onPressed: () =>
+              context.canPop() ? context.pop() : context.go('/swipe'),
         ),
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                _isSignUp ? 'Create Account' : 'Welcome Back',
-                style: const TextStyle(
-                  fontFamily: 'Syne',
-                  fontSize: 32,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.textPrimary,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 48),
-              TextField(
-                controller: _emailController,
-                style: const TextStyle(color: AppTheme.textPrimary),
-                decoration: InputDecoration(
-                  labelText: 'Email',
-                  labelStyle: const TextStyle(color: AppTheme.textSecondary),
-                  suffixIcon: ClearSuffixIcon(controller: _emailController),
-                  enabledBorder: OutlineInputBorder(
-                    borderSide: const BorderSide(color: AppTheme.bgMuted),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderSide: const BorderSide(color: AppTheme.accentPrimary),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _passwordController,
-                obscureText: _obscurePassword,
-                style: const TextStyle(color: AppTheme.textPrimary),
-                decoration: InputDecoration(
-                  labelText: 'Password',
-                  labelStyle: const TextStyle(color: AppTheme.textSecondary),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                      color: AppTheme.textMuted,
-                      size: 20,
-                    ),
-                    onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderSide: const BorderSide(color: AppTheme.bgMuted),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderSide: const BorderSide(color: AppTheme.accentPrimary),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                textInputAction: _isSignUp ? TextInputAction.next : TextInputAction.done,
-                onSubmitted: _isSignUp ? null : (_) => _submit(),
-              ),
-              if (_isSignUp) ...[
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _confirmPasswordController,
-                  obscureText: _obscureConfirmPassword,
-                  style: const TextStyle(color: AppTheme.textPrimary),
-                  decoration: InputDecoration(
-                    labelText: 'Confirm Password',
-                    labelStyle: const TextStyle(color: AppTheme.textSecondary),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscureConfirmPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                        color: AppTheme.textMuted,
-                        size: 20,
-                      ),
-                      onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderSide: const BorderSide(color: AppTheme.bgMuted),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderSide: const BorderSide(color: AppTheme.accentPrimary),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _submit(),
-                ),
-              ],
-              if (!_isSignUp) ...[
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: _handleForgotPassword,
-                    child: const Text('Forgot Password?', style: TextStyle(color: AppTheme.accentPrimary)),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 24),
-              ElevatedButton(
-                onPressed: _isLoading ? null : _submit,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.accentPrimary,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.zero,
-                  ),
-                ),
-                child: _isLoading
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(AppTheme.textInverse),
-                        ),
-                      )
-                    : Text(
-                        _isSignUp ? 'Sign Up' : 'Sign In',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.textInverse,
-                        ),
-                      ),
-              ),
-              const SizedBox(height: 16),
-              TextButton(
-                onPressed: () {
-                  setState(() {
-                    _isSignUp = !_isSignUp;
-                  });
-                },
-                child: Text(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+              AppTheme.gutter, 8, AppTheme.gutter, 20),
+          child: AutofillGroup(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(_isSignUp ? 'Create your account' : 'Welcome back',
+                    style: AppTheme.title(50)),
+                const SizedBox(height: 8),
+                Text(
                   _isSignUp
-                      ? 'Already have an account? Sign In'
-                      : 'Don\'t have an account? Sign Up',
-                  style: const TextStyle(color: AppTheme.textSecondary),
+                      ? 'Free, and your watchlist follows you to any phone.'
+                      : 'Sign in to get your watchlist back.',
+                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
-              ),
-            ],
+                const SizedBox(height: 28),
+                if (_error != null) ...[
+                  FormError(_error!),
+                  const SizedBox(height: 12),
+                ],
+                TextField(
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.email],
+                  autocorrect: false,
+                  style: Theme.of(context).textTheme.titleMedium,
+                  decoration: const InputDecoration(labelText: 'Email'),
+                ),
+                const SizedBox(height: 12),
+                PasswordField(
+                  controller: _passwordController,
+                  label: 'Password',
+                  isNew: _isSignUp,
+                  onSubmitted: _isSignUp ? null : (_) => _submit(),
+                ),
+                if (_isSignUp) ...[
+                  const SizedBox(height: 12),
+                  PasswordField(
+                    controller: _confirmPasswordController,
+                    label: 'Password again',
+                    isNew: true,
+                    onSubmitted: (_) => _submit(),
+                  ),
+                ] else
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _isLoading ? null : _handleForgotPassword,
+                      child: const Text('Forgot password?'),
+                    ),
+                  ),
+                const SizedBox(height: 20),
+                BusyButton(
+                  label: _isSignUp ? 'Create account' : 'Sign in',
+                  busy: _isLoading,
+                  onPressed: _submit,
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => setState(() {
+                    _isSignUp = !_isSignUp;
+                    _error = null;
+                  }),
+                  child: Text(
+                    _isSignUp
+                        ? 'Already have an account? Sign in'
+                        : 'New here? Create an account',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

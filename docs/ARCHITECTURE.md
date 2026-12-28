@@ -77,12 +77,6 @@ lib/
 │   │   │   └── watchlist_screen.dart
 │   │   └── providers/
 │   │       └── watchlist_provider.dart
-│   │
-│   └── gems/
-│       ├── screens/
-│       │   └── gems_screen.dart      # Hidden Gems swipe mode
-│       └── providers/
-│           └── gems_provider.dart
 ```
 
 ---
@@ -130,7 +124,7 @@ User taps card → go_router.push('/movie/:id')
 MovieDetailScreen → tmdb_service.getMovieVideos(id) → gets YouTube key
        │
        ▼
-TrailerButton tapped → url_launcher.launchUrl(youtubeUrl)
+TrailerButton tapped → in-app YouTube player
 ```
 
 ---
@@ -170,7 +164,7 @@ TrailerButton tapped → url_launcher.launchUrl(youtubeUrl)
 | `userProfile` | `UserProfileModel` | Taste profile movie IDs, selected moods, swipe count |
 | `watchlist` | `List<MovieModel>` | All right-swiped movies |
 | `swipeHistory` | `Set<int>` | Movie IDs already seen (prevent repeats) |
-| `preferences` | `Map<String, dynamic>` | Gems mode toggle, onboarding complete flag |
+| `preferences` | `Map<String, dynamic>` | Onboarding complete flag |
 
 ### Hive Adapters Needed
 - `MovieModel` → `TypeAdapter` registered at typeId: 0
@@ -183,10 +177,9 @@ TrailerButton tapped → url_launcher.launchUrl(youtubeUrl)
 | Provider | Type | Responsibility |
 |---|---|---|
 | `onboardingProvider` | `StateNotifier` | Selected mood, taste movies, onboarding step |
-| `swipeDeckProvider` | `AsyncNotifier` | Current deck of movies, loading state |
+| `swipeDeckProvider` | `AsyncNotifier` | Current deck of movies, loading state, Hidden gems on or off |
 | `swipeSessionProvider` | `StateNotifier` | Swipe count, swipe gate trigger |
 | `watchlistProvider` | `StateNotifier` | Watchlist CRUD, synced to Hive |
-| `gemsModeProvider` | `StateProvider<bool>` | Hidden gems toggle |
 | `userProfileProvider` | `StateNotifier` | Local profile read/write |
 
 ---
@@ -200,7 +193,6 @@ dependencies:
 
   # State Management
   flutter_riverpod: ^2.5.1
-  riverpod_annotation: ^2.3.5
 
   # Navigation
   go_router: ^14.0.0
@@ -215,15 +207,12 @@ dependencies:
   flutter_card_swiper: ^7.0.1   # Tinder swipe gestures
   cached_network_image: ^3.3.1  # Poster image caching
   shimmer: ^3.0.0               # Loading skeletons
-  google_fonts: ^6.2.1          # Syne + Inter fonts
 
   # Platform
   url_launcher: ^6.2.6          # Open YouTube links
 
   # Utils
-  freezed_annotation: ^2.4.1
-  json_annotation: ^4.9.0
-  equatable: ^2.0.5
+  lucide_icons_flutter: 4.0.5
 
 dev_dependencies:
   flutter_test:
@@ -231,9 +220,6 @@ dev_dependencies:
   flutter_lints: ^3.0.0
   hive_generator: ^2.0.1
   build_runner: ^2.4.9
-  freezed: ^2.5.2
-  json_serializable: ^6.8.0
-  riverpod_generator: ^2.4.0
 ```
 
 ---
@@ -256,7 +242,7 @@ dev_dependencies:
 /swipe                   → SwipeScreen
 /movie/:id               → MovieDetailScreen
 /watchlist               → WatchlistScreen
-/gems                    → GemsScreen
+/gems                    → redirects to /swipe (Hidden gems is a filter)
 ```
 
 ---
