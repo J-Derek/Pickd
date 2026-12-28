@@ -114,7 +114,7 @@ To get a local copy up and running, follow these simple steps.
 Make sure you have the following installed on your machine:
 * [Flutter SDK](https://docs.flutter.dev/get-started/install) (v3.0.0 or higher)
 * [Dart SDK](https://dart.dev/get-dart)
-* A TMDB API Key from [The Movie Database](https://www.themoviedb.org/documentation/api)
+* A TMDB API Read Access Token from [The Movie Database](https://www.themoviedb.org/documentation/api)
 * A [Supabase](https://supabase.com/) project
 
 #### Installation
@@ -132,10 +132,14 @@ Make sure you have the following installed on your machine:
    flutter pub get
    ```
 4. **Run the App with `--dart-define`**
-   Pass your API keys at build/run time (no `.env` file or `build_runner` step required):
+   Put your TMDB read access token in `scripts/keys.local.json`, which Git ignores:
+   ```json
+   { "TMDB_TOKEN": "your_tmdb_read_access_token_here" }
+   ```
+   Then pass the keys at build/run time (no `.env` file or `build_runner` step required):
    ```sh
    flutter run \
-     --dart-define=TMDB_API_KEY=your_tmdb_api_key_here \
+     --dart-define-from-file=scripts/keys.local.json \
      --dart-define=SUPABASE_URL=your_supabase_url_here \
      --dart-define=SUPABASE_ANON_KEY=your_supabase_anon_key_here
    ```
@@ -144,7 +148,7 @@ Make sure you have the following installed on your machine:
    flutter analyze
    flutter test
    flutter build apk --release \
-     --dart-define=TMDB_API_KEY=your_tmdb_api_key_here \
+     --dart-define-from-file=scripts/keys.local.json \
      --dart-define=SUPABASE_URL=your_supabase_url_here \
      --dart-define=SUPABASE_ANON_KEY=your_supabase_anon_key_here
    ```

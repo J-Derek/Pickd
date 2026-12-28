@@ -35,7 +35,7 @@ Updated 18 December 2026, when work handed back from Antigravity to Claude Code.
 ## Key architecture & build notes
 
 - **Android build:** Gradle `9.3.1` (`android/gradle/wrapper/gradle-wrapper.properties`) + library namespace fallback (`android/build.gradle.kts`) + `open_mail_app` removed (used removed v1 embedding `Registrar` on Flutter 3.47; replaced with `url_launcher` `mailto:` in `auth_screen.dart`).
-- **Build command:** Always build with the 3 `--dart-define` keys from `scripts/run.ps1` (`TMDB_TOKEN`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`) — **never print or copy them**. Run one heavy Gradle build at a time (16 GB RAM).
+- **Build command:** Always build with `SUPABASE_URL` and `SUPABASE_ANON_KEY` from `scripts/run.ps1`, plus `--dart-define-from-file=scripts/keys.local.json`, which holds `TMDB_TOKEN` — **never print or copy them**. Run one heavy Gradle build at a time (16 GB RAM).
 - **Watchlist / Watched invariant:** Both lists share one stored record per title. Whenever moving or toggling a title between `watchlistProvider` and `watchedVaultProvider`, **always remove from the old list first, then add to the new list**.
 - **Test-safety strings:** `test/screens_test.dart` asserts exact headings (`What are you in the mood for?`, `Pick 3 you already love`, `Nothing saved yet`, `Trending this week`, `Keep your watchlist safe`, `No swipes yet`, `Create your account`, `Choose a new password`, `Edit profile`, `New password again`, `Keep swiping as a guest`) at `360 × 640` with `1.3x` text scale. `test/media_deck_test.dart` asserts semantics labels `Save`, `Skip`, `Seen it`, `Undo` at `360 × 568` with `1.3x` text scale. Keep all 27 tests passing.
 
