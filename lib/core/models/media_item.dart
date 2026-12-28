@@ -94,21 +94,6 @@ sealed class MediaItem {
         TvItem(:final show) => show.trailerKey,
       };
 
-  bool get hasTrailer => switch (this) {
-        MovieItem(:final movie) => movie.hasTrailer,
-        TvItem(:final show) => show.hasTrailer,
-      };
-
-  String get youtubeUrl => switch (this) {
-        MovieItem(:final movie) => movie.youtubeUrl,
-        TvItem(:final show) => show.youtubeUrl,
-      };
-
-  bool get isHiddenGem => switch (this) {
-        MovieItem(:final movie) => movie.isHiddenGem,
-        TvItem(:final show) => show.isHiddenGem,
-      };
-
   /// The display year — release year for movies, air year for TV shows.
   int get year => switch (this) {
         MovieItem(:final movie) => movie.releaseYear,

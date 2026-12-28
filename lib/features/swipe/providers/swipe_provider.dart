@@ -359,9 +359,6 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
   void resetSwipeGate() {
     state = state.copyWith(gateShown: true);
   }
-
-  /// Switch the media filter and reload the deck.
-  Future<void> setFilter(MediaFilter filter) => loadDeck(filter: filter);
 }
 
 final swipeDeckProvider =

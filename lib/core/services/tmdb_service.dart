@@ -356,34 +356,6 @@ class TmdbService {
     }
   }
 
-  /// Get YouTube trailer key for a movie.
-  static Future<String?> getTrailerKey(int movieId) async {
-    try {
-      final response = await _dio.get(
-        '/movie/$movieId/videos',
-        queryParameters: {'language': 'en-US'},
-      );
-      final results = response.data['results'] as List;
-      // Prefer official trailer, fallback to any YouTube video
-      final trailer = results.firstWhere(
-        (v) =>
-            v['site'] == 'YouTube' &&
-            v['type'] == 'Trailer' &&
-            v['official'] == true,
-        orElse: () => results.firstWhere(
-          (v) => v['site'] == 'YouTube' && v['type'] == 'Trailer',
-          orElse: () => results.firstWhere(
-            (v) => v['site'] == 'YouTube',
-            orElse: () => null,
-          ),
-        ),
-      );
-      return trailer?['key'] as String?;
-    } catch (e) {
-      return null;
-    }
-  }
-
   /// Trending movies — used as fallback deck filler.
   static Future<List<MovieModel>> getTrending({int page = 1}) async {
     try {
@@ -532,33 +504,6 @@ class TmdbService {
     } catch (e) {
       if (failOnError) rethrow;
       return [];
-    }
-  }
-
-  /// Get YouTube trailer key for a TV series.
-  static Future<String?> getTvTrailerKey(int seriesId) async {
-    try {
-      final response = await _dio.get(
-        '/tv/$seriesId/videos',
-        queryParameters: {'language': 'en-US'},
-      );
-      final results = response.data['results'] as List;
-      final trailer = results.firstWhere(
-        (v) =>
-            v['site'] == 'YouTube' &&
-            v['type'] == 'Trailer' &&
-            v['official'] == true,
-        orElse: () => results.firstWhere(
-          (v) => v['site'] == 'YouTube' && v['type'] == 'Trailer',
-          orElse: () => results.firstWhere(
-            (v) => v['site'] == 'YouTube',
-            orElse: () => null,
-          ),
-        ),
-      );
-      return trailer?['key'] as String?;
-    } catch (e) {
-      return null;
     }
   }
 

@@ -8,7 +8,7 @@ import '../../core/services/hive_service.dart';
 import '../../core/services/update_service.dart';
 import '../../core/widgets/update_dialog.dart';
 
-/// Grounded, edge-to-edge bottom navigation around the five main screens.
+/// Grounded, edge-to-edge bottom navigation around the four main screens.
 /// Each tab keeps its own state, so switching tabs does not rebuild a screen.
 class MainShell extends StatefulWidget {
   final StatefulNavigationShell navigationShell;
