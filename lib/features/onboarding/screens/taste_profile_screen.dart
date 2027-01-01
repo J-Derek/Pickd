@@ -246,7 +246,7 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
         ),
         // Two lines beside a long action, rather than cut off.
         titleSpacing: 0,
-        title: Text(widget.isEditing ? 'YOUR FAVORITES' : 'STEP 02 / 02',
+        title: Text(widget.isEditing ? 'YOUR FAVORITES' : 'STEP 02\u00a0/\u00a002',
             maxLines: 2, style: AppTheme.kicker()),
         actions: [
           if (!canSave && !_loadingSaved)
@@ -361,6 +361,8 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
                                 : 'Start',
                         busy: _isSaving,
                         onPressed: canSave ? _finish : null,
+                        // "Pick 3 more" on one line with large text.
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                       ),
                     ),
                   ],

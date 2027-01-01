@@ -1012,7 +1012,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
       child: CinemaSurface(
         radius: 24,
         borderColor: count > 0 ? AppTheme.pick : AppTheme.line,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        padding: EdgeInsets.symmetric(horizontal: tight ? 10 : 14),
         child: SizedBox(
           height: 46,
           child: Center(
@@ -1035,11 +1035,8 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: tight
-                    ? FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: code,
-                      )
+                    // "ROOM" over the code, if they do not fit side by side.
+                    ? code
                     : Semantics(
                         liveRegion: true,
                         child: Column(
