@@ -27,6 +27,7 @@ Written 1 January 2027 by the planning session, from the code of the published b
 | 15 | Delete my account | Account |
 | 16 | Child mode with a PIN (**beta 8**) | Everywhere |
 | 17 | Horror and Thriller for TV | Films |
+| 18 | New fonts: Bricolage Grotesque and Plus Jakarta Sans | Everywhere |
 
 The numbers are this plan's own; `taste-engine-tasks.md` lists the same items in another order.
 
@@ -181,6 +182,11 @@ For those two moods, ask `/discover/tv` by keyword (315058; 316362 or 12565) ins
 - Several moods together must still mean "any of these". Genres and keywords cannot be joined that way in one request, so it takes two. Mix the two answers, or popular comedies push the horror shows out of Comedy + Horror.
 - Romance stays as it is. Its keyword also brings Better Call Saul.
 
+### 18. New fonts
+Asked for and approved by Derek on 1 January 2027, after seeing both side by side. Bricolage Grotesque for titles, Plus Jakarta Sans for all other text, both free (SIL Open Font License) and bundled like today's. Sofia Sans goes.
+- Bricolage is much wider than Sofia Sans Extra Condensed. Titles shrink by about 30%, set once in `AppTheme.title`, not per screen, with a looser line height.
+- First the theme. After every other beta 7 item is merged, a pass over all screens at 320, 360 and 412 wide, and 1.0x and 1.3x text: nothing cut off, no new second line that pushes a button away.
+
 ## Order of work
 
 Three worker sessions, each in its own worktree. At most two work at once, never on the same files. The planning session reads and tests every step before it is merged.
@@ -191,6 +197,7 @@ Three worker sessions, each in its own worktree. At most two work at once, never
 | A2 | 2, 3, 17 | `pick-together-screens` | Sonnet |
 | B | 6, 7, then 11, then 10, then 8 | `pick-together-screens` | Sonnet; Opus reviews the design of 10 |
 | C | 5, then 4 (4 needs the phone) | `pickd-lag-hunt` | Sonnet |
+| T | 18: the theme now, the pass over the screens after E | `pickd-lag-hunt` | Sonnet |
 | E | 13, 14, 15: app side, page and SQL as files | `pickd-sentry` | Sonnet |
 | G | Full test, release build, phone test | `pickd-sentry`, planning session | Sonnet |
 | **Beta 8** | 12, then 9, then 16 | After beta 7 is out | Opus plans 16, Sonnet builds |
@@ -219,7 +226,7 @@ Three worker sessions, each in its own worktree. At most two work at once, never
 
 | Risk | What we do |
 |---|---|
-| 14 items is a lot for one release, and bugs would hide among them | Steps are merged one by one, each with its tests. Private test builds on Derek's phone in between, if he agrees |
+| 15 items is a lot for one release, and bugs would hide among them | Steps are merged one by one, each with its tests. Private test builds on Derek's phone in between, if he agrees |
 | The creator's return breaks rooms that work today | Its own step, design reviewed first, tests with old phones |
 | Child mode gives false safety | Hide when unsure, exact ratings, honest wording |
 | A mistake in the delete function removes the wrong person | It takes no argument, only the caller's own ID; tested on a throwaway account |
