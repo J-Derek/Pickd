@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive/hive.dart';
 import 'package:pickd/app.dart';
+import 'package:pickd/core/config/env.dart';
 import 'package:pickd/core/models/user_profile_model.dart';
 import 'package:pickd/core/services/invite_link.dart';
 import 'package:pickd/core/services/supabase_db_service.dart';
@@ -53,7 +54,7 @@ void main() {
         'pickd://join#5VVA',
         '/',
       ]) {
-        expect(inviteCode(u(bad)), isNull, reason: bad);
+        expect(inviteCode(u(bad), host: ''), isNull, reason: bad);
       }
     });
 
@@ -76,7 +77,7 @@ void main() {
 
     test('without a site the invite reads as before', () {
       expect(
-          inviteText('5VVA'),
+          inviteText('5VVA', host: ''),
           'Pick a film with me on Pickd. Open Pick together and join room '
           '5VVA.');
     });
@@ -249,13 +250,36 @@ void main() {
       });
     }
 
-    testWidgets('from closed by the site\'s path or a bad code, opens as usual',
-        (tester) async {
-      await open(tester, link: 'io.supabase.pickd://join#nope!');
-      expect(path(tester), '/swipe');
-      expect(rooms(), isEmpty);
+    for (final (what, link) in [
+      ('a bad code', 'io.supabase.pickd://join#nope!'),
+      // Without a site the /join route still leads to the start screen.
+      if (Env.inviteHost.isEmpty)
+        ('a site link while no site is set', 'https://example.com/join#5VVA'),
+    ]) {
+      testWidgets('from closed by $what, opens as usual', (tester) async {
+        await open(tester, link: link);
+        expect(path(tester), '/swipe');
+        expect(rooms(), isEmpty);
+        await close(tester);
+      });
+    }
+
+    // Run with --dart-define=INVITE_HOST=example.com.
+    final site = 'https://${Env.inviteHost}/join#5VVA';
+    testWidgets('the site\'s link from closed opens the room', (tester) async {
+      await open(tester, link: site);
+      expect(path(tester), '/together');
+      expect(rooms(), ['5VVA']);
       await close(tester);
-    });
+    }, skip: Env.inviteHost.isEmpty);
+
+    testWidgets('the site\'s link while open opens the room', (tester) async {
+      await open(tester);
+      await deliver(tester, site);
+      expect(path(tester), '/together');
+      expect(rooms(), ['5VVA']);
+      await close(tester);
+    }, skip: Env.inviteHost.isEmpty);
 
     testWidgets('while open, opens the room over where you were',
         (tester) async {

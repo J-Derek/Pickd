@@ -4,7 +4,7 @@ The files are ready in `web-invite/`. Nothing is online yet. Until a site is cho
 
 1. **Choose a site with its own name**, such as a free `something.netlify.app` or `something.pages.dev`. A GitHub Pages *project* page will not do: Android looks for `/.well-known/assetlinks.json` at the root of the host.
 2. **Upload the contents of `web-invite/`** so that `https://HOST/join/` and `https://HOST/.well-known/assetlinks.json` both open. The second must answer directly, without a redirect, as JSON. Check that your host uploads the folder that starts with a dot. (On GitHub Pages also add an empty file named `.nojekyll`.)
-3. **Build Pickd with the site's name**, host only, without `https://` or a slash:
+3. **Build Pickd with the site's name**, host only, in lowercase, without `https://` or a slash (Android matches it case-sensitively):
 
    ```
    --dart-define=INVITE_HOST=HOST
