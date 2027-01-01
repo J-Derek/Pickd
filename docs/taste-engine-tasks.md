@@ -138,6 +138,8 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 Pickd already checks GitHub once a day, downloads the APK with a progress bar and opens Android's installer. It only looks at full releases, so betas never show.
 
+State at the hold (1 January 2027), by the worker's report: all three parts are written but uncommitted on `feature/in-app-updates`; 32 update tests pass; the full suite and analyzer gave no result, and the Kotlin was never compiled. Beta 7 must be built as `2.0.0-beta.7+7`: as `2.0.0+7` it would take itself for the full release. Releases without a digest are checked by size only.
+
 - [ ] One-tap install on Android 12 and newer: `PackageInstaller` session with `USER_ACTION_NOT_REQUIRED` and the `UPDATE_PACKAGES_WITHOUT_USER_ACTION` permission. Keep the normal Install screen as the fallback, as Android may still ask (always the first time)
 - [ ] Check the download's size and SHA-256 against the GitHub release before installing
 - [ ] "Beta updates" switch in Profile: also offer pre-releases, and compare the beta number, as the updater now only compares `2.0.0`
