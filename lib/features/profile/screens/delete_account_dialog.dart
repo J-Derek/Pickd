@@ -73,8 +73,11 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
               enabled: !_busy,
               autocorrect: false,
               textCapitalization: TextCapitalization.characters,
-              decoration:
-                  const InputDecoration(labelText: 'Type DELETE to confirm'),
+              // Shrinks to fit a narrow dialog rather than being cut.
+              decoration: const InputDecoration(
+                  label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Type DELETE to confirm'))),
               onChanged: (_) => setState(() {}),
             ),
             if (_failed) ...[

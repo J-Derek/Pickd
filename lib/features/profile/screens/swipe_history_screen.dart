@@ -88,6 +88,10 @@ class _SwipeHistoryScreenState extends ConsumerState<SwipeHistoryScreen> {
                     ),
                     onTap: () => context.push('/movie/${item.id}', extra: item),
                     trailing: TextButton(
+                      // Room for the title beside it.
+                      style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          minimumSize: const Size(48, 48)),
                       onPressed: () => _undo(item, action),
                       child: const Text('Undo'),
                     ),

@@ -235,21 +235,25 @@ class MoodCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      genre.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTheme.title(22),
+                    // A long name shrinks a little instead of being cut.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(genre.label,
+                          maxLines: 1, style: AppTheme.title(22)),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      genre.cue,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTheme.text(12,
-                          color: selected
-                              ? AppTheme.textSecondary
-                              : AppTheme.textMuted),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        genre.cue,
+                        maxLines: 1,
+                        style: AppTheme.text(12,
+                            color: selected
+                                ? AppTheme.textSecondary
+                                : AppTheme.textMuted),
+                      ),
                     ),
                   ],
                 ),

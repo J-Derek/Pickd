@@ -106,6 +106,8 @@ class OutsideRatings extends StatelessWidget {
   Widget build(BuildContext context) => CinemaSurface(
         padding: const EdgeInsets.all(16),
         child: Row(
+          // The scores stay on one line, however many lines a name takes.
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (final r in ratings)
               Expanded(
@@ -760,27 +762,7 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                         _actions(item, isSaved),
                         if (item.overview.isNotEmpty) ...[
                           const SizedBox(height: 20),
-                          Text(
-                            item.overview,
-                            maxLines: _expandedOverview ? null : 4,
-                            overflow: _expandedOverview
-                                ? TextOverflow.visible
-                                : TextOverflow.ellipsis,
-                            style: AppTheme.text(15,
-                                color: AppTheme.textSecondary, height: 1.5),
-                          ),
-                          if (item.overview.length > 180)
-                            TextButton(
-                              onPressed: () => setState(
-                                  () => _expandedOverview = !_expandedOverview),
-                              style: TextButton.styleFrom(
-                                foregroundColor: AppTheme.pick,
-                                padding: EdgeInsets.zero,
-                                alignment: Alignment.centerLeft,
-                              ),
-                              child: Text(
-                                  _expandedOverview ? 'Show less' : 'Read more'),
-                            ),
+                          _overview(item.overview),
                         ],
                         if (_ratings.isNotEmpty) ...[
                           const SizedBox(height: 20),
@@ -1131,6 +1113,44 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
         ),
       );
 
+  /// Four lines, and "Read more" when the text really is longer than that.
+  Widget _overview(String text) => LayoutBuilder(builder: (context, box) {
+        final style = DefaultTextStyle.of(context).style.merge(AppTheme.text(15,
+            color: AppTheme.textSecondary, height: 1.5));
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: style),
+          maxLines: 4,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: box.maxWidth);
+        final long = painter.didExceedMaxLines;
+        painter.dispose();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              text,
+              maxLines: _expandedOverview ? null : 4,
+              overflow: _expandedOverview
+                  ? TextOverflow.visible
+                  : TextOverflow.ellipsis,
+              style: style,
+            ),
+            if (long)
+              TextButton(
+                onPressed: () =>
+                    setState(() => _expandedOverview = !_expandedOverview),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppTheme.pick,
+                  padding: EdgeInsets.zero,
+                  alignment: Alignment.centerLeft,
+                ),
+                child: Text(_expandedOverview ? 'Show less' : 'Read more'),
+              ),
+          ],
+        );
+      });
+
   List<Widget> _castStrip() {
     return [
       Padding(
@@ -1168,12 +1188,17 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                           child: ClipOval(child: _portrait(person)),
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          person.name,
-                          maxLines: 2,
-                          textAlign: TextAlign.center,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTheme.text(12.5, weight: 600),
+                        // Two lines tall for every name, so roles line up.
+                        SizedBox(
+                          height: MediaQuery.textScalerOf(context).scale(35),
+                          child: Text(
+                            person.name,
+                            maxLines: 2,
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTheme.text(12.5,
+                                weight: 600, height: 1.4),
+                          ),
                         ),
                         if (person.character.isNotEmpty)
                           Text(
