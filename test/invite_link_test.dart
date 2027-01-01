@@ -361,7 +361,7 @@ void main() {
       await deliver(tester, 'io.supabase.pickd://join#$own');
       expect(find.byType(AlertDialog), findsNothing);
       await deliver(tester, own == 'ABCD' ? _invite : _other);
-      expect(find.textContaining('Your room ends'), findsOneWidget);
+      expect(find.textContaining('open your room again'), findsOneWidget);
       await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
       await wait(tester);
       expect(rooms(), [own]);

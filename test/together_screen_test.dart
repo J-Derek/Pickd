@@ -783,8 +783,11 @@ void main() {
       Future<void> scrollTap(String text, [double by = 100]) async {
         // A poster without a picture shows the title too.
         final found = find.text(text);
-        await tester.scrollUntilVisible(found.first, by,
-            scrollable: find.byType(Scrollable).last);
+        // `found.first` throws while nothing is built yet.
+        for (var i = 0; i < 50 && found.evaluate().isEmpty; i++) {
+          await tester.drag(find.byType(Scrollable).last, Offset(0, -by));
+          await tester.pump();
+        }
         await tester.ensureVisible(found.last);
         await tester.pump();
         await tester.tap(found.last);
