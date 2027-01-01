@@ -70,9 +70,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final sure = await confirm(
       context,
       title: 'Reset recommendations?',
-      message: 'Pickd forgets what your swipes taught it, so titles you skipped '
-          'can come up again. Your watchlist, watched titles and favorites '
-          'stay. You cannot undo it.',
+      message: 'Pickd forgets what your swipes taught it. Titles you skipped '
+          'can come up again. Saved and watched titles stay in your lists and '
+          'out of Discover, and your favorites stay. You cannot undo it.',
       action: 'Reset',
     );
     if (!sure) return;
