@@ -221,9 +221,15 @@ class FakeTmdbAdapter implements HttpClientAdapter {
       for (final s in ((q['with_genres'] as String?) ?? '').split(RegExp('[|,]')))
         if (s.isNotEmpty) int.parse(s),
     };
+    final keywords = {
+      for (final s in ((q['with_keywords'] as String?) ?? '').split('|'))
+        if (s.isNotEmpty) int.parse(s),
+    };
     final matches = [
       for (final f in shows)
-        if (genres.isEmpty || f.genres.any(genres.contains)) f,
+        if ((genres.isEmpty || f.genres.any(genres.contains)) &&
+            (keywords.isEmpty || f.keywords.any(keywords.contains)))
+          f,
     ];
     final page = _page(matches, (q['page'] as int?) ?? 1);
     return {

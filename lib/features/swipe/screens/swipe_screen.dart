@@ -259,10 +259,6 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
       ),
     );
 
-    final missing = state.filter == MediaFilter.tvOnly
-        ? DiscoveryService.missingOnTv(HiveService.getProfile().selectedMoodIds)
-        : const <String>[];
-
     if (!state.isLoading && state.error == null && state.deck.isNotEmpty) {
       return Scaffold(
         body: MediaDeck(
@@ -302,14 +298,6 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
             Expanded(
               child: state.isLoading
                   ? const DeckSkeleton()
-                  : missing.isNotEmpty
-                      ? StateMessage(
-                          title: 'TV has no ${missing.join(' or ')}',
-                          message: 'Try Movies instead.',
-                          actionLabel: 'Try Movies',
-                          onAction: () => notifier.loadDeck(
-                              filter: MediaFilter.moviesOnly),
-                        )
                   : state.error != null
                       ? StateMessage(
                           title: 'Films did not load',
