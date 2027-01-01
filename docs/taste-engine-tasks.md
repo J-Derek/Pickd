@@ -134,7 +134,7 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [x] New TMDB key (28 December): the old one stopped working, so builds made with it, beta 5 included, probably show no films
 - [ ] Ask TMDB about its terms
 
-**Beta 7:** the full plan is `beta-7-plan.md` (1 January 2027). It waits for Neon's review and the user's "build it". Horror and Thriller for TV is proposed there and not yet approved.
+**Beta 7:** the full plan is `beta-7-plan.md` (1 January 2027). Neon reviewed it the same day (approved with changes, taken in). It waits for the user's "build it". Horror and Thriller for TV is proposed there and not yet approved.
 
 ## Next version: In-app updates (approved 1 January 2027, build after the beta 6 phone test)
 

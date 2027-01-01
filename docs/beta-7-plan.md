@@ -2,9 +2,7 @@
 
 Written 1 January 2027 by the planning session, from the code of the published beta 6 (`5c1d596`), a live room test on Derek's phone that day, and checks against TMDB and Google's own pages.
 
-**Status: for review by Neon. Nothing is being built.** Derek has said yes to every item except 17, which is new here. Building starts only when he says "build it", and the beta 7 APK is made only when everything below is in.
-
-Neon: please start at [Questions for Neon](#questions-for-neon). Review only: no code, no branch changes.
+**Status: reviewed by Gemini Neon on 1 January 2027: "approved with changes".** The planning session checked the findings against the code and took in the ones that hold; see [Neon's review](#neons-review). **Nothing is being built.** Derek has said yes to every item except 17, which is new here. Building starts only when he says "build it", and the beta 7 APK is made only when everything in it is done.
 
 ## What the user gets
 
@@ -55,6 +53,7 @@ These change or sharpen the ideas:
 Code for all three parts is written on `feature/in-app-updates`, not committed, and the Kotlin has never been compiled.
 - Android 12 and newer: a `PackageInstaller` session that may skip the question. Android still asks the first time, and may ask again. Older phones keep today's installer screen.
 - The download's size and SHA-256 are checked against the GitHub release. No match: delete, do not install, say so. A release without a digest is checked by size only.
+- A failed check never opens the browser download. Beta 6 still does that on any error; the new code does not.
 - "Beta updates" in Profile, off by default. Beta 7 must be built as `2.0.0-beta.7+7`; as `2.0.0+7` it would take itself for the full release.
 - Beta 6 cannot offer beta 7, so beta 7 is installed by hand once.
 
@@ -62,7 +61,7 @@ Code for all three parts is written on `feature/in-app-updates`, not committed, 
 Written on `feature/review-picks`, not committed. Covers Discover and room decks, from discover, recommendations and trending. Search, details and the watchlist still show such titles, as people may want to save them.
 
 ### 3. Age label
-TMDB's US rating, as Kenya is not in its list. On the details page, from the details call already made (`append_to_response`). On the swipe card only if it costs no extra request per card. No label for none, empty or "NR". Screen readers hear what it means. Nothing may be added to the slide of the details page, which was just made light.
+TMDB's US rating, as Kenya is not in its list. On the details page, from the details call already made (`append_to_response`). On a swipe card only when the rating is already known, since lists carry none, so most Discover cards will not have it. No label for none, empty or "NR". Screen readers hear what it means. Nothing may be added to the slide of the details page, which was just made light.
 
 ### 4. Trailer
 Find the cause on the phone first. Then: one that was playing keeps playing, one the viewer paused stays paused. Check full screen in and out, and the pop-out window.
@@ -72,10 +71,15 @@ Find the cause on the phone first. Then: one that was playing keeps playing, one
 - Filters: a "Your favorites" row that opens the same picker.
 - Reset clears what swipes taught Pickd. It never touches Watchlist or Watched, guests included. Favourites stay, and the dialog says so.
 - Swiped titles may come up again after a reset, except those in Watchlist or Watched.
+- How: delete only the `skip` rows, on the phone and in `swipe_history`, and keep the `save` and `watched` ones. Those still hide their titles and hold a guest's lists. Today a reset clears them all, so an account's saved titles come back into Discover.
+- Kept rows must stop teaching: `buildDeck` leaves out the phone's rows from before the mark. Today only the account's rows are filtered (`accountLikes`).
+- The mark is kept per phone for guests and carried to the account on sign-up or sign-in; the later mark wins.
+- `migration_service.dart` must send each row's own time as `created_at`, in both the sign-up transfer and the pending sync. Without it the server stamps them as new, and everything forgotten counts again. An older row already in the account keeps its time.
 
 ### 6 and 7. Matches arriving
 - One new match: its own sheet, as now. Several waiting: one short message, "9 new matches", with "See matches". Opening the list marks all as seen. Coming back to a room does not announce old matches as new.
 - Phones also send `left` when it reaches 0. In a group the creator passes on, in its own `state`, how many people are still swiping, and sends it when that number changes. After the last card the person sees that the other is still swiping and that matches may still come. When the other is out of the room, it says that instead.
+- In a room of two nothing needs passing on, but the screen must update when only `left` changes.
 
 ### 8 and 9. Deciding
 One "Decide" button in the match list, from two matches on, with two choices:
@@ -84,13 +88,26 @@ One "Decide" button in the match list, from two matches on, with two choices:
 
 Every phone shows the same film. The creator's phone makes the choice and sends it with the room state; a guest's tap only asks for it. Each round has its own number, so two taps at once give one result and a late vote for an old round is dropped. Matches that arrive during a vote wait for the next one. Someone gone for 30 seconds stops counting, as in groups today; a room of two needs the same rule for this. While the creator is away, guests are told so and nothing is chosen.
 - Shown only when every phone in the room is on beta 7. Phones say `v: 3` in `hello`; the creator keeps each seat's version, saves it with the room (item 10) and puts one "everyone can decide" flag in its `state`. Without the flag, one line says that someone needs the update.
+- A guest's vote and its request to decide travel inside its own `state`, with the round's number, not as one-time messages. `state` is repeated and sent again after a reconnect, so a lost one is made good and a double one does no harm.
+- In a room of two, `_applyState` is true only for a new match, so the creator would not answer a vote or a request. It must also be true when one of those changed.
+- Each phone remembers the last result it showed, saved with its progress, so a repeated `state` does not open it again.
+- "Vote again" shows from three matches on. With two, "Pick for us" does the same job.
 
 ### 10. Leave or end
 The creator chooses:
 - **Leave for now:** the room can be opened again from Pick Together for 24 hours, with its films, likes and matches. This also covers an app that was closed.
 - **End room for everyone:** guests see "The creator ended the room" and keep the matches on screen until they leave.
 
-A guest's Leave stays as it is. For the return, the creator's phone saves the code, its own ID, the size, seats with their versions, films, likes and the room's choices. It must come back with the **same ID**, because guests accept films only from the creator they know. If the code was taken by another room meanwhile, say so and open the past matches. An end message counts only from the known creator.
+A guest's Leave stays as it is. For the return, the creator's phone saves:
+- the code, its own ID, the size, the seats with their versions, the films and the room's choices
+- its own swipes, **skips too**, and the matches already seen (`_saveProgress` stops for a creator today)
+- **every seat's likes**, or returning guests get empty ones back
+- the matches themselves with their counts, as they are never taken back and cannot be worked out again from likes
+- `_rev`, so a clock set back does not make guests ignore everything
+- `_end` and the page the deck builder had reached (`var page` in `together_screen.dart`), or it starts again at page 1
+- the last decision and its number
+
+It must come back with the **same ID**, because guests accept films only from the creator they know. A returning creator must not go through the new-code path (`_newCode`), which would clear the seats and make another code. If another room has taken the code meanwhile, say so and open the past matches. An end message counts only from the known creator.
 
 ### 11. Past matches
 - Saved on each phone by itself at every match, not when the room ends, so a crash loses nothing.
@@ -100,25 +117,28 @@ A guest's Leave stays as it is. For the return, the creator's phone saves the co
 - On the phone only. Signing out keeps them, deleting the account clears them.
 
 ### 12. Family night
-A switch in the lobby: films rated G or PG, shows rated TV-Y, TV-Y7, TV-G or TV-PG, by exact list. Cards come only from `/discover` with that list, never from recommendations or trending, the way "Watchable tonight" already works. Before a card goes to the room, the creator's phone looks up its US ratings: **every** one must be on the list, and no rating means left out. That is one request per card, a few at a time, kept for next time. It cannot be combined with Horror or Thriller. Say "US age ratings" on screen and promise nothing more.
+A switch in the lobby: films rated G or PG, shows rated TV-Y, TV-Y7, TV-G or TV-PG, by exact list. Cards come only from `/discover` with that list, never from recommendations or trending, the way "Watchable tonight" already works. Before a card goes to the room, the creator's phone looks up its US ratings: blank entries are ignored, **every** other one must be on the list, and no rating or a failed request means left out. Blanks matter: of 60 films found with `G|PG`, 58 pass this way and only 24 if a blank counts as a fail. That is one request per card (`/movie/{id}/release_dates`, `/tv/{id}/content_ratings`), four at a time, kept on the phone for 30 days. The deck opens once the first 8 cards have passed. It cannot be combined with Horror or Thriller. Say "US age ratings" on screen and promise nothing more.
 
 ### 13 and 14. Link and QR code
 - A link such as `https://<site>/join#5VVA`. The code sits behind `#`, so it is never sent to the web server.
 - With Pickd installed it opens the room; otherwise the page shows the code, a download button and how to install. The page is one plain file without tracking.
 - For Android to open Pickd directly, the site must serve `/.well-known/assetlinks.json` with our signing fingerprint. On GitHub Pages that path belongs to the account's main site, not to a project page, so a small free site with its own name is simpler. A button on the page is the fallback where Android opens the browser anyway.
-- Opening a link while in another room asks first. A wrong or dead code gives today's "No room found".
+- Opening a link while in another room asks first.
+- Opening Pickd from closed must not lose the code. The start screen sends everyone to Discover or the mood choice today, and there is no `/join` route. A new user goes straight to the room and sees the mood choice later.
+- A wrong or dead code gives today's "No room found".
 - The QR code holds the same link, so any camera app reads it and Pickd needs no scanner. It needs one small package to draw it. Dark squares on a light tile, or cameras fail.
 - **Going online needs Derek's yes.**
 
 ### 15. Delete my account
 Google Play requires a way inside the app and a web page for the request.
-- In Profile, for accounts: says what goes, asks for the word DELETE, then deletes and returns to the start.
+- In Profile, for accounts: says what goes, asks for the word DELETE, then deletes and goes to the mood choice. Not to the start screen: that signs in a new anonymous user at once.
 - Server: one SQL function that deletes only the caller's own user, with an empty `search_path`, callable by signed-in users only. The `service_role` key is never used in the app.
-- The phone then clears its own copy: lists, history, favourites, past matches, saved rooms, PIN.
-- If the server cannot be reached, nothing is cleared and it says so.
+- The phone then clears its own copy: lists, history, favourites, past matches, saved rooms, PIN, ratings, and what is held in memory (`DiscoveryService.clearCache`, the decks). It signs out on the phone only, as the server no longer knows the user.
+- If the server cannot be reached, nothing is cleared and it says so. A guest who never got a server user has nothing there, so only the phone is cleared.
 - Guests get the same under the name "Delete my data".
 - Web page: how to do it in the app, and how to ask without the app. That second way needs a contact address Derek is willing to make public.
 - **Derek runs the SQL himself** after reading it, once the live tables have been compared with the file. Tested only on a throwaway account.
+- Crash reports carry no name or ID, but Sentry may still store the IP address. That setting is off until Derek decides (question 7).
 
 ### 16. Child mode
 Last, as it touches almost every screen.
@@ -130,26 +150,33 @@ Last, as it touches almost every screen.
 | Kids 7+ | G, PG | TV-Y, TV-Y7, TV-G, TV-PG |
 | Teens 13+ | G, PG, PG-13 | TV-Y, TV-Y7, TV-G, TV-PG, TV-14 |
 
-- **Rule: a title is shown only if it has a US rating and every US rating it has is allowed.** One check, in one place, that every screen uses.
+- **Rule: a title is shown only if it has a US rating and every US rating it has is allowed.** Blank entries are ignored. One check, in one place, that every screen uses.
 
 | Place | How |
 |---|---|
 | Discover, gems | Only `/discover` with the exact ratings, then the check per title, as in Family night |
-| Search, its trending row, and the favourites picker | Look up the rating of each result, a few at a time, kept for next time; show a title only once it passes |
-| Details, "More like this", quick peek, links | The same check before opening. No trailer until it passes |
+| Search, its trending row and mood chips, and the favourites picker with "load more" | Look up the rating of each result, a few at a time, kept for next time; show a title only once it passes |
+| Recent searches | Hidden |
+| Favourites in Profile, Filters and the picker | Hidden, and Edit needs the PIN |
+| Details, seasons, quick peek, links | The same check before opening. No trailer until it passes |
+| "More like this" and its card deck | Each poster is checked **before it is shown** |
+| Links from Details to TMDB, and "Open in YouTube" in both players | Hidden |
 | Pick Together, creating | Always the child limit's list. Family night's list is the same as Kids 7+; with Little kids the stricter list counts |
-| Pick Together, joining | Each phone checks the cards itself and answers a hidden one as a skip |
+| Pick Together, joining | Each phone checks the cards itself and answers a hidden one as a skip. Matches and closest picks are filtered too; today only the cards are |
+| A saved room from before | Hidden until child mode is off |
 | Watchlist and its random pick, Watched, history, past matches, offline deck | Hidden, not deleted, until child mode is off |
-| Profile | PIN to turn it off, change the limit, reset, sign out or delete the account |
+| Profile | PIN to turn it off, change the limit, reset, sign in, sign up, sign out or delete the account |
+| What is already open when it is switched on | Decks, search results and caches are emptied at once; the tabs stay alive in memory |
+| The update message | Not shown, as it can open the browser |
 
 - The PIN is stored as a salted hash. After 5 wrong tries, wait 30 seconds.
-- Forgot the PIN: an account owner signs in again; a guest must clear the app's data. Say so when the PIN is set.
-- It is a help for parents, not a guarantee: ratings can be wrong, trailers open on YouTube through a button, and uninstalling removes it. The screen says so in one sentence. "Open in YouTube" is hidden while it is on.
+- Forgot the PIN: the owner of the account that is already signed in types its password again, and no other account counts; a guest must clear the app's data. Say so when the PIN is set.
+- It is a help for parents, not a guarantee: ratings can be wrong, trailers come from YouTube, and uninstalling removes it. The screen says so in one sentence. 
 
 ### 17. Horror and Thriller for TV (proposed)
-For those two moods, ask `/discover/tv` by keyword (315058; 316362 or 12565) instead of saying "TV has no Horror". Derek named FROM as an example, and it is found this way. Keep the message only for an empty answer.
-- `_passes` in `discovery_service.dart` would throw these shows away again, as it asks for the mood's genre (FROM has 9648, 18 and 10765). Shows found by keyword must be marked as fitting the mood.
-- Several moods together must still mean "any of these". Genres and keywords cannot be joined that way in one request, so it takes two.
+For those two moods, ask `/discover/tv` by keyword (315058; 316362 or 12565) instead of saying "TV has no Horror". Derek named FROM as an example, and it is found this way. `missingOnTv` and its three uses (Discover's screen and provider, and the room) go, or they stop the search before it starts. An empty answer gets the normal empty message.
+- `_passes` in `discovery_service.dart` would throw these shows away again, as it asks for the mood's genre (FROM has 9648, 18 and 10765). Shows found by keyword must be marked as fitting the mood. Keep that mark in the deck builder only. Changing the show's genres would spoil its labels and the taste scores.
+- Several moods together must still mean "any of these". Genres and keywords cannot be joined that way in one request, so it takes two. Mix the two answers, or popular comedies push the horror shows out of Comedy + Horror.
 - Romance stays as it is. Its keyword also brings Better Call Saul.
 
 ## Order of work
@@ -170,6 +197,7 @@ Three worker sessions, each in its own worktree. At most two work at once, never
 - 1 and 13 both change `MainActivity.kt` and the manifest, so E comes after A1.
 - C and A1 both change Profile, so C starts from the merged A1.
 - `hive_service.dart` is shared: A1, B and C all change it. So A1 is merged first, then the storage part of C (the reset mark), then B starts from there. A2 does not touch it and can run beside A1.
+- A2 comes before B and C: item 17 changes `together_screen.dart` as B does, and `discovery_service.dart` as C does.
 - B is in that order because past matches need the seen-marks of 6, and deciding needs the saved room of 10.
 - 12 before 16: child mode reuses its rating lists.
 - One Gradle build at a time. Checked steps are merged into one new branch, `release/beta-7`, made from `fix/beta-6-phone`, and then into `dev` by pull request. `main` waits for Derek.
@@ -179,7 +207,7 @@ Three worker sessions, each in its own worktree. At most two work at once, never
 - **Existing:** 482 pass on the merged beta 6 code (`3e412c0`). The analyzer has not yet had a good run on it, so that comes first.
 - **Updates:** version order, switch, wrong size, wrong hash, no digest, cancelled, failed.
 - **Films:** unreleased by every source, missing date, label for film, show, none and NR. Horror on TV, with other moods, and empty.
-- **Taste:** reset as guest and with an account leaves Watchlist and Watched untouched.
+- **Taste:** reset as guest and with an account leaves Watchlist and Watched untouched. After a reset, signing up does not bring the old taste back.
 - **Rooms, on the fake channel:** many matches at once, `left` at 0, two taps at once, tie, a vote while someone leaves, creator away, return after the app was closed, code taken meanwhile, end message from someone else, and **every one of them with a beta 6 phone in the room**.
 - **Past matches:** expiry at 30 days, pinned, clock set back, save all twice.
 - **Child mode:** every row of the table above, no connection, no rating, a new screen that forgets the check.
@@ -197,19 +225,19 @@ Three worker sessions, each in its own worktree. At most two work at once, never
 | More requests in Search with child mode on | A few at a time, kept for next time; only while it is on |
 | A later move to Google Play | Updater and its permission kept in one place |
 
-## Questions for Neon
+## Neon's review
 
-Please answer each with agree, or what you would change and why. Point to the file and line where you can.
+Gemini Neon read the plan and about 40 files at `ec5c049`, without changing anything. Verdict: approved with changes.
 
-1. **Creator's return (10):** is saving the room on the creator's phone and returning with the same ID enough, or does `together_room_service.dart` depend on something else that is lost?
-2. **Deciding (8, 9):** is putting the round and its result in the creator's `state` sound when messages are lost or arrive twice? Is one button with two choices clear, or is Vote again too much beside Pick for us?
-3. **Child mode (16):** which screen or path to a film is missing from the table?
-4. **Ratings:** is there a cheaper way to rate search results than one request each? Are findings 3 and 4 right, and is the check per title enough?
-5. **TV horror (17):** how would you mix keyword moods and genre moods in one deck?
-6. **Reset (5):** does a "forget before this moment" mark for guests break the watchlist, undo or the sign-up transfer in `lib/features/auth/services/migration_service.dart`?
-7. **Delete (15):** anything beyond the three tables that belongs to a user, crash reports included?
-8. **Order:** would you split this release? If so, where? Derek wants everything in beta 7, so say what it would gain.
-9. **What is missing,** and what would you leave out?
+**Taken in above, after checking the code:** what a returning creator must save, votes inside `state`, the missing places in child mode, blank ratings, keyword shows in the deck builder, the reset and sign-up fault, the steps after deleting an account, links opened from closed, and the order of A2.
+
+**Not taken, or different:**
+- *Updater falls back to the browser on a bad file, and needs a receiver:* true of beta 6, already solved in the uncommitted code, which Neon did not see.
+- *`missingOnTv` has four callers:* three.
+- *Allow TV ratings on films:* not needed. None of 60 films had one.
+- *Trailer pause is a 600 ms window in the player package:* Neon's guess, to be tested on the phone.
+
+**Open, for Derek: split the release?** Neon would move Family night, Child mode and Vote again to beta 8. Gain: Pick Together and child safety are the two riskiest parts, and each would get its own test. Beta 8 would arrive with the one-tap update. Cost: children's features come later, and joining from a browser moves to beta 9 or joins them. The planning session agrees with Neon. Until Derek says so, everything stays in beta 7.
 
 ## Questions for Derek
 
@@ -221,6 +249,8 @@ Each has a recommendation, so "yes to all" is a fine answer.
 4. **A creator can come back to a room for 24 hours?** Recommended: yes.
 5. **Which public contact address may stand on the delete-account page?** A new one only for Pickd is better than your own.
 6. **Will you put Pickd on Google Play one day?** It changes nothing now, but that version cannot update itself.
+7. **May we switch on "Prevent Storing of IP Addresses" in Sentry?** Recommended: yes. Otherwise the delete page cannot say that nothing is kept.
+8. **Split the release as Neon proposes?** Recommended: yes. See [Neon's review](#neons-review).
 
 ## Done when
 
