@@ -128,11 +128,11 @@ Last, as it touches almost every screen.
 | Place | How |
 |---|---|
 | Discover, gems | Only `/discover` with the exact ratings, as in Family night |
-| Search | Look up the rating of each result, a few at a time, kept for next time; show a title only once it passes |
-| Details, "More like this", links | The same check before opening. No trailer until it passes |
+| Search, its trending row, and the favourites picker | Look up the rating of each result, a few at a time, kept for next time; show a title only once it passes |
+| Details, "More like this", quick peek, links | The same check before opening. No trailer until it passes |
 | Pick Together, creating | Family night on and locked, or the chosen limit if stricter |
 | Pick Together, joining | Each phone checks the cards itself and answers a hidden one as a skip |
-| Watchlist, Watched, history, past matches | Hidden, not deleted, until child mode is off |
+| Watchlist and its random pick, Watched, history, past matches, offline deck | Hidden, not deleted, until child mode is off |
 | Profile | PIN to turn it off, change the limit, reset, sign out or delete the account |
 
 - The PIN is stored as a salted hash. After 5 wrong tries, wait 30 seconds.
@@ -195,7 +195,7 @@ Please answer each with agree, or what you would change and why. Point to the fi
 3. **Child mode (16):** which screen or path to a film is missing from the table?
 4. **Ratings:** is there a cheaper way to rate search results than one request each? Is the finding about `certification.lte` right?
 5. **TV horror (17):** how would you mix keyword moods and genre moods in one deck?
-6. **Reset (5):** does a "forget before this moment" mark for guests break the watchlist, undo or the sign-up transfer in `migration_service.dart`?
+6. **Reset (5):** does a "forget before this moment" mark for guests break the watchlist, undo or the sign-up transfer in `lib/features/auth/services/migration_service.dart`?
 7. **Delete (15):** anything beyond the three tables that belongs to a user, crash reports included?
 8. **Order:** would you split this release? If so, where? Derek wants everything in beta 7, so say what it would gain.
 9. **What is missing,** and what would you leave out?
