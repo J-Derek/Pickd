@@ -4,6 +4,8 @@
 
 **Next: `beta-7-plan.md`** (1 January 2027). Written, reviewed by Neon and corrected. The user split it into beta 7 and beta 8 and started the coding that day. Sonnet workers write, the planning session reviews, and checked steps are merged into `release/beta-7` (local, not pushed).
 
+**Beta 7 item 5, "Your taste" (branch `feature/your-taste`, not merged):** Reset removes only skips and marks the time; older saved and watched titles stay hidden but teach nothing. The mark lives on the phone (`tasteResetAt` for a guest, `tasteResetAt_<id>` per account, kept through sign-out), so a second phone does not know of it. Delete account (item 15) must remove it too.
+
 **Beta 7, merged into `release/beta-7`, not tried on a phone:**
 - Item 1, in-app updates: one-tap install, size and SHA-256 check, "Beta updates" switch. The Android side is all in `ApkInstaller.kt`. The first real one-tap install can only be tried from beta 7 to a later build. Sign-out also turns "Beta updates" off.
 - Items 2, 3 and 17: unreleased titles left out of Discover and rooms, age label on the details page, Horror and Thriller for TV by keyword.
