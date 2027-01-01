@@ -156,6 +156,7 @@ Why: `docs/play-store-review-check.md`. **Approved for building by the user on 1
 - [ ] Child mode, last of the beta 7 work as it touches almost every screen: an age limit and a PIN that cover Discover, Search, Pick Together, trailers and similar titles, and hide titles with no rating. Films can be filtered by rating in `/discover`; whether shows can is not checked
 - [ ] "Pick for us" in Pick Together (user's idea): with two or more matches, one tap chooses one of them at random, and every phone in the room shows the same film
 - [ ] When one person has finished the cards and the other has not, say so. In the live test the user finished first and thought there was only one match, while nine more came as the other side caught up
+- [ ] Many matches at once must not open one pop-up after another (found by the user in the live test). `_showNextMatch` shows every unseen match in turn, and opening the match list does not mark them as seen. Show one pop-up for one match, one short summary with "See matches" for several, and count all as seen once the list was opened
 
 Live room test, 1 January 2027, published beta 6 on the user's phone with a laptop as the friend: joined by code in 2 seconds, new cards arrived twice, 10 matches. The creator's phone dropped out of the room for a while and came back to the same room by itself.
 
