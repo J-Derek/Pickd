@@ -23,6 +23,7 @@ import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/state_message.dart';
 import '../../watchlist/providers/watched_vault_provider.dart';
 import '../widgets/together_match_sheet.dart';
+import 'past_matches_screen.dart';
 
 /// What the host picked in the lobby.
 typedef RoomChoices = ({
@@ -537,7 +538,13 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
         Expanded(
           child: ListView(
             padding: const EdgeInsets.all(AppTheme.gutter),
-            children: _joining ? _joinForm(ready) : _createForm(),
+            children: [
+              if (HiveService.getPastMatches().isNotEmpty) ...[
+                _pastMatches(),
+                const SizedBox(height: 16),
+              ],
+              ...(_joining ? _joinForm(ready) : _createForm()),
+            ],
           ),
         ),
         Padding(
@@ -558,6 +565,21 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
       ],
     );
   }
+
+  Widget _pastMatches() => OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppTheme.textPrimary,
+          minimumSize: const Size(64, 48),
+          side: const BorderSide(color: AppTheme.lineStrong),
+        ),
+        onPressed: () async {
+          await Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => const PastMatchesScreen()));
+          if (mounted) setState(() {});
+        },
+        icon: const Icon(LucideIcons.history, size: 16),
+        label: const Text('Past matches'),
+      );
 
   List<Widget> _createForm() {
     Widget kicker(String text) => Padding(

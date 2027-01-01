@@ -59,6 +59,7 @@ void main() {
 
   setUp(() async {
     await Hive.box<String>('appPrefs').clear();
+    await HiveService.clearPastMatches();
     hub = FakeHub();
     builder = _Builder();
   });
@@ -1509,6 +1510,82 @@ void main() {
       await swipeTo(newer, 20);
       await swipeTo(big, 20);
       expect(big.others.allDone, isFalse);
+    });
+  });
+
+  group('past matches', () {
+    PastRoom kept() => HiveService.getPastMatches().single;
+
+    test('both phones of a room keep one entry, at every match', () async {
+      final h = await host();
+      final g = await guest();
+      await swipeTo(h, 2, like: {1, 2});
+      expect(HiveService.getPastMatches(), isEmpty);
+      await swipeTo(g, 1, like: {1});
+      expect([kept().code, kept().host, kept().people], ['ABCD', h.peerId, 2]);
+      expect([for (final (m, _) in kept().matches) m.mediaKey], ['movie_1']);
+      await swipeTo(g, 1, like: {2});
+      expect([for (final (m, n) in kept().matches) (m.mediaKey, n)],
+          [('movie_1', null), ('movie_2', null)]);
+    });
+
+    // All phones share one box here, so the creator is not a session.
+    for (final size in [2, 3]) {
+      test('a guest keeps its own, room of $size', () async {
+        final creator = await stranger();
+        creator.role = 'host';
+        final g = await guest();
+        await say(creator, 'deck', {
+          'peerId': 'STRANGER',
+          'guestId': size == 2 ? g.peerId : 'group',
+          'size': size,
+          'guestIds': [g.peerId],
+          'label': '',
+          'end': true,
+          'cards': [
+            for (var id = 1; id <= 3; id++) HiveService.cardToJson(_card(id))
+          ],
+        });
+        await say(creator, 'state', {
+          'peerId': 'STRANGER',
+          'rev': DateTime.now().millisecondsSinceEpoch + 100000,
+          'likes': <String>[],
+          'matches': ['movie_3', 'movie_1'],
+          'left': 0,
+          if (size > 2)
+            'group': {
+              'of': 2,
+              'full': {'movie_1': 2, 'movie_3': 3},
+              'closest': {},
+            },
+        });
+        expect(kept().host, 'STRANGER');
+        expect([
+          for (final (m, n) in kept().matches) (m.mediaKey, n)
+        ], [
+          ('movie_3', size > 2 ? 3 : null),
+          ('movie_1', size > 2 ? 2 : null),
+        ]);
+      });
+    }
+
+    test('a group keeps how many wanted each', () async {
+      final h = TogetherRoomSession.host(
+          connect: hub.connect,
+          buildDeck: builder.call,
+          code: 'ABCD',
+          size: 3);
+      sessions.add(h);
+      await h.start();
+      await settle();
+      final a = await guest();
+      await Hive.box<String>('appPrefs').clear();
+      final b = await guest();
+      for (final p in [h, a, b]) {
+        await swipeTo(p, 1, like: {1});
+      }
+      expect(kept().people, 3);
+      expect(kept().matches.single.$2, 3);
     });
   });
 
