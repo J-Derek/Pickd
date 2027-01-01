@@ -145,13 +145,14 @@ Pickd already checks GitHub once a day, downloads the APK with a progress bar an
 
 ## Next version: picks from the Play Store reviews (1 January 2027)
 
-Why: `docs/play-store-review-check.md`. **Still planning (user, 1 January 2027): do not build this or the in-app updates until he says so.** Empty branches `feature/in-app-updates` and `feature/review-picks` are ready.
+Why: `docs/play-store-review-check.md`. **Approved for building by the user on 1 January 2027, as beta 7**, on `feature/in-app-updates` and `feature/review-picks`.
 
 - [ ] Leave out films and shows that are not released yet
 - [ ] In a room, a guest is not shown titles they have already watched. Their phone answers them as a skip, so no watched list is sent
 - [ ] Invite link that opens the room, or the download page without Pickd. After the in-app updates, as both change `MainActivity.kt` and the manifest. Needs a web page, so the user's OK before it goes online
 - [ ] Delete my account, in the app and by a web link (Google Play requires both). Plan first: it needs a change in Supabase, which is the user's to approve
 
-- [ ] Idea from the user, not decided: age ratings and a child mode. Pickd shows no age rating today and only asks TMDB to leave out adult titles. TMDB has ratings: of the 100 most popular films and 100 shows checked, all had an entry in some country, 100 and 96 in the US (an entry can also be "NR", not rated). Kenya is not in its list, so US ratings would be the base. Films can be filtered by rating in `/discover`; whether shows can is not checked. Proposal: a rating badge on cards and details, plus a child mode with an age limit and a PIN that covers Discover, Search, Pick Together, trailers and similar titles, and hides titles with no rating
+- [ ] Age label on cards and the details page, from TMDB's ratings. US rating as the base, as Kenya is not in TMDB's list. Of the 100 most popular films and 100 shows checked, 100 and 96 had a US entry (an entry can also be "NR", not rated)
+- [ ] Child mode, in the version after beta 7: an age limit and a PIN that cover Discover, Search, Pick Together, trailers and similar titles, and hide titles with no rating. Films can be filtered by rating in `/discover`; whether shows can is not checked
 
 Later, not in this version: a "Not tonight" button, language and decade filters.
