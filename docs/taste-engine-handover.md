@@ -7,11 +7,12 @@
 **Beta 7, merged into `release/beta-7`, not tried on a phone:**
 - Item 1, in-app updates: one-tap install, size and SHA-256 check, "Beta updates" switch. The Android side is all in `ApkInstaller.kt`. The first real one-tap install can only be tried from beta 7 to a later build. Sign-out also turns "Beta updates" off.
 - Items 2, 3 and 17: unreleased titles left out of Discover and rooms, age label on the details page, Horror and Thriller for TV by keyword.
-- Item 15, delete my account (branch `feature/delete-account`, not merged): Profile row, SQL function in `supabase/delete_my_account.sql` (not run, so the button fails safely until it is), web page text in `docs/delete-account-page.md` (address still a placeholder). When past matches is merged, call `clearPastMatches()` in `HiveService.deleteAllData()`.
 - Item 5, "Your taste": Reset removes only skips and marks the time; older saved and watched titles stay hidden but teach nothing. The mark lives on the phone (`tasteResetAt` for a guest, `tasteResetAt_<id>` per account, kept through sign-out), so a second phone does not know of it. Delete account (item 15) must remove it too.
 - Items 6 and 7, rooms, tried on the fake channel only: one message for many matches (`dc0b812`), and what the others are doing after the last card (`8432c4b`, `f38e963`). A room `state` now carries `v: 3` when the phone says when it finishes; `hello` still says 2. Also the show rating beside an NR entry (`365ef70`).
 
 **In progress:** item 18, new fonts, on `feature/new-fonts`.
+
+**Built, not merged:** item 15, delete my account (branch `feature/delete-account`, not merged): Profile row, SQL function in `supabase/delete_my_account.sql` (not run, so the button fails safely until it is), web page text in `docs/delete-account-page.md` (address still a placeholder). When past matches is merged, call `clearPastMatches()` in `HiveService.deleteAllData()`.
 
 **1 January 2027: beta 6 is published** as the pre-release `v2.0.0-beta.6`, built from `5c1d596` on `release/beta-6` (sha256 `fccae3ec...f7617e`, 45,623,844 bytes, signer as beta 5). It holds the three phone fixes and step 4b, all merged on `fix/beta-6-phone`, which is not yet in `dev`. 482 tests pass. The fixes are not yet tried on a phone. Next: phone test and lag measurement, merge into `dev`, then the in-app updates in the tasks document.
 
