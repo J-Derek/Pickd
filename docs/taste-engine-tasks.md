@@ -145,7 +145,7 @@ Pickd already checks GitHub once a day, downloads the APK with a progress bar an
 
 ## Next version: picks from the Play Store reviews (1 January 2027)
 
-Why: `docs/play-store-review-check.md`. **Approved for building by the user on 1 January 2027, as beta 7**. His rule: do not build the beta 7 APK until everything in this section and the in-app updates is in it. On `feature/in-app-updates` and `feature/review-picks`.
+Why: `docs/play-store-review-check.md`. **Approved for building by the user on 1 January 2027, as beta 7**. **On hold since the live room test: the user is still collecting fixes, and nothing is built until he says so.** His rule: do not build the beta 7 APK until everything in this section and the in-app updates is in it. On `feature/in-app-updates` and `feature/review-picks`.
 
 - [ ] Leave out films and shows that are not released yet
 - [ ] In a room, a guest is not shown titles they have already watched. Their phone answers them as a skip, so no watched list is sent
