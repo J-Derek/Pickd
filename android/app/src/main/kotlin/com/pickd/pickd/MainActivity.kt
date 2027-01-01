@@ -17,6 +17,12 @@ import kotlin.math.roundToInt
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.pickd.pickd/player_controls"
+    private val installer by lazy { ApkInstaller(this) }
+
+    override fun onDestroy() {
+        installer.close()
+        super.onDestroy()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Sentry labels crash reports with the ID it keeps in this file. One
@@ -83,6 +89,11 @@ class MainActivity : FlutterActivity() {
                         result.success(cacheDir.absolutePath)
                     }
 
+                    "sha256" -> {
+                        val path = call.argument<String>("path")
+                        installer.sha256(path.orEmpty(), result)
+                    }
+
                     "canRequestPackageInstalls" -> {
                         val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
                             packageManager.canRequestPackageInstalls()
@@ -118,6 +129,10 @@ class MainActivity : FlutterActivity() {
                             return@setMethodCallHandler
                         }
                         val file = File(path)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            installer.install(file, result)
+                            return@setMethodCallHandler
+                        }
                         val uri = FileProvider.getUriForFile(
                             this,
                             "$packageName.fileprovider",

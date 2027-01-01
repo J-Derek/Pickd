@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -34,7 +36,7 @@ typedef ApkDownloader = Future<void> Function(
 );
 
 /// Downloads a newer APK inside Pickd with a progress bar and hands it off to
-/// the Android Package Installer. Falls back to external browser on failure.
+/// Android, after checking it against the release. Failures can be retried.
 class UpdateDialog extends StatefulWidget {
   final AppUpdateInfo info;
   final Dio? dio;
@@ -59,6 +61,11 @@ class _UpdateDialogState extends State<UpdateDialog> {
   double? _progress;
   String? _statusMessage;
   CancelToken? _token;
+  bool _installing = false;
+  bool _failed = false;
+
+  /// A download that passed the check, so a retry does not fetch it again.
+  String? _checkedPath;
 
   @override
   void dispose() {
@@ -97,6 +104,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
       _downloading = true;
       _progress = 0;
       _statusMessage = null;
+      _failed = false;
     });
 
     try {
@@ -118,54 +126,72 @@ class _UpdateDialogState extends State<UpdateDialog> {
       }
 
       final savePath = '$cacheDir/pickd-update.apk';
-      final token = CancelToken();
-      _token = token;
-      _activeCancel = token;
-      void onProgress(int received, int total) {
-        if (!mounted || total <= 0) return;
-        setState(() => _progress = (received / total).clamp(0.0, 1.0));
+      if (_checkedPath != savePath || !File(savePath).existsSync()) {
+        final token = CancelToken();
+        _token = token;
+        _activeCancel = token;
+        void onProgress(int received, int total) {
+          if (!mounted || total <= 0) return;
+          setState(() => _progress = (received / total).clamp(0.0, 1.0));
+        }
+
+        final downloadFuture = widget.downloader != null
+            ? widget.downloader!(url, savePath, token, onProgress)
+            : (widget.dio ??
+                    Dio(BaseOptions(
+                      connectTimeout: const Duration(seconds: 15),
+                      // Between two pieces of the file, not for all of it.
+                      receiveTimeout: const Duration(seconds: 30),
+                    )))
+                .download(
+                  url,
+                  savePath,
+                  cancelToken: token,
+                  onReceiveProgress: onProgress,
+                )
+                .then((_) {});
+        _activeDownload = downloadFuture;
+        await downloadFuture;
+        if (!mounted) return;
+
+        if (!await _matchesRelease(savePath)) {
+          final file = File(savePath);
+          if (file.existsSync()) file.deleteSync();
+          _fail('The download was damaged, so it was deleted and not '
+              'installed.');
+          return;
+        }
+        if (!mounted) return;
+        _checkedPath = savePath;
       }
 
-      final downloadFuture = widget.downloader != null
-          ? widget.downloader!(url, savePath, token, onProgress)
-          : (widget.dio ?? Dio())
-              .download(
-                url,
-                savePath,
-                cancelToken: token,
-                onReceiveProgress: onProgress,
-              )
-              .then((_) {});
-      _activeDownload = downloadFuture;
-      await downloadFuture;
-
-      if (!mounted) return;
+      setState(() {
+        _downloading = false;
+        _installing = true;
+      });
       final status = await PlayerControls.installApk(savePath);
       if (!mounted) return;
 
-      if (status == 'permission_needed') {
-        setState(() {
-          _downloading = false;
-          _progress = null;
-          _statusMessage =
-              'Enable "Install unknown apps" for Pickd, then tap Update now again.';
-        });
-        return;
+      switch (status) {
+        case 'started' || 'installed':
+          Navigator.of(context).pop();
+        case 'permission_needed':
+          setState(() {
+            _installing = false;
+            _progress = null;
+            _statusMessage =
+                'Enable "Install unknown apps" for Pickd, then tap Update now again.';
+          });
+        case 'cancelled':
+          _fail('The install was cancelled.');
+        default:
+          _fail('Android could not install the update.');
       }
-
-      if (status == 'started') {
-        Navigator.of(context).pop();
-        return;
-      }
-
-      await _openExternally(url);
-      if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (e is DioException && e.type == DioExceptionType.cancel) {
         return;
       }
-      await _openExternally(url);
-      if (mounted) Navigator.of(context).pop();
+      _fail('The download failed. Check your connection.');
     } finally {
       if (identical(_activeCancel, _token)) {
         _activeCancel = null;
@@ -173,6 +199,28 @@ class _UpdateDialogState extends State<UpdateDialog> {
       }
       _token = null;
     }
+  }
+
+  Future<bool> _matchesRelease(String path) async {
+    final info = widget.info;
+    if (info.size != null) {
+      final file = File(path);
+      // Sync, as real file reads never finish inside a widget test.
+      if (!file.existsSync() || file.lengthSync() != info.size) return false;
+    }
+    if (info.sha256 == null) return true;
+    return await PlayerControls.sha256Of(path) == info.sha256;
+  }
+
+  void _fail(String message) {
+    if (!mounted) return;
+    setState(() {
+      _downloading = false;
+      _installing = false;
+      _failed = true;
+      _progress = null;
+      _statusMessage = message;
+    });
   }
 
   Future<void> _openExternally(String url) => launchUrl(
@@ -185,7 +233,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
     final info = widget.info;
     final pct = _progress == null ? null : (_progress! * 100).round();
     return PopScope(
-      canPop: !_downloading,
+      canPop: !_downloading && !_installing,
       child: AlertDialog(
         backgroundColor: AppTheme.bgSurface,
         title: Text('Update available (${info.version})'),
@@ -213,6 +261,14 @@ class _UpdateDialogState extends State<UpdateDialog> {
                 style: AppTheme.text(12.5, color: AppTheme.textSecondary),
               ),
             ],
+            if (_installing) ...[
+              const SizedBox(height: 16),
+              // Still text: Android may show nothing, and the app then closes.
+              Text(
+                'Installing. Pickd may close; open it again afterwards.',
+                style: AppTheme.text(12.5, color: AppTheme.textSecondary),
+              ),
+            ],
             if (_statusMessage != null) ...[
               const SizedBox(height: 12),
               Text(
@@ -223,7 +279,12 @@ class _UpdateDialogState extends State<UpdateDialog> {
           ],
         ),
         actions: [
-          if (!_downloading)
+          if (_installing)
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Close'),
+            )
+          else if (!_downloading)
             TextButton(
               onPressed: () {
                 HiveService.setDismissedUpdateVersion(info.version);
@@ -240,8 +301,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
               child: const Text('Cancel'),
             ),
           FilledButton(
-            onPressed: _downloading ? null : _startUpdate,
-            child: const Text('Update now'),
+            onPressed: _downloading || _installing ? null : _startUpdate,
+            child: Text(_failed ? 'Try again' : 'Update now'),
           ),
         ],
       ),
