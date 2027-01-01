@@ -664,6 +664,44 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('after the last card it says what the friend is doing',
+      (tester) async {
+    smallPhone(tester, size: const Size(320, 568), scale: 2);
+    final other = await inRoom(
+        tester,
+        _Films([
+          [_film(1), _film(2)]
+        ]));
+    await tap(tester, label('Skip'));
+    await tap(tester, label('Skip'));
+    expect(find.text('No more films'), findsOneWidget);
+    expect(
+        find.text('No match yet. Your friend is still swiping. Matches may '
+            'still come.'),
+        findsOneWidget);
+    expect(find.text('Leave room'), findsNothing);
+
+    hub.channels.last.disconnect();
+    await settle(tester);
+    expect(
+        find.text('No match yet. Your friend is out of the room. Matches may '
+            'still come when they are back.'),
+        findsOneWidget);
+
+    hub.channels.last.reconnect();
+    await settle(tester);
+    other.swipe(_film(1), liked: false);
+    other.swipe(_film(2), liked: false);
+    await settle(tester);
+    expect(
+        find.text('No match. A new room with other choices may find one. You '
+            'have both finished.'),
+        findsOneWidget);
+    expect(find.text('Leave room'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await close(tester);
+  });
+
   testWidgets('a dropped connection keeps the deck, and Undo still works',
       (tester) async {
     smallPhone(tester);
@@ -925,8 +963,10 @@ void main() {
       await person(tester, code);
       await friendLikes(tester, b, 1);
       await tap(tester, label('Like'));
+      // One friend has not finished the one card.
       expect(
-          find.text('Nothing everyone likes yet. See what most of you want.'),
+          find.text('Nothing everyone likes yet. See what most of you want. '
+              'A friend is still swiping. Matches may still come.'),
           findsOneWidget);
       await tap(tester, find.text('See closest picks'));
       await tap(tester, find.text('Film 1').last);

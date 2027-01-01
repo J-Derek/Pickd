@@ -408,20 +408,69 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     }
     final found = room.matches.length;
     final near = found == 0 && room.closest.isNotEmpty;
-    return StateMessage(
-      title: 'No more films',
-      message: found > 0
-          ? 'You matched on $found.'
-          : near
-              ? 'Nothing everyone likes yet. See what most of you want.'
-              : 'No match so far. A new room with other choices may find one.',
-      actionLabel: found > 0
-          ? 'See matches'
-          : near
-              ? 'See closest picks'
-              : 'Leave room',
-      onAction: found > 0 || near ? _openMatches : _askToLeave,
+    final (others, more) = _others(room);
+    final result = found > 0
+        ? 'You matched on $found.'
+        : near
+            ? 'Nothing everyone likes yet. See what most of you want.'
+            : more
+                ? 'No match yet.'
+                : room.others.allDone
+                    ? 'No match. A new room with other choices may find one.'
+                    : 'No match so far.';
+    // While more may come, leaving is not what to offer. Back still leaves.
+    final action = found > 0
+        ? 'See matches'
+        : near
+            ? 'See closest picks'
+            : more
+                ? null
+                : 'Leave room';
+    return Semantics(
+      liveRegion: true,
+      child: StateMessage(
+        title: 'No more films',
+        message: [result, if (others != null) others].join(' '),
+        actionLabel: action,
+        onAction: found > 0 || near ? _openMatches : _askToLeave,
+      ),
     );
+  }
+
+  /// After the last card: what to say of the others, and whether matches may
+  /// still come. Nothing is said of a phone that does not tell.
+  (String?, bool) _others(TogetherRoomSession room) {
+    // Without a connection nothing is known.
+    if (!room.connected) return (null, false);
+    if (!room.isHost && !room.hostHere && room.isGroup) {
+      return ('The creator is out of the room.', false);
+    }
+    final (:swiping, :away, :allDone) = room.others;
+    if (swiping > 0) {
+      final who = !room.isGroup
+          ? 'Your friend is'
+          : swiping == 1
+              ? 'A friend is'
+              : '$swiping friends are';
+      return ('$who still swiping. Matches may still come.', true);
+    }
+    if (away > 0) {
+      final who = room.isGroup ? 'Someone' : 'Your friend';
+      return (
+        '$who is out of the room. Matches may still come when they are back.',
+        true
+      );
+    }
+    if (allDone) {
+      return (
+        room.isGroup ? 'Everyone here has finished.' : 'You have both finished.',
+        false
+      );
+    }
+    if (!room.isGroup && !room.partnerHere) {
+      return ('Your friend is out of the room.', false);
+    }
+    return (null, false);
   }
 
   Widget _backButton() {
