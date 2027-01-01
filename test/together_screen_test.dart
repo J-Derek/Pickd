@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_card_swiper/flutter_card_swiper.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -888,6 +889,19 @@ void main() {
       await close(tester);
     });
   }
+
+  testWidgets('with large text the room status is whole on a 320 phone',
+      (tester) async {
+    smallPhone(tester, size: const Size(320, 640), scale: 1.3);
+    await inRoom(tester, _Films());
+    hub.channels.first.disconnect();
+    await settle(tester);
+    final status = tester.renderObject<RenderParagraph>(find.text('Reconnecting…'));
+    expect(status.didExceedMaxLines, isFalse);
+    // One line, under the buttons.
+    expect(status.size.height, lessThan(30));
+    await close(tester);
+  });
 
   testWidgets('a saved room can be ended from the first screen',
       (tester) async {

@@ -987,57 +987,76 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
                     ? ('Partner disconnected', AppTheme.love)
                     : ('Waiting for friend…', AppTheme.textMuted);
     final count = room.matches.length;
+    // Large text leaves no room for the status between the two buttons: it
+    // gets a line of its own under them.
+    final tight = MediaQuery.sizeOf(context).width /
+            MediaQuery.textScalerOf(context).scale(1) <
+        320;
+    final code = Text('ROOM ${room.code}', style: AppTheme.kicker());
+    final line = Row(
+      children: [
+        Icon(Icons.circle, size: 8, color: color),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            status,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppTheme.text(13, weight: 600),
+          ),
+        ),
+      ],
+    );
+    final matches = BouncyTap(
+      onTap: _openMatches,
+      child: CinemaSurface(
+        radius: 24,
+        borderColor: count > 0 ? AppTheme.pick : AppTheme.line,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: SizedBox(
+          height: 46,
+          child: Center(
+            widthFactor: 1,
+            child:
+                Text('Matches ($count)', style: AppTheme.text(13, weight: 700)),
+          ),
+        ),
+      ),
+    );
     final header = Padding(
       padding:
           const EdgeInsets.fromLTRB(AppTheme.gutter, 8, AppTheme.gutter, 0),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _backButton(),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Semantics(
-              liveRegion: true,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('ROOM ${room.code}', style: AppTheme.kicker()),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Icon(Icons.circle, size: 8, color: color),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          status,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTheme.text(13, weight: 600),
+          Row(
+            children: [
+              _backButton(),
+              const SizedBox(width: 10),
+              Expanded(
+                child: tight
+                    ? FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: code,
+                      )
+                    : Semantics(
+                        liveRegion: true,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [code, const SizedBox(height: 2), line],
                         ),
                       ),
-                    ],
-                  ),
-                ],
               ),
-            ),
+              const SizedBox(width: 8),
+              matches,
+            ],
           ),
-          const SizedBox(width: 8),
-          BouncyTap(
-            onTap: _openMatches,
-            child: CinemaSurface(
-              radius: 24,
-              borderColor: count > 0 ? AppTheme.pick : AppTheme.line,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: SizedBox(
-                height: 46,
-                child: Center(
-                  widthFactor: 1,
-                  child: Text('Matches ($count)',
-                      style: AppTheme.text(13, weight: 700)),
-                ),
-              ),
-            ),
-          ),
+          if (tight) ...[
+            const SizedBox(height: 4),
+            Semantics(liveRegion: true, child: line),
+          ],
         ],
       ),
     );
