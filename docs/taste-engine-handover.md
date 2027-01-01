@@ -16,7 +16,7 @@
 - Item 18, first part: Bricolage Grotesque for titles, Plus Jakarta Sans for text. The room header no longer grows past 1.3x text.
 - Item 8, "Pick for us", fake channel only: the creator's phone chooses, a guest's tap asks through its `state`. Only when everyone who counts says `v: 3` in `hello`, which beta 7 now sends.
 
-**In progress:** the pass over all screens with the new fonts (item 18, second part), then item 4, the trailer, which needs the phone.
+**Screen pass (item 18, second part), on `feature/screen-pass`, not merged:** checked in test pictures at 320, 360 and 412 wide, 1.0x and 1.3x text. Long titles, descriptions and the search hint may end in dots. 642 tests pass, 2 skipped. Then item 4, the trailer, which needs the phone.
 
 **1 January 2027: beta 6 is published** as the pre-release `v2.0.0-beta.6`, built from `5c1d596` on `release/beta-6` (sha256 `fccae3ec...f7617e`, 45,623,844 bytes, signer as beta 5). It holds the three phone fixes and step 4b, all merged on `fix/beta-6-phone`, which is not yet in `dev`. 482 tests pass. The fixes are not yet tried on a phone. Next: phone test and lag measurement, merge into `dev`, then the in-app updates in the tasks document.
 
