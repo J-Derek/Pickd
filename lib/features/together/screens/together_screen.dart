@@ -13,6 +13,7 @@ import '../../../core/config/mood_config.dart';
 import '../../../core/models/media_item.dart';
 import '../../../core/services/discovery_service.dart';
 import '../../../core/services/hive_service.dart';
+import '../../../core/services/saved_room.dart';
 import '../../../core/services/tmdb_service.dart';
 import '../../../core/services/together_room_service.dart';
 import '../../../core/widgets/cinema_surface.dart';
@@ -37,8 +38,8 @@ typedef RoomChoices = ({
 /// The host's deck: only the room's choices, never this phone's swipes,
 /// favourites or saved filters. [watched] titles are left out.
 RoomDeckBuilder roomDeckBuilder(
-    RoomChoices choices, Set<String> Function() watched) {
-  var page = 1;
+    RoomChoices choices, Set<String> Function() watched,
+    {int page = 1, void Function(int next)? onPage}) {
   return (shownKeys) async {
     final seen = watched();
     // As Discover's loadMore: an empty page is not yet the end.
@@ -62,7 +63,8 @@ RoomDeckBuilder roomDeckBuilder(
       if (fresh.isEmpty && !await TmdbService.isReachable()) {
         throw StateError('TMDB cannot be reached');
       }
-      page++;
+      page++; // not inside the call: a null onPage would skip it
+      onPage?.call(page);
       if (fresh.isNotEmpty) return fresh;
     }
     return const [];
@@ -78,6 +80,9 @@ final roomDeckProvider = Provider((ref) => roomDeckBuilder);
 /// How long a guest waits before being told that nobody is in the room.
 const kRoomSearchTime = Duration(seconds: 10);
 
+/// How a creator leaves a room with films: it can come back to it, or not.
+enum _Leaving { forNow, forGood }
+
 /// Pick Together: one screen from lobby to deck, so the connection never moves.
 class TogetherScreen extends ConsumerStatefulWidget {
   const TogetherScreen({super.key});
@@ -88,6 +93,10 @@ class TogetherScreen extends ConsumerStatefulWidget {
 
 class _TogetherScreenState extends ConsumerState<TogetherScreen> {
   TogetherRoomSession? _room;
+
+  // The creator's room to come back to, read once and again when it may have
+  // changed: a read decodes every film in it.
+  late SavedRoom? _saved = SavedRoom.read();
 
   // The lobby. Choices start from this phone's, and are never written back.
   bool _joining = false;
@@ -140,7 +149,29 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     ].join(' · ');
   }
 
-  void _create() {
+  /// [page] is where a room opened again had got to.
+  (RoomDeckBuilder, int Function()) _builder(RoomChoices choices,
+      [int page = 1]) {
+    var next = page;
+    final build = ref.read(roomDeckProvider)(choices, _watched,
+        page: page, onPage: (n) => next = n);
+    return (build, () => next);
+  }
+
+  Future<void> _create() async {
+    final saved = _saved;
+    if (saved != null) {
+      final replace = await confirm(
+        context,
+        title: 'Create a new room?',
+        message: 'Room ${saved.code} cannot be opened again after that.',
+        action: 'Create',
+      );
+      if (!replace || !mounted) return;
+      await HiveService.clearHostRoom();
+      if (!mounted) return;
+      _saved = null;
+    }
     final choices = (
       filter: _filter,
       moodIds: _moods.toList(),
@@ -148,12 +179,51 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
       watchRegion: _region,
       shortRuntimeOnly: _shortOnly,
     );
+    final (build, nextPage) = _builder(choices);
     _enter(TogetherRoomSession.host(
       connect: ref.read(roomChannelProvider),
-      buildDeck: ref.read(roomDeckProvider)(choices, _watched),
+      buildDeck: build,
       label: _label(),
       size: _size,
+      choices: {
+        'filter': choices.filter.name,
+        'moodIds': choices.moodIds,
+        'providerIds': choices.providerIds,
+        'watchRegion': choices.watchRegion,
+        'shortRuntimeOnly': choices.shortRuntimeOnly,
+      },
+      nextPage: nextPage,
     ));
+  }
+
+  void _resume(SavedRoom saved) {
+    final c = saved.choices;
+    final (build, nextPage) = _builder((
+      filter: MediaFilter.values.byName(c['filter'] as String),
+      moodIds: (c['moodIds'] as List).cast<String>(),
+      providerIds: (c['providerIds'] as List).cast<int>(),
+      watchRegion: c['watchRegion'] as String,
+      shortRuntimeOnly: c['shortRuntimeOnly'] as bool,
+    ), saved.page);
+    _enter(TogetherRoomSession.resume(
+      connect: ref.read(roomChannelProvider),
+      buildDeck: build,
+      saved: saved,
+      nextPage: nextPage,
+    ));
+  }
+
+  Future<void> _endSaved(SavedRoom saved) async {
+    final end = await confirm(
+      context,
+      title: 'End room ${saved.code}?',
+      message: 'It cannot be opened again. Anyone still in it is told.',
+      action: 'End room',
+    );
+    if (!end || !mounted) return;
+    // The record goes at once; telling the others can take a moment.
+    unawaited(endSavedRoom(ref.read(roomChannelProvider), saved));
+    setState(() => _saved = null);
   }
 
   void _join() {
@@ -184,6 +254,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     _room?.dispose();
     setState(() {
       _room = null;
+      _saved = SavedRoom.read();
       _searchedLong = false;
     });
   }
@@ -194,10 +265,19 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
   }
 
   /// Whether Back has a room to lose.
-  bool get _inRoom => _room != null && !_room!.isFull && !_notFound;
+  bool get _inRoom {
+    final room = _room;
+    return room != null &&
+        !room.isFull &&
+        !room.ended &&
+        !room.codeTaken &&
+        !_notFound;
+  }
 
   Future<void> _askToLeave() async {
     final room = _room!;
+    // Without films there is nothing to come back to.
+    if (room.isHost && room.hasDeck) return _askCreator(room);
     final leave = await confirm(
       context,
       title: 'Leave the room?',
@@ -207,6 +287,41 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
       action: 'Leave',
     );
     if (leave && mounted && identical(room, _room)) _leaveRoom();
+  }
+
+  Future<void> _askCreator(TogetherRoomSession room) async {
+    final choice = await showDialog<_Leaving>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Leave the room?'),
+        content: const Text('Leave for now and you can open it again for 24 '
+            'hours, with the same code.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: AppTheme.error),
+            onPressed: () => Navigator.of(context).pop(_Leaving.forGood),
+            child: const Text('End room for everyone'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(_Leaving.forNow),
+            child: const Text('Leave for now'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !mounted || !identical(room, _room)) return;
+    if (choice == _Leaving.forGood) await room.end();
+    if (mounted && identical(room, _room)) _leaveRoom();
+  }
+
+  Future<void> _openPastMatches() async {
+    await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const PastMatchesScreen()));
+    if (mounted) setState(() {});
   }
 
   void _back() {
@@ -326,6 +441,38 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
   Widget _body() {
     final room = _room;
     if (room == null) return _page(_lobby());
+    // The creator's own, while its last word leaves.
+    if (room.ended && room.isHost) {
+      return _page(const StateMessage(
+        title: 'Ending the room',
+        message: 'One moment.',
+      ));
+    }
+    if (room.ended) {
+      final found = room.matches.length;
+      return _page(Semantics(
+        liveRegion: true,
+        child: StateMessage(
+          title: 'Room ended',
+          message: [
+            'The creator ended the room.',
+            if (found > 0) 'You matched on $found.',
+          ].join(' '),
+          actionLabel: found > 0 ? 'See matches' : 'Back to lobby',
+          onAction: found > 0 ? _openMatches : _leaveRoom,
+        ),
+      ));
+    }
+    if (room.codeTaken) {
+      final past = HiveService.getPastMatches().isNotEmpty;
+      return _page(StateMessage(
+        title: 'Code ${room.code} is in use',
+        message: 'Another room has this code now. Yours is still saved, so you '
+            'can try again later.',
+        actionLabel: past ? 'Past matches' : 'Back to lobby',
+        onAction: past ? _openPastMatches : _leaveRoom,
+      ));
+    }
     if (room.isFull) {
       return _page(StateMessage(
         title: 'Room is full (${room.size}/${room.size})',
@@ -525,6 +672,12 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
   Widget _lobby() {
     // A watched list still loading would let watched titles into the deck.
     final ready = !ref.watch(isWatchedLoadingProvider);
+    final saved = _saved;
+    final outlined = OutlinedButton.styleFrom(
+      foregroundColor: AppTheme.textPrimary,
+      minimumSize: const Size(64, 48),
+      side: const BorderSide(color: AppTheme.lineStrong),
+    );
     return Column(
       children: [
         Padding(
@@ -539,8 +692,26 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
           child: ListView(
             padding: const EdgeInsets.all(AppTheme.gutter),
             children: [
+              if (saved != null) ...[
+                OutlinedButton.icon(
+                  style: outlined,
+                  onPressed: ready ? () => _resume(saved) : null,
+                  icon: const Icon(LucideIcons.doorOpen, size: 16),
+                  label: Text('Back to room ${saved.code}'),
+                ),
+                TextButton(
+                  onPressed: () => _endSaved(saved),
+                  child: const Text('End room'),
+                ),
+                const SizedBox(height: 8),
+              ],
               if (HiveService.getPastMatches().isNotEmpty) ...[
-                _pastMatches(),
+                OutlinedButton.icon(
+                  style: outlined,
+                  onPressed: _openPastMatches,
+                  icon: const Icon(LucideIcons.history, size: 16),
+                  label: const Text('Past matches'),
+                ),
                 const SizedBox(height: 16),
               ],
               ...(_joining ? _joinForm(ready) : _createForm()),
@@ -565,21 +736,6 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
       ],
     );
   }
-
-  Widget _pastMatches() => OutlinedButton.icon(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppTheme.textPrimary,
-          minimumSize: const Size(64, 48),
-          side: const BorderSide(color: AppTheme.lineStrong),
-        ),
-        onPressed: () async {
-          await Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => const PastMatchesScreen()));
-          if (mounted) setState(() {});
-        },
-        icon: const Icon(LucideIcons.history, size: 16),
-        label: const Text('Past matches'),
-      );
 
   List<Widget> _createForm() {
     Widget kicker(String text) => Padding(

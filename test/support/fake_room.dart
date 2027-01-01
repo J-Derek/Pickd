@@ -26,6 +26,12 @@ class FakeHub {
   /// A message one phone never gets, though it stays connected.
   bool Function(String to, String event, Map<String, dynamic> body)? lose;
 
+  /// Presence is not told to anyone until this is off and [syncPresence] runs.
+  bool holdPresence = false;
+
+  /// A send goes out, and the phone never hears that it did.
+  bool hang = false;
+
   RoomChannel connect(String code, String peerId) {
     final channel = FakeRoomChannel(this, code, peerId);
     channels.add(channel);
@@ -36,6 +42,7 @@ class FakeHub {
       channels.where((c) => c.code == code && c.online);
 
   void syncPresence(String code) {
+    if (holdPresence) return;
     final roles = {
       for (final c in inRoom(code))
         if (c.role != null) c.peerId: c.role!,
@@ -87,6 +94,10 @@ class FakeRoomChannel implements RoomChannel {
 
   @override
   Future<void> send(String event, Map<String, dynamic> body) async {
+    if (hub.hang) {
+      hub.sent.add((peerId, event, body));
+      return Completer<void>().future;
+    }
     final wire = jsonEncode(body);
     hub.sent.add((peerId, event, jsonDecode(wire) as Map<String, dynamic>));
     if (!online) return;
