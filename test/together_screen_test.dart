@@ -929,6 +929,67 @@ void main() {
     host.dispose();
   });
 
+  /// Likes on screen and by the friend, so that films 1 and 2 are matches.
+  Future<void> twoMatches(
+      WidgetTester tester, TogetherRoomSession other) async {
+    for (final id in [1, 2]) {
+      await tap(tester, label('Like'));
+      await friendLikes(tester, other, id);
+      await tap(tester, find.text('Keep swiping'));
+    }
+  }
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('Pick for us, tapped here and by the friend, at ${scale}x',
+        (tester) async {
+      smallPhone(tester, size: const Size(320, 568), scale: scale);
+      final other = await inRoom(tester, _Films());
+      await twoMatches(tester, other);
+
+      await tap(tester, find.text('Matches (2)'));
+      await tester.scrollUntilVisible(find.text('Pick for us'), 100,
+          scrollable: find.byType(Scrollable).last);
+      await tap(tester, find.text('Pick for us'));
+      // The list has made way for the result.
+      expect(find.text('PICK FOR US'), findsOneWidget);
+      expect(find.text('Matches'), findsNothing);
+      expect(other.newPick, isNotNull);
+      expect(find.text(other.newPick!.title), findsWidgets);
+      expect(tester.takeException(), isNull);
+      other.sawPick();
+      await tap(tester, find.text('Keep swiping'));
+      expect(find.text('PICK FOR US'), findsNothing);
+
+      // With the list open, the friend's tap closes it too.
+      await tap(tester, find.text('Matches (2)'));
+      other.pickForUs();
+      await settle(tester);
+      expect(find.text('PICK FOR US'), findsOneWidget);
+      await tap(tester, find.text('View details'));
+      expect(find.textContaining('Details of'), findsOneWidget);
+      // One made while details are up waits for them to close.
+      other.sawPick();
+      other.pickForUs();
+      await settle(tester);
+      expect(find.text('PICK FOR US'), findsNothing);
+      await tap(tester, find.byType(BackButton));
+      expect(find.text('PICK FOR US'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+  }
+
+  testWidgets('the list says why there is no Pick for us', (tester) async {
+    final other = await inRoom(tester, _Films());
+    await twoMatches(tester, other);
+    hub.channels.first.disconnect();
+    await settle(tester);
+    await tap(tester, find.text('Matches (2)'));
+    expect(find.text('Pick for us'), findsNothing);
+    expect(find.text('Reconnecting…'), findsWidgets);
+    await close(tester);
+  });
+
   testWidgets('a dropped connection keeps the deck, and Undo still works',
       (tester) async {
     smallPhone(tester);

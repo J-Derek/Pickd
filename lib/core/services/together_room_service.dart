@@ -347,6 +347,12 @@ class TogetherRoomSession extends ChangeNotifier {
   final Map<String, bool> _swipedCards = {};
   final Set<String> _seenMatches = {};
   int _rev = 0;
+  // "Pick for us": the creator's last choice and its number, the last one this
+  // phone has shown, and, on a guest, the number it knew when it asked.
+  int _pickNumber = 0, _pickSeen = 0;
+  String? _pickKey;
+  int? _asking;
+  bool _hostDecides = false; // a guest's: what the creator last said
   Timer? _repeat;
   bool _unsent = false; // the host's: films no one has been sent
   // A guest's: how many films the last deck brought, how many the creator has
@@ -428,6 +434,9 @@ class TogetherRoomSession extends ChangeNotifier {
     _versions.addAll(saved.versions);
     _swipedCards.addAll(saved.swiped);
     _seenMatches.addAll(saved.seen);
+    _pickNumber = saved.pick?.$1 ?? 0;
+    _pickKey = saved.pick?.$2;
+    _pickSeen = saved.pickSeen;
     _swiped = cards
         .takeWhile((c) => _swipedCards.containsKey(c.mediaKey))
         .length;
@@ -608,6 +617,89 @@ class TogetherRoomSession extends ChangeNotifier {
     if (_seenMatches.length > before) _saveProgress();
   }
 
+  // ─── Pick for us ─────────────────────────────────────────────
+
+  /// Every phone that counts can be told a pick: apps before `v` 3 cannot.
+  /// Someone who stopped counting is left out, which only a group has.
+  bool get canDecide => isHost
+      ? _seats
+          .where((s) => !_stopped.contains(s))
+          .every((s) => (_versions[s] ?? 0) >= 3)
+      : _hostDecides;
+
+  /// A guest has asked and not heard back.
+  bool get asking => _asking != null;
+
+  /// The pick this phone has not shown, once it has that match.
+  MediaItem? get newPick => _pickNumber <= _pickSeen
+      ? null
+      : matches.where((m) => m.mediaKey == _pickKey).firstOrNull;
+
+  void sawPick() {
+    _pickSeen = _pickNumber;
+    _saveProgress();
+  }
+
+  /// One match for everyone. The creator's phone chooses; a guest's only asks,
+  /// in its state, so that a lost request is sent again.
+  void pickForUs() {
+    if (isHost) {
+      if (newPick != null || !_choose(0)) return;
+    } else {
+      if (!_subscribed || !partnerHere || !canDecide || matches.length < 2) {
+        return;
+      }
+      _asking = _pickNumber;
+    }
+    _sendState();
+    _changed();
+  }
+
+  /// A guest no longer waiting: its request is not to be carried out later.
+  void stopAsking() => _asking = null;
+
+  /// The creator's. The number grows like `rev`, past what [asked] knew, so a
+  /// choice lost with the app is not numbered the same twice.
+  bool _choose(int asked) {
+    final found = matches;
+    if (_held || !_subscribed || !canDecide || found.length < 2) return false;
+    final others = [
+      for (final m in found)
+        if (m.mediaKey != _pickKey) m.mediaKey
+    ];
+    _pickKey = others[_random.nextInt(others.length)];
+    _pickNumber = max(DateTime.now().millisecondsSinceEpoch,
+        max(_pickNumber, asked) + 1);
+    return true;
+  }
+
+  /// The creator's: a guest's request. True when that guest needs a state:
+  /// after a new choice, or because it missed the last one.
+  bool _answer(Object? asked) {
+    if (asked is! int || asked < 0) return false;
+    if (asked >= _pickNumber) _choose(asked);
+    return true;
+  }
+
+  /// A guest's: what the creator's state says of picking.
+  void _hearPick(Map<String, dynamic> body) {
+    _hostDecides = body['decide'] == true;
+    final pick = body['pick'];
+    if (pick is Map) {
+      final n = pick['n'];
+      final key = pick['key'];
+      if (n is int &&
+          n > _pickNumber &&
+          key is String &&
+          _mediaKey.hasMatch(key)) {
+        _pickNumber = n;
+        _pickKey = key;
+        if (n > (_asking ?? n)) _asking = null;
+      }
+    }
+    if (!_hostDecides) _asking = null;
+  }
+
   /// In a group, how many wanted the title [key] when it matched.
   int? matchedBy(String key) => _groupMatches[key];
 
@@ -681,6 +773,8 @@ class TogetherRoomSession extends ChangeNotifier {
       'versions': _versions,
       'swiped': _swipedCards,
       'seen': _seenMatches.toList(),
+      if (_pickNumber > 0) 'pick': {'n': _pickNumber, 'key': _pickKey},
+      'pickSeen': _pickSeen,
       'likes': {
         for (final seat in _seats)
           seat: (isGroup ? _tally.likesOf(seat) : _tracker.partnerLikes)
@@ -742,6 +836,7 @@ class TogetherRoomSession extends ChangeNotifier {
       'host': _partnerId,
       'swiped': _swipedCards,
       'seen': _seenMatches.toList(),
+      'pickSeen': _pickSeen,
     }));
   }
 
@@ -757,6 +852,7 @@ class TogetherRoomSession extends ChangeNotifier {
     }
     _swipedCards.addAll(Map<String, bool>.from(saved['swiped'] as Map));
     _seenMatches.addAll((saved['seen'] as List).cast<String>());
+    _pickSeen = saved['pickSeen'] as int? ?? 0;
     _tracker.myLikes
       ..clear()
       ..addAll([
@@ -929,9 +1025,10 @@ class TogetherRoomSession extends ChangeNotifier {
         .catchError((Object e) => debugPrint('Room send: $e'));
   }
 
-  // `v` 2 is the first app that knows rooms of more than two.
+  // `v` 2 is the first app that knows rooms of more than two, 3 the first that
+  // can be told a pick.
   void _sendHello() =>
-      _send('hello', {'peerId': peerId, 'role': _role, 'v': 2});
+      _send('hello', {'peerId': peerId, 'role': _role, 'v': 3});
 
   /// Once more after a quiet spell, unless this already is that once: nothing
   /// says whether a message arrived. An unchanged picture is never answered.
@@ -952,6 +1049,10 @@ class TogetherRoomSession extends ChangeNotifier {
       'v': 3,
       // So that a guest can tell it has missed films. Older apps skip it.
       if (isHost) 'cards': _deck.length,
+      if (isHost) 'decide': canDecide,
+      if (isHost && _pickNumber > 0)
+        'pick': {'n': _pickNumber, 'key': _pickKey},
+      if (!isHost && _asking != null) 'ask': _asking,
       if (isGroup && isHost)
         'group': {
           'of': _counted,
@@ -1048,7 +1149,9 @@ class TogetherRoomSession extends ChangeNotifier {
       if (knows && !_seats.contains(from) && _seats.length < _size - 1) {
         _seats.add(from);
       }
-      if (version is int && _seats.contains(from)) _versions[from] = version;
+      if (_seats.contains(from)) {
+        _versions[from] = version is int ? version : 1;
+      }
       _watchSeats();
       _settleGroup();
       // A phone with no place gets the deck too: it names who has one.
@@ -1187,9 +1290,13 @@ class TogetherRoomSession extends ChangeNotifier {
       if (!_tally.update(from, rev, likes)) return false;
       _lefts[from] = body['left'] as int;
       noteDone();
-      return _settleGroup();
+      // Both always run: one state can bring a match and a request.
+      final changed = _settleGroup();
+      final asked = _answer(body['ask']);
+      return changed || asked;
     }
     if (_tracker.isOld(rev)) return false;
+    if (!isHost) _hearPick(body);
     if (isGroup) {
       // A guest only shows what the host worked out, and never answers it.
       final group = body['group'];
@@ -1218,7 +1325,10 @@ class TogetherRoomSession extends ChangeNotifier {
     }
     _lefts[from] = body['left'] as int;
     noteDone();
-    return _tracker.partnerState(rev, likes, _parseKeys(body['matches'])!);
+    final matched =
+        _tracker.partnerState(rev, likes, _parseKeys(body['matches'])!);
+    final asked = isHost && _answer(body['ask']);
+    return matched || asked;
   }
 
   static Map<String, int>? _parseCounts(Object? value) {

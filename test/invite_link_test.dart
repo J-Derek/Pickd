@@ -10,6 +10,8 @@ import 'package:go_router/go_router.dart';
 import 'package:hive/hive.dart';
 import 'package:pickd/app.dart';
 import 'package:pickd/core/config/env.dart';
+import 'package:pickd/core/models/media_item.dart';
+import 'package:pickd/core/models/movie_model.dart';
 import 'package:pickd/core/models/user_profile_model.dart';
 import 'package:pickd/core/services/invite_link.dart';
 import 'package:pickd/core/services/supabase_db_service.dart';
@@ -169,7 +171,7 @@ void main() {
 
     /// Opens Pickd, from closed by [link] if one is given.
     Future<void> open(WidgetTester tester,
-        {String? link, bool onboarded = true}) async {
+        {String? link, bool onboarded = true, bool withFilms = false}) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -183,6 +185,20 @@ void main() {
         overrides: [
           roomChannelProvider.overrideWithValue(hub.connect),
           supabaseDbServiceProvider.overrideWithValue(FakeAccountDb([])),
+          if (withFilms)
+            roomDeckProvider.overrideWithValue((choices, watched,
+                    {page = 1, onPage}) =>
+                (shown) async => shown.isEmpty
+                    ? [
+                        MediaItem.movie(MovieModel(
+                            id: 1,
+                            title: 'Film 1',
+                            overview: 'o',
+                            voteAverage: 7,
+                            popularity: 1,
+                            genreIds: const [18]))
+                      ]
+                    : const []),
         ],
         child: const PickdApp(),
       ));
@@ -346,6 +362,24 @@ void main() {
       expect(path(tester), '/together');
       expect(rooms(), ['5VVA']);
       expect(find.byType(AlertDialog), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('a creator with films who joins another room can come back',
+        (tester) async {
+      await open(tester, withFilms: true);
+      router(tester).push('/together');
+      await wait(tester);
+      await tester.tap(find.text('Create room'));
+      await wait(tester);
+      final own = rooms().single;
+
+      await deliver(tester, own == 'ABCD' ? _invite : _other);
+      await tester.tap(find.widgetWithText(TextButton, 'Join'));
+      await wait(tester, 1);
+      await leave(tester);
+      expect(find.text('Back to room $own'), findsOneWidget);
+      expect(hub.sent.where((m) => m.$2 == 'end'), isEmpty);
       await close(tester);
     });
 

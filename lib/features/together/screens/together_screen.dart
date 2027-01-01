@@ -120,6 +120,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
   bool _searchedLong = false;
 
   bool _sheetOpen = false;
+  BuildContext? _list; // the match list's, while it is up
   String? _askedCode; // while the question about it is up
 
   @override
@@ -377,10 +378,25 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
   /// one message, so a phone that catches up is not buried in sheets.
   Future<void> _showNextMatch() async {
     final room = _room;
-    if (!mounted ||
-        room == null ||
-        _sheetOpen ||
-        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+    if (!mounted || room == null) return;
+    // The list makes way for a pick. Only on top, or a tap on a row at the
+    // same moment would close the screen.
+    final list = _list;
+    if (list != null &&
+        list.mounted &&
+        room.newPick != null &&
+        (ModalRoute.of(list)?.isCurrent ?? false)) {
+      _list = null;
+      Navigator.of(list).pop();
+      return;
+    }
+    if (_sheetOpen || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final pick = room.newPick;
+    if (pick != null) {
+      room.sawPick();
+      room.sawMatches([pick]);
+      HapticFeedback.heavyImpact();
+      await _duringSheet(() => _openMatch(pick, kicker: 'PICK FOR US'));
       return;
     }
     final fresh = room.newMatches;
@@ -420,7 +436,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     return null;
   }
 
-  Future<void> _openMatch(MediaItem item) async {
+  Future<void> _openMatch(MediaItem item, {String? kicker}) async {
     final room = _room!;
     final wanted = _wanted(item);
     final closest = room.isGroup && room.matchedBy(item.mediaKey) == null;
@@ -430,7 +446,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
       useSafeArea: true,
       builder: (_) => TogetherMatchSheet(
           item: item,
-          kicker: closest ? 'CLOSEST PICK' : "TONIGHT'S PICK",
+          kicker: kicker ?? (closest ? 'CLOSEST PICK' : "TONIGHT'S PICK"),
           wanted: wanted),
     );
     if (details == true && mounted) {
@@ -448,8 +464,13 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => TogetherMatchesSheet(room: room),
+      builder: (context) {
+        _list = context;
+        return TogetherMatchesSheet(room: room);
+      },
     );
+    _list = null;
+    room.stopAsking();
     if (!mounted || !identical(room, _room)) return;
     room.sawMatches(room.matches);
     if (item != null) await _openMatch(item);
