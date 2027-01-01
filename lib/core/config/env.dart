@@ -27,6 +27,13 @@ class Env {
     defaultValue: '',
   );
 
+  /// Optional. The invite site's host, without https://. Without it an invite
+  /// holds the code only. The Android build reads the same value.
+  static const inviteHost = String.fromEnvironment(
+    'INVITE_HOST',
+    defaultValue: '',
+  );
+
   static const tmdbBaseUrl = 'https://api.themoviedb.org/3';
   static const tmdbImageBaseW185 = 'https://image.tmdb.org/t/p/w185';
   static const tmdbImageBaseW342 = 'https://image.tmdb.org/t/p/w342';

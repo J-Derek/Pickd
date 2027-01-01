@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.pickd.pickd",
+      "sha256_cert_fingerprints": [
+        "F0:2B:08:7D:10:21:09:C0:52:E3:EE:02:16:28:88:B4:60:CC:95:9C:5C:60:56:65:29:B2:30:F4:5C:2F:42:94"
+      ]
+    }
+  }
+]

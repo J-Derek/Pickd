@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>Pick a film with me on Pickd</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #09090b; color: #f4f1ea; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 26rem; margin: 0 auto; padding: 2rem 1.25rem 3rem; text-align: center; }
+  h1 { font-size: 1.75rem; margin: 0 0 .5rem; }
+  p, li { color: #a6aab2; }
+  .card { background: #121317; border: 1px solid #ffffff26; border-radius: 16px; padding: 1rem; margin: 1.5rem 0; }
+  .card p { margin: 0; font-size: .8rem; letter-spacing: .12em; }
+  #code { display: block; color: #5ce1e6; font-size: 3.5rem; font-weight: 700; letter-spacing: .15em; }
+  .button { display: block; padding: .85rem; margin: .75rem 0; border-radius: 12px; border: 1px solid #ffffff26; color: #f4f1ea; font-weight: 600; text-decoration: none; }
+  #open { background: #5ce1e6; border-color: #5ce1e6; color: #062024; }
+  ol { text-align: left; padding-left: 1.25rem; }
+  h2 { font-size: 1.1rem; margin: 2rem 0 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pick a film together</h1>
+  <p id="lead">A friend invited you to pick what to watch on Pickd.</p>
+  <div class="card" id="invite" hidden>
+    <p>ROOM CODE</p>
+    <span id="code"></span>
+  </div>
+  <a class="button" id="open" href="#" hidden>Open Pickd</a>
+  <a class="button" href="https://github.com/J-Derek/Pickd/releases" rel="noreferrer">Download Pickd for Android</a>
+  <h2>How to install</h2>
+  <ol>
+    <li>Tap Download and pick the newest APK file on that page.</li>
+    <li>Open the file. If Android asks, allow your browser to install apps.</li>
+    <li>Come back to this page and tap Open Pickd.</li>
+  </ol>
+  <noscript><p>The code is the part of the address after #. In Pickd, open Pick together, tap Join and type it.</p></noscript>
+</main>
+<script>
+  (function () {
+    function show() {
+      // The same letters and numbers the app makes codes from.
+      var code = location.hash.slice(1).trim().toUpperCase();
+      var valid = /^[A-HJKMNP-Z2-9]{4}$/.test(code);
+      document.getElementById('invite').hidden = !valid;
+      var open = document.getElementById('open');
+      open.hidden = !valid;
+      // As text, never as HTML.
+      document.getElementById('code').textContent = valid ? code : '';
+      open.setAttribute('href', valid ? 'io.supabase.pickd://join#' + code : '#');
+    }
+    window.addEventListener('hashchange', show);
+    show();
+  })();
+</script>
+</body>
+</html>

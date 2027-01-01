@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/config/app_theme.dart';
 import '../../../core/services/hive_service.dart';
+import '../../../core/services/invite_link.dart';
 import '../../auth/services/migration_service.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
@@ -41,9 +42,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     final currentPath =
         GoRouter.of(context).routerDelegate.currentConfiguration.uri.path;
     if (currentPath == '/reset-password') return;
-    context.go(HiveService.getProfile().onboardingComplete
+    final router = GoRouter.of(context);
+    final invited = ref.read(inviteProvider) != null;
+    router.go(HiveService.getProfile().onboardingComplete
         ? '/swipe'
         : '/onboarding/mood');
+    // On top, once that has arrived, so Back leads there.
+    if (invited) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => router.push('/together'));
+    }
   }
 
   @override

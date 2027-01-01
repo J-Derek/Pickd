@@ -1,6 +1,7 @@
 package com.pickd.pickd
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
 import android.os.Bundle
 import android.provider.Settings
@@ -24,6 +25,14 @@ class MainActivity : FlutterActivity() {
         // Sentry labels crash reports with the ID it keeps in this file. One
         // value for every phone identifies none of them.
         runCatching { File(filesDir, "INSTALLATION").writeText("anonymous") }
+        // Android hands an old link over again when Pickd is reopened from
+        // Recents or restored. That invite is over.
+        val reopened = savedInstanceState != null ||
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        val invite = intent.data?.let {
+            it.host == "join" || it.path?.startsWith("/join") == true
+        } == true
+        if (reopened && invite) intent.data = null
         super.onCreate(savedInstanceState)
         // Not when Android is restoring the app, as an install may be waiting.
         if (savedInstanceState == null) installer.cleanUp()

@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -12,6 +13,16 @@ val signing = Properties().apply {
     val file = rootProject.file("key.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
+
+// The invite site, from the same --dart-define as Env.inviteHost. Flutter hands
+// those to Gradle base64-encoded.
+val inviteHost = (project.findProperty("dart-defines") as String?).orEmpty()
+    .split(",")
+    .filter { it.isNotEmpty() }
+    .map { String(Base64.getDecoder().decode(it)) }
+    .firstOrNull { it.startsWith("INVITE_HOST=") }
+    ?.substringAfter('=')
+    .orEmpty()
 
 android {
     namespace = "com.pickd.pickd"
@@ -36,6 +47,9 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Empty claims no real site: .invalid names never exist.
+        manifestPlaceholders["inviteHost"] = inviteHost.ifEmpty { "pickd.invalid" }
+        manifestPlaceholders["inviteVerify"] = inviteHost.isNotEmpty().toString()
     }
 
     signingConfigs {

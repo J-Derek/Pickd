@@ -13,6 +13,7 @@ import '../../../core/config/mood_config.dart';
 import '../../../core/models/media_item.dart';
 import '../../../core/services/discovery_service.dart';
 import '../../../core/services/hive_service.dart';
+import '../../../core/services/invite_link.dart';
 import '../../../core/services/saved_room.dart';
 import '../../../core/services/tmdb_service.dart';
 import '../../../core/services/together_room_service.dart';
@@ -23,6 +24,7 @@ import '../../../core/widgets/media_deck.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/state_message.dart';
 import '../../watchlist/providers/watched_vault_provider.dart';
+import '../widgets/invite_qr.dart';
 import '../widgets/together_match_sheet.dart';
 import 'past_matches_screen.dart';
 
@@ -118,6 +120,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
   bool _searchedLong = false;
 
   bool _sheetOpen = false;
+  String? _askedCode; // while the question about it is up
 
   @override
   void dispose() {
@@ -334,6 +337,39 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     }
   }
 
+  /// Joins the room an invite named, asking before one in use is left.
+  Future<void> _openInvite() async {
+    final code = ref.read(inviteProvider);
+    if (!mounted || code == null) return;
+    // One question at a time: another code waits for the answer to this one.
+    if (_askedCode != null && _askedCode != code) return;
+    ref.read(inviteProvider.notifier).state = null;
+    if (_askedCode != null) return;
+    if (_inRoom) {
+      // The same link again.
+      if (_room!.code == code) return;
+      _askedCode = code;
+      final join = await confirm(
+        context,
+        title: 'Join room $code?',
+        message: _room!.isHost && _room!.hasDeck
+            ? 'You can open your room again for 24 hours.'
+            : 'You leave the room you are in.',
+        action: 'Join',
+      );
+      _askedCode = null;
+      if (!mounted) return;
+      if (!join) return setState(() {});
+    }
+    // Whatever is open over the room closes.
+    final own = ModalRoute.of(context);
+    Navigator.of(context).popUntil((route) => route == own);
+    _leaveRoom();
+    _joining = true;
+    _code.text = code;
+    _join();
+  }
+
   // ─── Matches ─────────────────────────────────────────────────
 
   /// Shows what is new, only while the deck is on top: details, Peek and
@@ -429,6 +465,11 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     // Reading the route rebuilds this screen when it comes back to the top.
     ModalRoute.of(context);
     WidgetsBinding.instance.addPostFrameCallback((_) => _showNextMatch());
+    // As the Join button, an invite waits for the watched list.
+    if (ref.watch(inviteProvider) != null &&
+        !ref.watch(isWatchedLoadingProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openInvite());
+    }
     return PopScope(
       canPop: !_inRoom,
       onPopInvokedWithResult: (didPop, _) {
@@ -856,9 +897,8 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: () async {
-                await Clipboard.setData(ClipboardData(
-                    text: 'Pick a film with me on Pickd. Open Pick together '
-                        'and join room ${room.code}.'));
+                await Clipboard.setData(
+                    ClipboardData(text: inviteText(room.code)));
                 if (mounted) {
                   showCustomSnackBar(context,
                       message: 'Invite copied', isSuccess: true);
@@ -867,6 +907,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
               icon: const Icon(LucideIcons.copy, size: 16),
               label: const Text('Copy invite'),
             ),
+            InviteQr(room.code),
             const SizedBox(height: 24),
             Semantics(
               liveRegion: true,

@@ -11,10 +11,10 @@
 - Items 6 and 7, rooms, tried on the fake channel only: one message for many matches (`dc0b812`), and what the others are doing after the last card (`8432c4b`, `f38e963`). A room `state` now carries `v: 3` when the phone says when it finishes; `hello` still says 2. Also the show rating beside an NR entry (`365ef70`).
 - Item 11, past matches, fake channel only: saved on the phone at every new match, listed for 30 days after the room's last one, pinned ones for good, at most 50 unpinned rooms. Sign-out keeps them, deleting the account clears them.
 - Item 15, delete my account or data: the app side. The user still has to run `supabase/delete_my_account.sql` (check first, as its top says); until then the button says it could not delete and clears nothing. Web page text in `delete-account-page.md`, not published, contact address still a placeholder.
+- Item 10, leave for now or end the room, fake channel only, by `room-return-design.md`. First phone test: leave for now and go straight back, as the old connection may still be closing.
+- Items 13 and 14, invite link and QR code. `io.supabase.pickd://join#CODE` always works; the shared `https` link and the QR code need the `INVITE_HOST` build value and the files in `web-invite/` online (`invite-link-setup.md`; the user picks the site). First phone test: tap an invite in a chat app while Pickd is open and check that no second Pickd starts.
 
-**Done, not yet merged:** item 10, returning to a room, on `feature/room-return` (`40ccd64`), by `room-return-design.md`, fake channel only. 588 tests pass; the analyzer shows only the `anonKey` note.
-
-**In progress:** item 18, new fonts, on `feature/new-fonts`.
+**In progress:** item 18, new fonts, on `feature/new-fonts`; then item 8, "Pick for us", and item 4, the trailer, which needs the phone.
 
 **1 January 2027: beta 6 is published** as the pre-release `v2.0.0-beta.6`, built from `5c1d596` on `release/beta-6` (sha256 `fccae3ec...f7617e`, 45,623,844 bytes, signer as beta 5). It holds the three phone fixes and step 4b, all merged on `fix/beta-6-phone`, which is not yet in `dev`. 482 tests pass. The fixes are not yet tried on a phone. Next: phone test and lag measurement, merge into `dev`, then the in-app updates in the tasks document.
 
