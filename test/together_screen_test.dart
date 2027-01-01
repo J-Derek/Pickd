@@ -70,8 +70,11 @@ class _Watchlist extends WatchlistNotifier {
   final List<String> log;
   _Watchlist(super.ref, this.log);
 
+  static Completer<void>? slow; // as a server that takes its time
+
   @override
   Future<void> addMedia(MediaItem item) async {
+    await slow?.future;
     log.add('save ${item.id}');
     state = [item, ...state];
   }
@@ -101,7 +104,12 @@ void main() {
     // Boxes in memory: a write to disk would never finish in a widget test.
     Hive.registerAdapter(UserProfileModelAdapter());
     await Hive.openBox<UserProfileModel>('userProfile', bytes: Uint8List(0));
-    for (final name in ['swipeHistoryV2', 'recentSearches', 'appPrefs']) {
+    for (final name in [
+      'swipeHistoryV2',
+      'recentSearches',
+      'appPrefs',
+      'pastMatches'
+    ]) {
       await Hive.openBox<String>(name, bytes: Uint8List(0));
     }
     await Hive.box<UserProfileModel>('userProfile')
@@ -109,7 +117,8 @@ void main() {
   });
   tearDownAll(Hive.close);
 
-  setUp(() {
+  setUp(() async {
+    await HiveService.clearPastMatches();
     hub = FakeHub();
     log = [];
     copied = null;
@@ -739,6 +748,95 @@ void main() {
     await close(tester);
     host.dispose();
     await tester.pump(kRepeatAfter);
+  });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('past matches: open, save all twice, pin, remove, at ${scale}x',
+        (tester) async {
+      smallPhone(tester, size: const Size(320, 568), scale: scale);
+      await tester.pumpWidget(phone(_Films(), watched: [_film(3)]));
+      await settle(tester);
+      expect(find.text('Past matches'), findsNothing);
+      await close(tester);
+
+      await HiveService.savePastMatches(
+          code: 'ABCD',
+          host: 'HOST',
+          people: 2,
+          matches: [for (var id = 1; id <= 3; id++) (_film(id), null)]);
+      await tester.pumpWidget(
+          phone(_Films(), key: UniqueKey(), watched: [_film(3)]));
+      await settle(tester);
+      await tap(tester, find.text('Past matches'));
+      expect(find.textContaining('2 people · 3 matches'), findsOneWidget);
+      await tap(tester, find.text('Film 1, Film 2, Film 3'));
+
+      // The list builds what is near the screen only, so scroll to each.
+      Future<void> scrollTap(String text, [double by = 100]) async {
+        // A poster without a picture shows the title too.
+        final found = find.text(text);
+        await tester.scrollUntilVisible(found.first, by,
+            scrollable: find.byType(Scrollable).last);
+        await tester.ensureVisible(found.last);
+        await tester.pump();
+        await tester.tap(found.last);
+        await settle(tester);
+      }
+
+      await scrollTap('Save all to Watchlist');
+      expect(log, ['save 1', 'save 2']);
+      expect(find.text('Saved 2 to your Watchlist'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      await settle(tester);
+      await scrollTap('Save all to Watchlist');
+      expect(log, ['save 1', 'save 2']);
+      expect(find.text('Nothing new to save'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      await settle(tester);
+
+      await scrollTap('Film 1', -100);
+      expect(find.text('Details of 1'), findsOneWidget);
+      await tap(tester, find.byType(BackButton));
+
+      await scrollTap('Pin to keep');
+      expect(HiveService.getPastMatches().single.pinned, isTrue);
+      expect(find.text('Unpin'), findsOneWidget);
+
+      await scrollTap('Remove');
+      await tap(tester, find.text('Cancel'));
+      expect(HiveService.getPastMatches(), hasLength(1));
+      await tap(tester, find.text('Remove'));
+      await tap(tester, find.text('Remove').last);
+      expect(HiveService.getPastMatches(), isEmpty);
+      expect(find.text('Nothing here'), findsOneWidget);
+      await tap(tester, find.byTooltip('Back'));
+      expect(find.text('Past matches'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+  }
+
+  testWidgets('Save all goes on after the page is left', (tester) async {
+    smallPhone(tester);
+    final server = _Watchlist.slow = Completer<void>();
+    addTearDown(() => _Watchlist.slow = null);
+    await HiveService.savePastMatches(
+        code: 'ABCD',
+        host: 'HOST',
+        people: 2,
+        matches: [for (var id = 1; id <= 3; id++) (_film(id), null)]);
+    await tester.pumpWidget(phone(_Films()));
+    await settle(tester);
+    await tap(tester, find.text('Past matches'));
+    await tap(tester, find.text('Film 1, Film 2, Film 3'));
+    await tap(tester, find.text('Save all to Watchlist'));
+    await tap(tester, find.byTooltip('Back'));
+    expect(log, isEmpty);
+    server.complete();
+    await settle(tester);
+    expect(log, ['save 1', 'save 2', 'save 3']);
+    expect(tester.takeException(), isNull);
+    await close(tester);
   });
 
   testWidgets('a dropped connection keeps the deck, and Undo still works',

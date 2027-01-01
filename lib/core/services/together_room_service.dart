@@ -293,6 +293,7 @@ class TogetherRoomSession extends ChangeNotifier {
   final Duration _awayWait;
   final Duration catchUpWait, repeatAfter;
   int _swiped = 0;
+  int _kept = 0; // matches written to the past matches
   // What a guest keeps, to carry on after the app was closed: the cards it
   // swiped, liked or not, and the matches it has popped up.
   final Map<String, bool> _swipedCards = {};
@@ -1089,6 +1090,21 @@ class TogetherRoomSession extends ChangeNotifier {
   }
 
   void _changed() {
+    _keepMatches();
     if (!_disposed) notifyListeners();
+  }
+
+  /// At every new match, not at the end: a crash then loses nothing.
+  void _keepMatches() {
+    final count = isGroup ? _groupMatches.length : _tracker.matches.length;
+    final host = isHost ? peerId : _partnerId;
+    if (count == _kept || host == null) return;
+    _kept = count;
+    unawaited(HiveService.savePastMatches(
+      code: _code,
+      host: host,
+      people: _seats.length + 1,
+      matches: [for (final m in matches) (m, matchedBy(m.mediaKey))],
+    ));
   }
 }

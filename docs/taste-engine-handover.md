@@ -10,6 +10,8 @@
 - Item 5, "Your taste": Reset removes only skips and marks the time; older saved and watched titles stay hidden but teach nothing. The mark lives on the phone (`tasteResetAt` for a guest, `tasteResetAt_<id>` per account, kept through sign-out), so a second phone does not know of it. Delete account (item 15) must remove it too.
 - Items 6 and 7, rooms, tried on the fake channel only: one message for many matches (`dc0b812`), and what the others are doing after the last card (`8432c4b`, `f38e963`). A room `state` now carries `v: 3` when the phone says when it finishes; `hello` still says 2. Also the show rating beside an NR entry (`365ef70`).
 
+**Done, not yet merged:** item 11, past matches, on `feature/past-matches` (`78dddb7`), fake channel only, and the design for item 10 in `room-return-design.md`, waiting for review (no code). 557 tests pass; the analyzer shows only the `anonKey` note.
+
 **In progress:** item 18, new fonts, on `feature/new-fonts`.
 
 **Built, not merged:** item 15, delete my account (branch `feature/delete-account`, not merged): Profile row, SQL function in `supabase/delete_my_account.sql` (not run, so the button fails safely until it is), web page text in `docs/delete-account-page.md` (address still a placeholder). When past matches is merged, call `clearPastMatches()` in `HiveService.deleteAllData()`.

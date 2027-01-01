@@ -8,12 +8,25 @@ import '../models/tv_model.dart';
 
 import '../models/user_profile_model.dart';
 
+/// The matches of one room, as this phone keeps them. A code is used again, so
+/// a room is told apart by it and its creator's ID. Each match has, in a group,
+/// how many wanted it.
+typedef PastRoom = ({
+  String code,
+  String host,
+  int people,
+  DateTime at, // of the room's last match
+  bool pinned,
+  List<(MediaItem, int?)> matches,
+});
+
 /// Manages all Hive boxes for Pickd.
 class HiveService {
   static const _swipeHistoryBoxName = 'swipeHistoryV2';
   static const _userProfileBoxName = 'userProfile';
   static const _recentSearchesBoxName = 'recentSearches';
   static const _prefsBoxName = 'appPrefs';
+  static const _pastBoxName = 'pastMatches';
 
   static Future<void> openBoxes() async {
     await Future.wait([
@@ -21,6 +34,7 @@ class HiveService {
       Hive.openBox<String>(_swipeHistoryBoxName),
       Hive.openBox<String>(_recentSearchesBoxName),
       Hive.openBox<String>(_prefsBoxName),
+      Hive.openBox<String>(_pastBoxName),
     ]);
   }
 
@@ -372,6 +386,134 @@ class HiveService {
     if (!Hive.isBoxOpen(_prefsBoxName)) return;
     await Hive.box<String>(_prefsBoxName)
         .put('lastRoomProgress', jsonEncode(progress));
+  }
+
+  // ─── Past matches ─────────────────────────────────────────────
+  // A box of their own, so signing out keeps them.
+  static const _pastDays = 30;
+  static const _pastMost = 50; // unpinned rooms stored
+
+  static List<Map<String, dynamic>> _pastRows() {
+    if (!Hive.isBoxOpen(_pastBoxName)) return [];
+    try {
+      final raw = Hive.box<String>(_pastBoxName).get('rooms');
+      return [
+        for (final row in jsonDecode(raw ?? '[]') as List)
+          row as Map<String, dynamic>
+      ];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> _putPastRows(List<Map<String, dynamic>> rows) async {
+    if (!Hive.isBoxOpen(_pastBoxName)) return;
+    await Hive.box<String>(_pastBoxName).put('rooms', jsonEncode(rows));
+  }
+
+  static DateTime _pastAt(Map<String, dynamic> row) =>
+      DateTime.tryParse(row['at'] as String? ?? '') ?? DateTime.now();
+
+  static bool _isRoom(Map<String, dynamic> row, String code, String host) =>
+      row['code'] == code && row['host'] == host;
+
+  /// The rooms to show, the latest first. An unpinned one is gone 30 days after
+  /// its last match. It is hidden, not erased: a phone whose clock is wrong for
+  /// a while must not lose it.
+  static List<PastRoom> getPastMatches({DateTime? now}) {
+    final oldest = (now ?? DateTime.now())
+        .subtract(const Duration(days: _pastDays));
+    final rooms = <PastRoom>[];
+    for (final row in _pastRows()) {
+      final at = _pastAt(row);
+      final pinned = row['pinned'] == true;
+      if (!pinned && at.isBefore(oldest)) continue;
+      try {
+        rooms.add((
+          code: row['code'] as String,
+          host: row['host'] as String,
+          people: row['people'] as int,
+          at: at,
+          pinned: pinned,
+          matches: [
+            for (final card in row['matches'] as List)
+              (
+                cardFromJson(card as Map<String, dynamic>),
+                card['count'] as int?
+              ),
+          ],
+        ));
+      } catch (_) {
+        // ignore a malformed room
+      }
+    }
+    return rooms..sort((a, b) => b.at.compareTo(a.at));
+  }
+
+  /// Adds what is new in [matches] to the room's entry, after what it has. Only
+  /// a new match moves its date, so a room met again does not start over.
+  static Future<void> savePastMatches({
+    required String code,
+    required String host,
+    required int people,
+    required List<(MediaItem, int?)> matches,
+    DateTime? now,
+  }) async {
+    final rows = _pastRows();
+    var row = rows.where((r) => _isRoom(r, code, host)).firstOrNull;
+    final cards = <Map<String, dynamic>>[
+      for (final card in (row?['matches'] as List? ?? const []))
+        card as Map<String, dynamic>
+    ];
+    final have = {for (final c in cards) '${c['mediaType']}_${c['id']}'};
+    final fresh = [
+      for (final (item, count) in matches)
+        if (have.add(item.mediaKey))
+          {...cardToJson(item), if (count != null) 'count': count},
+    ];
+    if (fresh.isEmpty) return;
+    var at = now ?? DateTime.now();
+    if (row == null) {
+      row = {'code': code, 'host': host, 'people': people};
+    } else {
+      rows.remove(row);
+      // A clock set back must not make the room look older.
+      if (_pastAt(row).isAfter(at)) at = _pastAt(row);
+      if (people > (row['people'] as int? ?? 0)) row['people'] = people;
+    }
+    row['at'] = at.toIso8601String();
+    row['matches'] = [...cards, ...fresh];
+
+    // Kept in the order the rooms last matched, so that no clock decides which
+    // unpinned ones make room.
+    rows.add(row);
+    final loose = rows.where((r) => r['pinned'] != true).toList();
+    if (loose.length > _pastMost) {
+      rows.removeWhere(
+          loose.take(loose.length - _pastMost).toSet().contains);
+    }
+    await _putPastRows(rows);
+  }
+
+  static Future<void> setPastMatchesPinned(
+      String code, String host, bool pinned) async {
+    final rows = _pastRows();
+    for (final row in rows) {
+      if (_isRoom(row, code, host)) row['pinned'] = pinned;
+    }
+    await _putPastRows(rows);
+  }
+
+  static Future<void> removePastMatches(String code, String host) async {
+    await _putPastRows(
+        _pastRows()..removeWhere((r) => _isRoom(r, code, host)));
+  }
+
+  /// Every one, pinned too: for deleting the account.
+  static Future<void> clearPastMatches() async {
+    if (Hive.isBoxOpen(_pastBoxName)) {
+      await Hive.box<String>(_pastBoxName).clear();
+    }
   }
 
   // ─── Update Checker Preferences ──────────────────────────────
