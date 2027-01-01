@@ -67,6 +67,8 @@ void main() {
   test('a show takes the US rating, in the one details request', () async {
     expect(await show([('DE', '16'), ('US', 'TV-MA')]), 'TV-MA');
     expect(asked, ['/tv/1 content_ratings']);
+    // 5 of 60 shows checked had an NR entry beside a real one.
+    expect(await show([('US', 'NR'), ('US', 'TV-PG')]), 'TV-PG');
   });
 
   test('missing, empty and NR are no rating', () async {
