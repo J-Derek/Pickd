@@ -1174,12 +1174,12 @@ void main() {
       final g = await guest();
       await swipeTo(h, 2, like: {1, 2});
       await swipeTo(g, 1, like: {1});
-      g.sawMatch(g.nextMatch!.mediaKey);
+      g.sawMatches(g.newMatches);
       await swipeTo(g, 1, like: {2});
 
       final back = await reopen(g);
       expect(keys(back.matches), ['movie_1', 'movie_2']);
-      expect(back.nextMatch?.mediaKey, 'movie_2');
+      expect(keys(back.newMatches), ['movie_2']);
     });
 
     test('Undo steps back a film, also in what is remembered', () async {
@@ -1199,7 +1199,7 @@ void main() {
       final h = await host();
       final g = await guest();
       await swipeTo(g, 3, like: {1});
-      g.sawMatch('movie_1');
+      g.sawMatches(g.matches);
       h.dispose();
       sessions.remove(h);
       channelOf(g).disconnect();

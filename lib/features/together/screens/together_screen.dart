@@ -220,8 +220,9 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
 
   // ─── Matches ─────────────────────────────────────────────────
 
-  /// Shows the next match, one at a time, and only while the deck is on top:
-  /// details, Peek and dialogs hold it until they close.
+  /// Shows what is new, only while the deck is on top: details, Peek and
+  /// dialogs hold it until they close. One match gets its own sheet, several
+  /// one message, so a phone that catches up is not buried in sheets.
   Future<void> _showNextMatch() async {
     final room = _room;
     if (!mounted ||
@@ -230,11 +231,20 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
         !(ModalRoute.of(context)?.isCurrent ?? true)) {
       return;
     }
-    final match = room.nextMatch;
-    if (match == null) return;
-    room.sawMatch(match.mediaKey);
+    final fresh = room.newMatches;
+    if (fresh.isEmpty) return;
+    room.sawMatches(fresh);
     HapticFeedback.heavyImpact();
-    await _duringSheet(() => _openMatch(match));
+    await _duringSheet(() async {
+      if (fresh.length == 1) return _openMatch(fresh.single);
+      final see = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (_) => TogetherNewMatchesSheet(count: fresh.length),
+      );
+      if (see == true && mounted) await _showMatches();
+    });
   }
 
   Future<void> _duringSheet(Future<void> Function() show) async {
@@ -276,15 +286,22 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     }
   }
 
-  Future<void> _openMatches() => _duringSheet(() async {
-        final item = await showModalBottomSheet<MediaItem>(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          builder: (_) => TogetherMatchesSheet(room: _room!),
-        );
-        if (item != null && mounted) await _openMatch(item);
-      });
+  Future<void> _openMatches() => _duringSheet(_showMatches);
+
+  /// The list. All it showed counts as seen, also what came while it was open.
+  Future<void> _showMatches() async {
+    final room = _room!;
+    room.sawMatches(room.matches);
+    final item = await showModalBottomSheet<MediaItem>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => TogetherMatchesSheet(room: room),
+    );
+    if (!mounted || !identical(room, _room)) return;
+    room.sawMatches(room.matches);
+    if (item != null) await _openMatch(item);
+  }
 
   // ─── Screens ─────────────────────────────────────────────────
 

@@ -395,18 +395,17 @@ class TogetherRoomSession extends ChangeNotifier {
     return [for (final key in keys) byKey[key]!];
   }
 
-  /// The first match this phone has not popped up yet. The order of [matches]
-  /// can differ after a return, so it goes by title.
-  MediaItem? get nextMatch {
-    for (final match in matches) {
-      if (!_seenMatches.contains(match.mediaKey)) return match;
-    }
-    return null;
-  }
+  /// The matches this phone has not been shown yet. The order of [matches] can
+  /// differ after a return, so they go by title.
+  List<MediaItem> get newMatches => [
+        for (final match in matches)
+          if (!_seenMatches.contains(match.mediaKey)) match
+      ];
 
-  void sawMatch(String key) {
-    _seenMatches.add(key);
-    _saveProgress();
+  void sawMatches(Iterable<MediaItem> shown) {
+    final before = _seenMatches.length;
+    _seenMatches.addAll([for (final match in shown) match.mediaKey]);
+    if (_seenMatches.length > before) _saveProgress();
   }
 
   /// In a group, how many wanted the title [key] when it matched.
