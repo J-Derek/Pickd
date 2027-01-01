@@ -93,7 +93,9 @@ void main() {
         () async => (await TmdbService.getMovieDetails(1))!);
     final rated = MediaItem.movie(movie!);
     await tester.pumpWidget(MaterialApp(
-        theme: AppTheme.theme, home: Scaffold(body: MediaMeta(rated))));
+        theme: AppTheme.theme,
+        home: Scaffold(
+            body: MediaMeta(rated, ageRating: rated.certification))));
     expect(find.text('PG-13'), findsOneWidget);
     expect(
         find.bySemanticsLabel(

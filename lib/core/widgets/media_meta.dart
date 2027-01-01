@@ -11,11 +11,15 @@ class MediaMeta extends StatelessWidget {
   final List<String> extra;
   final WrapAlignment alignment;
 
+  /// TMDB's age rating. Only the details page passes it.
+  final String? ageRating;
+
   const MediaMeta(
     this.item, {
     super.key,
     this.extra = const [],
     this.alignment = WrapAlignment.start,
+    this.ageRating,
   });
 
   static String genres(MediaItem item) => item.genreIds
@@ -60,7 +64,7 @@ class MediaMeta extends StatelessWidget {
           if (item.voteAverage > 0 || i > 0) Text('·', style: dotStyle),
           Text(parts[i], style: style),
         ],
-        if (item.certification case final rating?)
+        if (ageRating case final rating?)
           Semantics(
             container: true,
             label: [
