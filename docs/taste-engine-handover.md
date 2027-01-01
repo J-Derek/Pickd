@@ -14,8 +14,7 @@
 - Item 10, leave for now or end the room, fake channel only, by `room-return-design.md`. First phone test: leave for now and go straight back, as the old connection may still be closing.
 - Items 13 and 14, invite link and QR code. `io.supabase.pickd://join#CODE` always works; the shared `https` link and the QR code need the `INVITE_HOST` build value and the files in `web-invite/` online (`invite-link-setup.md`; the user picks the site). First phone test: tap an invite in a chat app while Pickd is open and check that no second Pickd starts.
 - Item 18, first part: Bricolage Grotesque for titles, Plus Jakarta Sans for text. The room header no longer grows past 1.3x text.
-
-**Done, not yet merged:** item 8, "Pick for us", on `feature/pick-for-us` (`b6f7756`, `7cdac95`), fake channel only. 637 tests pass and 2 are skipped; the analyzer shows only the `anonKey` note.
+- Item 8, "Pick for us", fake channel only: the creator's phone chooses, a guest's tap asks through its `state`. Only when everyone who counts says `v: 3` in `hello`, which beta 7 now sends.
 
 **In progress:** the pass over all screens with the new fonts (item 18, second part), then item 4, the trailer, which needs the phone.
 
