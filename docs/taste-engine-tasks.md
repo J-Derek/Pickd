@@ -160,7 +160,18 @@ Why: `docs/play-store-review-check.md`. **Approved for building by the user on 1
 - [ ] When one person has finished the cards and the other has not, say so. In the live test the user finished first and thought there was only one match, while nine more came as the other side caught up
 - [ ] Many matches at once must not open one pop-up after another (found by the user in the live test). `_showNextMatch` shows every unseen match in turn, and opening the match list does not mark them as seen. Show one pop-up for one match, one short summary with "See matches" for several, and count all as seen once the list was opened
 - [ ] Leaving a room as its creator (user's idea): two choices, "Leave for now" (come back to the same room, its films and matches) and "End room for everyone". Ending tells the other phones "The creator ended the room" and keeps their matches on screen until they leave. Today leaving wipes the creator's side and sends no word, so a friend only sees "Partner disconnected" (or "Creator away" in a group). "Leave for now" needs the creator's rejoin, a known limit of beta 6, and so also covers a creator whose app was closed
-- [ ] Keep a room's matches after it closes (user's idea; the way is proposed, not decided). Today a match is kept only if someone taps "Save to Watchlist" on it, one film at a time. Proposal: each phone saves the room's matches by itself, with no button and no account. Pick Together's first screen gets "Past matches", one entry per room with its date. An entry goes after 30 days unless it is pinned. "Save all to Watchlist" on the match list. Store listings of CineDuo, FlickPicker, Film Queue and Movie Swiper say they keep matches in a shared list; none was tried
+- [ ] Keep a room's matches after it closes (user's idea, approved 1 January 2027 with 30 days). Today a match is kept only if someone taps "Save to Watchlist" on it, one film at a time. Each phone saves the room's matches by itself, with no button and no account. Pick Together's first screen gets "Past matches", one entry per room with its date. An entry goes after 30 days unless it is pinned. "Save all to Watchlist" on the match list. Store listings of CineDuo, FlickPicker, Film Queue and Movie Swiper say they keep matches in a shared list; none was tried
+
+Ideas from the store pages of 17 similar apps (1 January 2027; read, not tried). **Proposed, not decided:**
+
+1. A friend joins from a browser, without the app and also on an iPhone (Wecide does this). Fits the invite link, which needs a web page anyway, but it is the largest of these
+2. QR code for the room, next to the code (Film Queue, SwipeWatch). It can hold the invite link, so the phone's own camera reads it
+3. Family night: a room with only G and PG films (Wecide). Uses the age ratings and is a small first step to child mode
+4. A second vote when there are several matches (Movie Matcher), beside "Pick for us"
+5. "Well-rated only" as a filter (Wecide, SwipeWatch)
+6. Later: open a film straight in its streaming app, a reminder for movie night, a home screen widget, "Did you watch it?" after a match
+
+Not suggested: couple statistics and charts, quests, paid plans, a swipe timer.
 
 Live room test, 1 January 2027, published beta 6 on the user's phone with a laptop as the friend: joined by code in 2 seconds, new cards arrived twice, 10 matches. The creator's phone dropped out of the room for a while and came back to the same room by itself.
 
