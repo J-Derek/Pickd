@@ -1,8 +1,10 @@
-# Beta 7 plan: deciding together, safer for children, updates in one tap
+# Beta 7 and 8 plan: deciding together, updates in one tap, then safer for children
 
 Written 1 January 2027 by the planning session, from the code of the published beta 6 (`5c1d596`), a live room test on Derek's phone that day, and checks against TMDB and Google's own pages.
 
-**Status: reviewed by Gemini Neon on 1 January 2027: "approved with changes".** The planning session checked the findings against the code and took in the ones that hold; see [Neon's review](#neons-review). **Nothing is being built.** Derek has said yes to every item except 17, which is new here. Building starts only when he says "build it", and the beta 7 APK is made only when everything in it is done.
+**Status: reviewed by Gemini Neon on 1 January 2027: "approved with changes".** The planning session checked the findings against the code and took in the ones that hold; see [Neon's review](#neons-review). On the same day Derek agreed to split the release and to start the coding, with Sonnet writing and the planning session (Opus) reviewing. Each APK is made only when everything in its version is done, and published only on his yes.
+
+**Beta 8 holds items 9 (final vote), 12 (Family night) and 16 (Child mode).** Everything else is beta 7. Nothing for those three is built in beta 7.
 
 ## What the user gets
 
@@ -16,19 +18,19 @@ Written 1 January 2027 by the planning session, from the code of the published b
 | 6 | One message for many matches, not a chain of pop-ups | Room |
 | 7 | "Your friend is still swiping" | Room |
 | 8 | "Pick for us" | Room |
-| 9 | Final vote on the matches | Room |
+| 9 | Final vote on the matches (**beta 8**) | Room |
 | 10 | Leave for now, or end the room for everyone | Room |
 | 11 | Past matches, kept 30 days, can be pinned | Room |
-| 12 | Family night room | Room |
+| 12 | Family night room (**beta 8**) | Room |
 | 13 | Invite link | Link |
 | 14 | QR code for the room | Link |
 | 15 | Delete my account | Account |
-| 16 | Child mode with a PIN | Everywhere |
-| 17 | Horror and Thriller for TV (**new, proposed**) | Films |
+| 16 | Child mode with a PIN (**beta 8**) | Everywhere |
+| 17 | Horror and Thriller for TV | Films |
 
 The numbers are this plan's own; `taste-engine-tasks.md` lists the same items in another order.
 
-**Not in beta 7:** joining from a browser (the main feature of beta 8), "Not tonight", language and decade filters, "Well-rated only", light mode, Google sign-in, the new logo (its design is still being chosen), YouTube's own controls. Scoring stays points only.
+**Not in beta 7:** joining from a browser (beta 9, or with beta 8), "Not tonight", language and decade filters, "Well-rated only", light mode, Google sign-in, the new logo (its design is still being chosen), YouTube's own controls. Scoring stays points only.
 
 ## What the checks showed
 
@@ -82,7 +84,7 @@ Find the cause on the phone first. Then: one that was playing keeps playing, one
 - In a room of two nothing needs passing on, but the screen must update when only `left` changes.
 
 ### 8 and 9. Deciding
-One "Decide" button in the match list, from two matches on, with two choices:
+**Beta 7 has one "Pick for us" button** in the match list, from two matches on. In beta 8 it becomes "Decide", with two choices:
 - **Pick for us:** one match at random.
 - **Vote again:** everyone answers yes or no on just the matches. Most yes wins; a tie is settled at random among the tied.
 
@@ -116,7 +118,7 @@ It must come back with the **same ID**, because guests accept films only from th
 - "Save all to Watchlist". Titles already there are skipped; order of remove-then-add between Watched and Watchlist stays as it is.
 - On the phone only. Signing out keeps them, deleting the account clears them.
 
-### 12. Family night
+### 12. Family night (beta 8)
 A switch in the lobby: films rated G or PG, shows rated TV-Y, TV-Y7, TV-G or TV-PG, by exact list. Cards come only from `/discover` with that list, never from recommendations or trending, the way "Watchable tonight" already works. Before a card goes to the room, the creator's phone looks up its US ratings: blank entries are ignored, **every** other one must be on the list, and no rating or a failed request means left out. Blanks matter: of 60 films found with `G|PG`, 58 pass this way and only 24 if a blank counts as a fail. That is one request per card (`/movie/{id}/release_dates`, `/tv/{id}/content_ratings`), four at a time, kept on the phone for 30 days. The deck opens once the first 8 cards have passed. It cannot be combined with Horror or Thriller. Say "US age ratings" on screen and promise nothing more.
 
 ### 13 and 14. Link and QR code
@@ -140,7 +142,7 @@ Google Play requires a way inside the app and a web page for the request.
 - **Derek runs the SQL himself** after reading it, once the live tables have been compared with the file. Tested only on a throwaway account.
 - Crash reports carry no name or ID, but Sentry may still store the IP address. That setting is off until Derek decides (question 7).
 
-### 16. Child mode
+### 16. Child mode (beta 8)
 Last, as it touches almost every screen.
 - Profile: choose a limit and a 4-digit PIN. An icon shows that it is on.
 
@@ -173,7 +175,7 @@ Last, as it touches almost every screen.
 - Forgot the PIN: the owner of the account that is already signed in types its password again, and no other account counts; a guest must clear the app's data. Say so when the PIN is set.
 - It is a help for parents, not a guarantee: ratings can be wrong, trailers come from YouTube, and uninstalling removes it. The screen says so in one sentence. 
 
-### 17. Horror and Thriller for TV (proposed)
+### 17. Horror and Thriller for TV
 For those two moods, ask `/discover/tv` by keyword (315058; 316362 or 12565) instead of saying "TV has no Horror". Derek named FROM as an example, and it is found this way. `missingOnTv` and its three uses (Discover's screen and provider, and the room) go, or they stop the search before it starts. An empty answer gets the normal empty message.
 - `_passes` in `discovery_service.dart` would throw these shows away again, as it asks for the mood's genre (FROM has 9648, 18 and 10765). Shows found by keyword must be marked as fitting the mood. Keep that mark in the deck builder only. Changing the show's genres would spoil its labels and the taste scores.
 - Several moods together must still mean "any of these". Genres and keywords cannot be joined that way in one request, so it takes two. Mix the two answers, or popular comedies push the horror shows out of Comedy + Horror.
@@ -187,12 +189,11 @@ Three worker sessions, each in its own worktree. At most two work at once, never
 |---|---|---|---|
 | A1 | 1: finish, compile | `pickd-sentry` | Sonnet |
 | A2 | 2, 3, 17 | `pick-together-screens` | Sonnet |
-| B | 6, 7, then 11, then 10, then 8 and 9 | `pick-together-screens` | Sonnet; Opus reviews the design of 10 |
+| B | 6, 7, then 11, then 10, then 8 | `pick-together-screens` | Sonnet; Opus reviews the design of 10 |
 | C | 5, then 4 (4 needs the phone) | `pickd-lag-hunt` | Sonnet |
-| D | 12 | `pick-together-screens` | Sonnet |
 | E | 13, 14, 15: app side, page and SQL as files | `pickd-sentry` | Sonnet |
-| F | 16 | One worker, after everything else is merged | Opus plans, Sonnet builds |
 | G | Full test, release build, phone test | `pickd-sentry`, planning session | Sonnet |
+| **Beta 8** | 12, then 9, then 16 | After beta 7 is out | Opus plans 16, Sonnet builds |
 
 - 1 and 13 both change `MainActivity.kt` and the manifest, so E comes after A1.
 - C and A1 both change Profile, so C starts from the merged A1.
@@ -218,7 +219,7 @@ Three worker sessions, each in its own worktree. At most two work at once, never
 
 | Risk | What we do |
 |---|---|
-| 17 items is a lot for one release, and bugs would hide among them | Steps are merged one by one, each with its tests. Private test builds on Derek's phone in between, if he agrees |
+| 14 items is a lot for one release, and bugs would hide among them | Steps are merged one by one, each with its tests. Private test builds on Derek's phone in between, if he agrees |
 | The creator's return breaks rooms that work today | Its own step, design reviewed first, tests with old phones |
 | Child mode gives false safety | Hide when unsure, exact ratings, honest wording |
 | A mistake in the delete function removes the wrong person | It takes no argument, only the caller's own ID; tested on a throwaway account |
@@ -237,24 +238,24 @@ Gemini Neon read the plan and about 40 files at `ec5c049`, without changing anyt
 - *Allow TV ratings on films:* not needed. None of 60 films had one.
 - *Trailer pause is a 600 ms window in the player package:* Neon's guess, to be tested on the phone.
 
-**Open, for Derek: split the release?** Neon would move Family night, Child mode and Vote again to beta 8. Gain: Pick Together and child safety are the two riskiest parts, and each would get its own test. Beta 8 would arrive with the one-tap update. Cost: children's features come later, and joining from a browser moves to beta 9 or joins them. The planning session agrees with Neon. Until Derek says so, everything stays in beta 7.
+**Split:** Neon proposed moving Family night, Child mode and the final vote to beta 8, so that each risky part gets its own test. Derek agreed on 1 January 2027.
 
 ## Questions for Derek
 
 Each has a recommendation, so "yes to all" is a fine answer.
 
-1. **Horror and Thriller for TV (17) in beta 7?** Recommended: yes. You were right that it exists.
+1. Horror and Thriller for TV: in beta 7, as listed in the split he agreed to.
 2. **Small private test builds on your phone while we build?** Recommended: yes. They are not releases. The trailer bug cannot be found without your phone.
 3. **Child mode limits Little kids, Kids 7+ and Teens 13+?** Recommended: yes, with the US ratings in the table.
 4. **A creator can come back to a room for 24 hours?** Recommended: yes.
 5. **Which public contact address may stand on the delete-account page?** A new one only for Pickd is better than your own.
 6. **Will you put Pickd on Google Play one day?** It changes nothing now, but that version cannot update itself.
 7. **May we switch on "Prevent Storing of IP Addresses" in Sentry?** Recommended: yes. Otherwise the delete page cannot say that nothing is kept.
-8. **Split the release as Neon proposes?** Recommended: yes. See [Neon's review](#neons-review).
+8. Split the release: yes.
 
 ## Done when
 
-- Every item above works on Derek's phone, or he has agreed to leave it out.
+- Every item of that version works on Derek's phone, or he has agreed to leave it out.
 - All tests pass and the analyzer is clean apart from the known note.
 - A beta 6 phone and a beta 7 phone can still share a room.
 - Details opens as smoothly as in beta 6.
