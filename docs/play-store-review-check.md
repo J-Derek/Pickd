@@ -26,4 +26,4 @@ Read from the public Play Store pages (US store): 663 reviews of ten apps, 386 o
 
 Not suggested: episode tracking. It is a common request for Queue, but that is a different kind of app.
 
-None of this is approved for building yet.
+Gaps 1 to 4 are planned for the next version, in `docs/taste-engine-tasks.md`.

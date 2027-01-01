@@ -142,3 +142,14 @@ Pickd already checks GitHub once a day, downloads the APK with a progress bar an
 - [ ] Check the download's size and SHA-256 against the GitHub release before installing
 - [ ] "Beta updates" switch in Profile: also offer pre-releases, and compare the beta number, as the updater now only compares `2.0.0`
 - [ ] Try it on the TECNO phone: first update, second update, no connection, damaged file
+
+## Next version: picks from the Play Store reviews (1 January 2027)
+
+Why: `docs/play-store-review-check.md`. Built next to the in-app updates.
+
+- [ ] Leave out films and shows that are not released yet
+- [ ] In a room, a guest is not shown titles they have already watched. Their phone answers them as a skip, so no watched list is sent
+- [ ] Invite link that opens the room, or the download page without Pickd. After the in-app updates, as both change `MainActivity.kt` and the manifest. Needs a web page, so the user's OK before it goes online
+- [ ] Delete my account, in the app and by a web link (Google Play requires both). Plan first: it needs a change in Supabase, which is the user's to approve
+
+Later, not in this version: a "Not tonight" button, language and decade filters.
