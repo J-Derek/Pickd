@@ -2,6 +2,8 @@
 
 ## Latest status (24 December, beta 5): start here
 
+**Next: `beta-7-plan.md`** (1 January 2027). Written and waiting for Neon's review. Nothing is built until the user says "build it". Some code for it already exists, not committed, on `feature/in-app-updates` and `feature/review-picks`.
+
 **1 January 2027: beta 6 is published** as the pre-release `v2.0.0-beta.6`, built from `5c1d596` on `release/beta-6` (sha256 `fccae3ec...f7617e`, 45,623,844 bytes, signer as beta 5). It holds the three phone fixes and step 4b, all merged on `fix/beta-6-phone`, which is not yet in `dev`. 482 tests pass. The fixes are not yet tried on a phone. Next: phone test and lag measurement, merge into `dev`, then the in-app updates in the tasks document.
 
 **28 December, beta 6 step 4b (branch `fix/details-slide`, not merged, not tried on a phone):** a details page now slides in with only what it was given. The requests' answers, the wide still and the glow arrive in one update when the slide ends.
