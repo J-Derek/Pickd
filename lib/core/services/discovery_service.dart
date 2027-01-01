@@ -436,8 +436,8 @@ class DiscoveryService {
     return [for (final key in c.taste.rank(picks)) byKey[key]!];
   }
 
-  /// Whether a candidate may be shown: a poster, not seen or shown, the release
-  /// year rules, the chosen mood, and the gem limits.
+  /// Whether a candidate may be shown: a poster, not seen or shown, already
+  /// released, the release year rules, the chosen mood, and the gem limits.
   static bool _passes(
     MediaItem m,
     _Ctx c,
@@ -448,8 +448,10 @@ class DiscoveryService {
     if (c.seenKeys.contains(m.mediaKey) || c.excludeKeys.contains(m.mediaKey)) {
       return false;
     }
+    // No date counts as not out: TMDB has none for much that is only announced.
+    final released = DateTime.tryParse(m.releaseDate ?? '');
+    if (released == null || released.isAfter(DateTime.now())) return false;
     if (!c.allowOld && m.year <= 1990) return false;
-    if (!c.gemsMode && m.year <= 0) return false;
     if (!ignoreMood && c.moodMovie.isNotEmpty) {
       final mood = _nativeGenres(c.moodMovie, isTv);
       if (!m.genreIds.any(mood.contains)) return false;

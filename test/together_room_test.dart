@@ -1229,4 +1229,77 @@ void main() {
       expect(front(back), 4);
     });
   });
+
+  group('a guest who has watched some of the films', () {
+    Future<TogetherRoomSession> reopen(
+        TogetherRoomSession s, Set<String> hidden) async {
+      channelOf(s).disconnect();
+      s.dispose();
+      sessions.remove(s);
+      return guest(hidden: hidden);
+    }
+
+    int front(TogetherRoomSession s) => s.cards[s.cards.length - s.left].id;
+
+    test('counts as not liking them, also in the closest picks', () async {
+      final h = TogetherRoomSession.host(
+          connect: hub.connect, buildDeck: builder.call, code: 'ABCD', size: 3);
+      sessions.add(h);
+      await h.start();
+      await settle();
+      final a = await guest(hidden: {'movie_1'});
+      await Hive.box<String>('appPrefs').clear();
+      final b = await guest();
+      expect((a.cards.first.id, b.cards.first.id), (2, 1));
+
+      await swipeTo(h, 2, like: {1, 2});
+      await swipeTo(b, 2, like: {1, 2});
+      await swipeTo(a, 1, like: {2});
+      for (final p in [h, a, b]) {
+        expect(keys(p.matches), ['movie_2']);
+        expect([for (final (c, n) in p.closest) (c.id, n)], [(1, 2)]);
+      }
+    });
+
+    test('Undo never brings one up', () async {
+      await host();
+      final g = await guest(hidden: {'movie_2'});
+      await swipeTo(g, 2, like: {3});
+      g.undo(g.cards[1]);
+      await settle();
+      expect(front(g), 3);
+      g.undo(g.cards[0]);
+      expect(front(g), 1);
+    });
+
+    test('comes back to the same place, also after watching more', () async {
+      await host();
+      final g = await guest(hidden: {'movie_2'});
+      await swipeTo(g, 2);
+      final back = await reopen(g, {'movie_2'});
+      expect(front(back), 4);
+      expect(front(await reopen(back, {'movie_1', 'movie_2'})), 4);
+    });
+
+    test('a whole batch watched brings the next one', () async {
+      builder.batch = 6;
+      final h = await host();
+      final g = await guest(
+          hidden: {for (var id = 1; id <= 6; id++) 'movie_$id'});
+      expect(h.cards.length, greaterThan(6));
+      expect(front(g), 7);
+    });
+
+    test('everything watched ends the room for them', () async {
+      var built = false;
+      final h = await host(build: (_) async {
+        if (built) return [];
+        built = true;
+        return [_card(1), _card(2)];
+      });
+      final g = await guest(hidden: {'movie_1', 'movie_2'});
+      expect((g.atEnd, g.cards.length, g.left), (true, 0, 0));
+      expect(h.cards.length, 2);
+    });
+  });
 }

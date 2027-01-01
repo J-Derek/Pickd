@@ -100,6 +100,13 @@ sealed class MediaItem {
         TvItem(:final show) => show.airYear,
       };
 
+  /// The full date as TMDB gives it, `2026-07-31`: a film's release or a show's
+  /// first air date. Room cards carry only the year.
+  String? get releaseDate => switch (this) {
+        MovieItem(:final movie) => movie.releaseDate,
+        TvItem(:final show) => show.firstAirDate,
+      };
+
   /// True if this item is a TV series.
   bool get isTv => this is TvItem;
 
