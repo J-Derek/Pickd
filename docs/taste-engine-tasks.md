@@ -148,7 +148,7 @@ Pickd already checks GitHub once a day, downloads the APK with a progress bar an
 Why: `docs/play-store-review-check.md`. **Approved for building by the user on 1 January 2027, as beta 7**. **On hold since the live room test: the user is still collecting fixes, and nothing is built until he says so.** His rule: do not build the beta 7 APK until everything in this section and the in-app updates is in it. On `feature/in-app-updates` and `feature/review-picks`.
 
 - [ ] Leave out films and shows that are not released yet
-- [ ] In a room, a guest is not shown titles they have already watched. Their phone answers them as a skip, so no watched list is sent
+- [x] In a room, a guest is not shown titles they have already watched. Already in the app (`_hidden` in `together_room_service.dart`); the review check had this wrong. Extra tests are written on `feature/review-picks`, not committed yet
 - [ ] Invite link that opens the room, or the download page without Pickd. After the in-app updates, as both change `MainActivity.kt` and the manifest. Needs a web page, so the user's OK before it goes online
 - [ ] Delete my account, in the app and by a web link (Google Play requires both). Plan first: it needs a change in Supabase, which is the user's to approve
 
