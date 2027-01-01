@@ -21,7 +21,7 @@ Two records, so that a swipe does not encode 100 films on the phone:
 - `hostRoomCards`: code, `peerId` and the cards. Written only when the deck grows, before `_sendDeck`.
 - `hostRoom`: everything else, a few KB. Written from `_changed()` (host only, not awaited) and for `_rev` from `_sendState`.
 
-A room is resumed only after the record is checked as a whole (`saved_room.dart`): the same code and `peerId` in both, a size of 2 to 6, seats that fit it, likes only from those seats, every match, like, own swipe and seen match pointing to a saved card, a count on every match of a group and none in a room of two, and the right types. A record that fails is dropped, never half resumed, and Create works. A write lost to a force-stop costs at most the last swipe. The page is a variable inside `roomDeckBuilder`, so the builder gets a starting page and reports the next one. Item 8 will add the last decision and its number.
+A room is resumed only after the record is checked as a whole (`saved_room.dart`): the same code and `peerId` in both, a size of 2 to 6, seats that fit it, likes only from those seats, every match, like, own swipe and seen match pointing to a saved card, a count on every match of a group and none in a room of two, and the right types. A record that fails is dropped, never half resumed, and Create works. A write lost to a force-stop costs at most the last swipe. The page is a variable inside `roomDeckBuilder`, so the builder gets a starting page and reports the next one. "Pick for us" (item 8) added the last pick, its number and the last one shown; a record without them still reads.
 
 ## Starting again
 

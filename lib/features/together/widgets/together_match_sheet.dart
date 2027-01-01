@@ -188,10 +188,48 @@ class TogetherMatchesSheet extends StatelessWidget {
                 ),
           onTap: () => Navigator.of(context).pop(item),
         );
+    Widget line(String text) => Padding(
+          padding:
+              const EdgeInsets.fromLTRB(AppTheme.gutter, 8, AppTheme.gutter, 0),
+          child: Text(text,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium),
+        );
+    // "Pick for us", or why not. An ended room has neither.
+    List<Widget> decide() {
+      if (matches.length < 2 || room.ended || room.codeTaken) return const [];
+      if (!room.connected) return [line('Reconnecting…')];
+      if (!room.isHost && !room.partnerHere) {
+        return [
+          line('The creator is out of the room. Pick for us needs their phone.')
+        ];
+      }
+      if (!room.canDecide) {
+        return [
+          line('Someone in the room needs the latest Pickd to pick for everyone.')
+        ];
+      }
+      return [
+        Padding(
+          padding:
+              const EdgeInsets.fromLTRB(AppTheme.gutter, 8, AppTheme.gutter, 0),
+          child: FilledButton(
+            onPressed: room.pickForUs,
+            child: const Text('Pick for us'),
+          ),
+        ),
+        if (room.asking)
+          Semantics(
+              liveRegion: true, child: line("Asking the creator's phone…")),
+      ];
+    }
+
     return ListView(
       shrinkWrap: true,
       children: [
         heading('Matches'),
+        // Above the matches: below a long list nobody would find it.
+        ...decide(),
         const SizedBox(height: 8),
         if (matches.isEmpty)
           Padding(
@@ -217,6 +255,7 @@ class TogetherMatchesSheet extends StatelessWidget {
           for (final (item, count) in closest)
             row(item, '$count of ${room.counted} want this'),
         ],
+        const SizedBox(height: 12),
       ],
     );
   }

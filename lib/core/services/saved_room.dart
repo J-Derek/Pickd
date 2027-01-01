@@ -25,6 +25,8 @@ class SavedRoom {
   final Set<String> seen; // matches already shown
   final Map<String, Set<String>> likes; // by seat
   final List<(String, int?)> matches; // in order, with the count in a group
+  final (int, String)? pick; // the last "Pick for us": its number and film
+  final int pickSeen;
 
   SavedRoom._({
     required this.code,
@@ -43,6 +45,8 @@ class SavedRoom {
     required this.seen,
     required this.likes,
     required this.matches,
+    required this.pick,
+    required this.pickSeen,
   });
 
   /// The room to offer, or null. A damaged record is dropped: half a room
@@ -114,6 +118,15 @@ class SavedRoom {
           : count is int && count > 0 && count <= size);
       matches.add((key(k), count as int?));
     }
+    // Neither is in a record from before "Pick for us".
+    (int, String)? pick;
+    if (room['pick'] case final Object saved) {
+      final map = saved as Map<String, dynamic>;
+      pick = (map['n'] as int, map['key'] as String);
+      _check(pick.$1 > 0 && matches.any((m) => m.$1 == pick!.$2));
+    }
+    final pickSeen = room['pickSeen'] as int? ?? 0;
+    _check(pickSeen >= 0);
     final choices = room['choices'] as Map<String, dynamic>;
     _check(const ['both', 'moviesOnly', 'tvOnly'].contains(choices['filter']));
     (choices['moodIds'] as List).cast<String>().toList();
@@ -143,6 +156,8 @@ class SavedRoom {
       seen: {for (final k in room['seen'] as List) key(k)},
       likes: likes,
       matches: matches,
+      pick: pick,
+      pickSeen: pickSeen,
     );
   }
 }
