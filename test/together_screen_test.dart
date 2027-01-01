@@ -51,7 +51,13 @@ class _Films {
               [for (var id = 1; id <= 8; id++) _film(id)]
             ];
 
-  RoomDeckBuilder make(RoomChoices c, Set<String> Function() w) {
+  int? page; // where the last builder was told to start
+  void Function(int next)? onPage;
+
+  RoomDeckBuilder make(RoomChoices c, Set<String> Function() w,
+      {int page = 1, void Function(int next)? onPage}) {
+    this.page = page;
+    this.onPage = onPage;
     choices = c;
     watched = w;
     return (shown) async {
@@ -119,6 +125,7 @@ void main() {
 
   setUp(() async {
     await HiveService.clearPastMatches();
+    await HiveService.clearHostRoom();
     hub = FakeHub();
     log = [];
     copied = null;
@@ -386,6 +393,7 @@ void main() {
         expect(find.text('Your films are ready.'), findsOneWidget);
         await close(tester);
 
+        await HiveService.clearHostRoom(); // or Create asks about it first
         await create(tester, _Films([]));
         expect(find.text('No films to show'), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -564,7 +572,7 @@ void main() {
     expect(channel.closed, isFalse);
 
     await tap(tester, label('Leave room'));
-    await tap(tester, find.text('Leave'));
+    await tap(tester, find.text('Leave for now'));
     expect(channel.closed, isTrue);
     expect(find.text('Create room'), findsOneWidget);
     // With no room to lose, Back goes straight out.
@@ -837,6 +845,85 @@ void main() {
     expect(log, ['save 1', 'save 2', 'save 3']);
     expect(tester.takeException(), isNull);
     await close(tester);
+  });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('leave for now, come back, and end the room, at ${scale}x',
+        (tester) async {
+      smallPhone(tester, size: const Size(320, 568), scale: scale);
+      final films = _Films();
+      final other = await inRoom(tester, films);
+      final code = other.code;
+
+      final chosen = films.choices;
+      films.onPage!(3); // as if it had read two pages
+
+      await tap(tester, label('Leave room'));
+      expect(find.text('End room for everyone'), findsOneWidget);
+      await tap(tester, find.text('Cancel'));
+      await tap(tester, label('Leave room'));
+      await tap(tester, find.text('Leave for now'));
+      expect(find.text('Back to room $code'), findsOneWidget);
+
+      // A new room asks first.
+      await tap(tester, find.text('Create room'));
+      expect(find.text('Create a new room?'), findsOneWidget);
+      await tap(tester, find.text('Cancel'));
+
+      await tap(tester, find.text('Back to room $code'));
+      expect(find.text('ROOM $code'), findsOneWidget);
+      expect(find.text('2 in room'), findsOneWidget);
+      expect(films.page, 3);
+      expect('${films.choices}', '$chosen');
+
+      await tap(tester, label('Leave room'));
+      await tap(tester, find.text('End room for everyone'));
+      expect(other.ended, isTrue);
+      expect(find.text('Create room'), findsOneWidget);
+      expect(find.text('Back to room $code'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+  }
+
+  testWidgets('a saved room can be ended from the first screen',
+      (tester) async {
+    final other = await inRoom(tester, _Films());
+    await tap(tester, label('Leave room'));
+    await tap(tester, find.text('Leave for now'));
+    await tap(tester, find.text('End room'));
+    await tap(tester, find.text('End room').last);
+    expect(other.ended, isTrue);
+    expect(find.text('End room'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a guest is told the room ended, and leaves without a question',
+      (tester) async {
+    final host = TogetherRoomSession.host(
+        connect: hub.connect,
+        buildDeck: _Films().make((
+          filter: MediaFilter.both,
+          moodIds: const [],
+          providerIds: const [],
+          watchRegion: 'US',
+          shortRuntimeOnly: false,
+        ), () => {}),
+        code: 'ABCD');
+    await host.start();
+    await tester.pumpWidget(phone(_Films()));
+    await settle(tester);
+    await join(tester, 'ABCD');
+    await host.end();
+    await settle(tester);
+    expect(find.text('Room ended'), findsOneWidget);
+    expect(find.text('Reconnecting…'), findsNothing);
+    expect(label('Back'), findsOneWidget);
+    await tap(tester, find.text('Back to lobby'));
+    expect(find.text('Join room'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await close(tester);
+    host.dispose();
   });
 
   testWidgets('a dropped connection keeps the deck, and Undo still works',

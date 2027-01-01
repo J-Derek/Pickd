@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -11,6 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/media_item.dart';
 import 'hive_service.dart';
+import 'saved_room.dart';
 
 // ─── Room codes ────────────────────────────────────────────────
 
@@ -64,6 +66,15 @@ class TogetherMatchTracker {
   }
 
   void unlike(String key) => myLikes.remove(key);
+
+  /// A creator's room opened again: its matches in the order they happened.
+  void restore(Iterable<String> deck, Set<String> likes, Set<String> partner,
+      Iterable<String> matches) {
+    _deck.addAll(deck);
+    myLikes.addAll(likes);
+    partnerLikes = partner;
+    _matches.addAll(matches);
+  }
 
   bool isOld(int rev) => rev < _partnerRev;
 
@@ -179,7 +190,7 @@ typedef _GroupCards = ({List<String> swiping, List<String> away, bool allDone});
 
 const _GroupCards _noCards = (swiping: [], away: [], allDone: false);
 
-const _events = ['hello', 'deck', 'state'];
+const _events = ['hello', 'deck', 'state', 'end'];
 
 class SupabaseRoomChannel implements RoomChannel {
   final SupabaseClient _client;
@@ -259,6 +270,43 @@ const kCatchUpWait = Duration(seconds: 2);
 /// say, in case a message was lost.
 const kRepeatAfter = Duration(seconds: 8);
 
+/// How long a room being ended waits for its last word to leave.
+const kEndWait = Duration(seconds: 2);
+
+/// How long ending a room that is not open waits to get into it: on mobile data
+/// the connection alone can take seconds, and nobody is kept waiting for it.
+const kEndReach = Duration(seconds: 10);
+
+/// Ends a saved room that is not open. Its record goes first, so nothing can
+/// bring it back; then whoever is still there is told.
+Future<void> endSavedRoom(RoomChannelFactory connect, SavedRoom saved,
+    {Duration limit = kEndWait,
+    Duration reach = kEndReach}) async {
+  await HiveService.clearHostRoom();
+  final channel = connect(saved.code, saved.peerId);
+  final present = Completer<Map<String, String>>();
+  try {
+    channel.open(
+      onMessage: (_, __) {},
+      onStatus: (_) {},
+      onPresence: (roles) {
+        if (!present.isCompleted) present.complete(roles);
+      },
+    );
+    final roles = await present.future.timeout(reach);
+    // Another room may have taken the code: its people are not ours.
+    final taken = roles.entries
+        .any((e) => e.key != saved.peerId && e.value == 'host');
+    if (!taken) {
+      await channel.send('end', {'peerId': saved.peerId}).timeout(limit);
+    }
+  } catch (e) {
+    debugPrint('Room end: $e');
+  } finally {
+    channel.close().catchError((Object e) => debugPrint('Room close: $e'));
+  }
+}
+
 /// One phone's side of a room. It notifies when anything on screen may change.
 class TogetherRoomSession extends ChangeNotifier {
   final RoomChannelFactory _connect;
@@ -312,6 +360,16 @@ class TogetherRoomSession extends ChangeNotifier {
   bool _buildFailed = false;
   bool _full = false;
   bool _disposed = false;
+  // A creator's room that can be opened again. Without choices nothing is kept.
+  final Map<String, dynamic>? _choices;
+  final int Function()? _nextPage;
+  final Map<String, int> _versions = {}; // each seat's, from its hello
+  DateTime _savedAt = DateTime.now();
+  // A creator back in its room says and hears nothing until it knows that the
+  // code is still its own.
+  bool _held = false;
+  bool _taken = false;
+  bool _ended = false;
 
   /// What the host chose, shown to both.
   String label;
@@ -325,7 +383,11 @@ class TogetherRoomSession extends ChangeNotifier {
     Duration awayWait = kAwayWait,
     this.catchUpWait = kCatchUpWait,
     this.repeatAfter = kRepeatAfter,
+    Map<String, dynamic>? choices,
+    int Function()? nextPage,
   })  : assert(size >= 2 && size <= kMaxRoomSize),
+        _choices = choices,
+        _nextPage = nextPage,
         _size = size,
         _awayWait = awayWait,
         _connect = connect,
@@ -335,6 +397,61 @@ class TogetherRoomSession extends ChangeNotifier {
         _newCode = true,
         peerId = _randomText(16);
 
+  /// The creator's room of [saved], with the same code and ID.
+  TogetherRoomSession.resume({
+    required RoomChannelFactory connect,
+    required RoomDeckBuilder buildDeck,
+    required SavedRoom saved,
+    int Function()? nextPage,
+    Duration awayWait = kAwayWait,
+    this.catchUpWait = kCatchUpWait,
+    this.repeatAfter = kRepeatAfter,
+  })  : _choices = saved.choices,
+        _nextPage = nextPage,
+        _size = saved.size,
+        _awayWait = awayWait,
+        _connect = connect,
+        _buildDeck = buildDeck,
+        _hidden = const {},
+        _code = saved.code,
+        _newCode = false,
+        label = saved.label,
+        peerId = saved.peerId {
+    _held = true;
+    _unsent = true;
+    _hasDeck = true;
+    _end = saved.end;
+    _rev = saved.rev;
+    _savedAt = saved.at;
+    _addCards(saved.cards);
+    _seats = [...saved.seats];
+    _versions.addAll(saved.versions);
+    _swipedCards.addAll(saved.swiped);
+    _seenMatches.addAll(saved.seen);
+    _swiped = cards
+        .takeWhile((c) => _swipedCards.containsKey(c.mediaKey))
+        .length;
+    final mine = {
+      for (final e in _swipedCards.entries)
+        if (e.value) e.key
+    };
+    if (isGroup) {
+      _tracker.myLikes.addAll(mine);
+      for (final e in saved.likes.entries) {
+        _tally.update(e.key, 0, e.value);
+      }
+      for (final (key, count) in saved.matches) {
+        _tally.matches[key] = count!;
+      }
+      _settleGroup();
+    } else {
+      _tracker.restore(_deckKeys, mine, saved.likes.values.firstOrNull ?? {},
+          [for (final (key, _) in saved.matches) key]);
+    }
+    // The past matches have these, unless they were removed there.
+    _kept = saved.matches.length;
+  }
+
   /// A guest who joins the last room again is the same person.
   TogetherRoomSession.guest({
     required RoomChannelFactory connect,
@@ -342,7 +459,9 @@ class TogetherRoomSession extends ChangeNotifier {
     Set<String> hidden = const {},
     this.catchUpWait = kCatchUpWait,
     this.repeatAfter = kRepeatAfter,
-  })  : _size = 2,
+  })  : _choices = null,
+        _nextPage = null,
+        _size = 2,
         _awayWait = kAwayWait,
         _connect = connect,
         _buildDeck = null,
@@ -375,6 +494,12 @@ class TogetherRoomSession extends ChangeNotifier {
 
   /// Someone else has the guest seat. The session has left the room.
   bool get isFull => _full;
+
+  /// A returning creator found another room under its code, and left it alone.
+  bool get codeTaken => _taken;
+
+  /// The creator ended the room.
+  bool get ended => _ended;
 
   bool get hasPartner => isHost ? _seats.isNotEmpty : _partnerId != null;
 
@@ -503,7 +628,8 @@ class TogetherRoomSession extends ChangeNotifier {
   Future<void> start() async {
     _open();
     if (isHost) {
-      await _build();
+      // A room opened again has its films, and builds once it may send.
+      if (!_hasDeck) await _build();
     } else {
       // Noted from the start: the host gives the seat on the first hello.
       await HiveService.setLastRoom(_code, peerId, joined: false);
@@ -511,6 +637,70 @@ class TogetherRoomSession extends ChangeNotifier {
   }
 
   Future<void> retry() => _build();
+
+  /// The creator's: ends the room for everyone. The record goes first, so a
+  /// send that hangs or an app closed meanwhile cannot bring the room back.
+  Future<void> end({Duration limit = kEndWait}) async {
+    if (!isHost || _ended) return;
+    _ended = true;
+    _repeat?.cancel();
+    _forgetLeaving();
+    await HiveService.clearHostRoom();
+    final channel = _channel;
+    if (channel != null && _subscribed && !_held && !_taken) {
+      try {
+        await channel.send('end', {'peerId': peerId}).timeout(limit);
+      } catch (e) {
+        debugPrint('Room end: $e');
+      }
+    }
+    _close();
+    _changed();
+  }
+
+  /// Nothing is written once the room is ended or left to another, or this
+  /// phone is done with it.
+  bool get _keepsRoom =>
+      isHost && _choices != null && _hasDeck && !_ended && !_taken && !_disposed;
+
+  void _saveRoom() {
+    if (!_keepsRoom) return;
+    // The time stays while it is not known that the room is still ours.
+    if (!_held) _savedAt = DateTime.now();
+    unawaited(HiveService.setHostRoom(jsonEncode({
+      'code': _code,
+      'peerId': peerId,
+      'label': label,
+      'size': _size,
+      'choices': _choices,
+      'savedAt': _savedAt.toIso8601String(),
+      'end': _end,
+      'page': _nextPage?.call() ?? 1,
+      'rev': _rev,
+      'seats': _seats,
+      'versions': _versions,
+      'swiped': _swipedCards,
+      'seen': _seenMatches.toList(),
+      'likes': {
+        for (final seat in _seats)
+          seat: (isGroup ? _tally.likesOf(seat) : _tracker.partnerLikes)
+              .where(_deckKeys.contains)
+              .toList(),
+      },
+      'matches': isGroup
+          ? [for (final e in _groupMatches.entries) [e.key, e.value]]
+          : [for (final key in _tracker.matches) [key, null]],
+    })));
+  }
+
+  void _saveCards() {
+    if (!_keepsRoom) return;
+    unawaited(HiveService.setHostRoomCards(jsonEncode({
+      'code': _code,
+      'peerId': peerId,
+      'cards': [for (final card in _deck) HiveService.cardToJson(card)],
+    })));
+  }
 
   void swipe(MediaItem card, {required bool liked}) {
     _swiped++;
@@ -543,7 +733,9 @@ class TogetherRoomSession extends ChangeNotifier {
   /// The room is told apart by its code and its host, whose ID is new for
   /// every room.
   void _saveProgress() {
-    if (isHost || !_hasDeck) return;
+    // A creator's goes into its room's record.
+    if (isHost) return _saveRoom();
+    if (!_hasDeck) return;
     unawaited(HiveService.setRoomProgress({
       'code': _code,
       'peerId': peerId,
@@ -579,6 +771,8 @@ class TogetherRoomSession extends ChangeNotifier {
 
   @override
   void dispose() {
+    // The time a room left for now is counted from. Nothing, once it is ended.
+    _saveRoom();
     _disposed = true;
     _forgetLeaving();
     _close();
@@ -681,6 +875,7 @@ class TogetherRoomSession extends ChangeNotifier {
 
   void _onPresence(Map<String, String> roles) {
     _roles = roles;
+    if (_held) return _decide(roles);
     if (_newCode) {
       _newCode = false;
       final taken =
@@ -694,6 +889,7 @@ class TogetherRoomSession extends ChangeNotifier {
         _done.clear();
         _stopped.clear();
         _forgetLeaving();
+        _saveCards(); // films built before presence were saved under the old one
         _open();
       }
     }
@@ -703,11 +899,31 @@ class TogetherRoomSession extends ChangeNotifier {
     _changed();
   }
 
+  /// The first presence of a returning creator. Its own ID may still be there
+  /// from before the app was closed, and is not another room.
+  void _decide(Map<String, String> roles) {
+    if (roles.entries.any((e) => e.key != peerId && e.value == 'host')) {
+      _taken = true;
+      _close();
+      _changed();
+      return;
+    }
+    _held = false;
+    // Films before the state, so that matches have their cards.
+    _sendHello();
+    _sendDeck();
+    _sendState();
+    _watchSeats();
+    _maybeBuild();
+    _changed();
+  }
+
   // ─── Sending ─────────────────────────────────────────────────
 
   void _send(String event, Map<String, dynamic> body) {
-    // While not subscribed, the next `subscribed` sends the picture again.
-    if (!_subscribed) return;
+    // While not subscribed, the next `subscribed` sends the picture again. A
+    // held creator sends it once it may: everything goes through here.
+    if (!_subscribed || _held || _ended) return;
     _channel
         ?.send(event, body)
         .catchError((Object e) => debugPrint('Room send: $e'));
@@ -750,6 +966,9 @@ class TogetherRoomSession extends ChangeNotifier {
     if (!repeat && _subscribed) {
       _repeat = Timer(repeatAfter, () => _sendState(repeat: true));
     }
+    // Every other send is followed by a save. A `rev` saved too low would have
+    // guests ignore a creator whose clock was set back.
+    if (repeat && isHost) _saveRoom();
   }
 
   /// A guest's: the creator holds [cards] films. A batch still on its way gets
@@ -769,7 +988,7 @@ class TogetherRoomSession extends ChangeNotifier {
   void _sendDeck() {
     // In a group also with no one seated: an older app must hear it is full.
     if (!_hasDeck || (!isGroup && _seats.isEmpty)) return;
-    _unsent = !_subscribed;
+    _unsent = !_subscribed || _held;
     _send('deck', {
       'peerId': peerId,
       // An app from before groups reads only this, and 'group' is nobody, so
@@ -799,8 +1018,15 @@ class TogetherRoomSession extends ChangeNotifier {
 
   void _onMessage(String event, Map<String, dynamic> body) {
     final from = body['peerId'];
-    if (!_isId(from) || from == peerId) return;
+    if (!_isId(from) || from == peerId || _held || _ended) return;
     switch (event) {
+      case 'end':
+        // Only from the creator this phone knows.
+        if (!isHost && from == _partnerId) {
+          _ended = true;
+          _close();
+          _changed();
+        }
       case 'hello':
         _onHello(from as String, body['role'], body['v']);
       case 'deck':
@@ -822,6 +1048,7 @@ class TogetherRoomSession extends ChangeNotifier {
       if (knows && !_seats.contains(from) && _seats.length < _size - 1) {
         _seats.add(from);
       }
+      if (version is int && _seats.contains(from)) _versions[from] = version;
       _watchSeats();
       _settleGroup();
       // A phone with no place gets the deck too: it names who has one.
@@ -1076,6 +1303,7 @@ class TogetherRoomSession extends ChangeNotifier {
       _lefts.clear();
       _tracker.addToDeck(_deckKeys);
       _settleGroup();
+      _saveCards();
       _sendDeck();
       _sendState();
     } catch (e) {
@@ -1091,6 +1319,7 @@ class TogetherRoomSession extends ChangeNotifier {
 
   void _changed() {
     _keepMatches();
+    _saveRoom();
     if (!_disposed) notifyListeners();
   }
 

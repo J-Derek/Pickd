@@ -293,6 +293,17 @@ void main() {
       expect(tmdb.discovers.first['watch_region'], 'KE');
     });
 
+    test('a room opened again carries on at its page', () async {
+      DiscoveryService.clearCache();
+      tmdb.discovers.clear();
+      final reported = <int>[];
+      final builder = roomDeckBuilder(choices, () => const {},
+          page: 3, onPage: reported.add);
+      await builder(const {});
+      expect(tmdb.discovers.first['page'], 3);
+      expect(reported.first, 4);
+    });
+
     test('tries later pages before saying there is nothing more', () async {
       TmdbService.useClient(
           Dio()..httpClientAdapter = _EmptyFirstPage(tmdb));

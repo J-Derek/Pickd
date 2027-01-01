@@ -516,6 +516,31 @@ class HiveService {
     }
   }
 
+  // ─── A creator's room, to come back to ───────────────────────
+  // Two records, so that a swipe does not encode the films again. Both are in
+  // the preferences, so signing out ends the room.
+  static String? _pref(String key) =>
+      Hive.isBoxOpen(_prefsBoxName)
+          ? Hive.box<String>(_prefsBoxName).get(key)
+          : null;
+
+  static Future<void> _setPref(String key, String value) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    await Hive.box<String>(_prefsBoxName).put(key, value);
+  }
+
+  static String? getHostRoom() => _pref('hostRoom');
+  static String? getHostRoomCards() => _pref('hostRoomCards');
+  static Future<void> setHostRoom(String room) => _setPref('hostRoom', room);
+  static Future<void> setHostRoomCards(String cards) =>
+      _setPref('hostRoomCards', cards);
+
+  static Future<void> clearHostRoom() async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    await Hive.box<String>(_prefsBoxName)
+        .deleteAll(['hostRoom', 'hostRoomCards']);
+  }
+
   // ─── Update Checker Preferences ──────────────────────────────
   static bool get isPrefsOpen => Hive.isBoxOpen(_prefsBoxName);
 
