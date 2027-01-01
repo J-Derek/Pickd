@@ -1,14 +1,10 @@
 package com.pickd.pickd
 
 import android.content.Context
-import android.content.Intent
 import android.media.AudioManager
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
-import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -17,12 +13,20 @@ import kotlin.math.roundToInt
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.pickd.pickd/player_controls"
+    private val installer by lazy { ApkInstaller(this) }
+
+    override fun onDestroy() {
+        installer.close()
+        super.onDestroy()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Sentry labels crash reports with the ID it keeps in this file. One
         // value for every phone identifies none of them.
         runCatching { File(filesDir, "INSTALLATION").writeText("anonymous") }
         super.onCreate(savedInstanceState)
+        // Not when Android is restoring the app, as an install may be waiting.
+        if (savedInstanceState == null) installer.cleanUp()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -83,58 +87,7 @@ class MainActivity : FlutterActivity() {
                         result.success(cacheDir.absolutePath)
                     }
 
-                    "canRequestPackageInstalls" -> {
-                        val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-                            packageManager.canRequestPackageInstalls()
-                        result.success(allowed)
-                    }
-
-                    "openInstallPermissionSettings" -> {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            val permIntent = Intent(
-                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.parse("package:$packageName"),
-                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            startActivity(permIntent)
-                        }
-                        result.success(null)
-                    }
-
-                    "installApk" -> {
-                        val path = call.argument<String>("path")
-                        if (path.isNullOrBlank()) {
-                            result.success("error")
-                            return@setMethodCallHandler
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                            !packageManager.canRequestPackageInstalls()
-                        ) {
-                            val permIntent = Intent(
-                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.parse("package:$packageName"),
-                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            startActivity(permIntent)
-                            result.success("permission_needed")
-                            return@setMethodCallHandler
-                        }
-                        val file = File(path)
-                        val uri = FileProvider.getUriForFile(
-                            this,
-                            "$packageName.fileprovider",
-                            file,
-                        )
-                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(uri, "application/vnd.android.package-archive")
-                            addFlags(
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                    Intent.FLAG_ACTIVITY_NEW_TASK,
-                            )
-                        }
-                        startActivity(intent)
-                        result.success("started")
-                    }
-
-                    else -> result.notImplemented()
+                    else -> if (!installer.handle(call, result)) result.notImplemented()
                 }
             }
     }

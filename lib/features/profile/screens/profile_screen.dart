@@ -211,6 +211,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   _row(LucideIcons.download, 'Check for updates',
                       _checkForUpdates),
                   const Divider(height: 1, color: AppTheme.line),
+                  SwitchListTile(
+                    secondary: const Icon(LucideIcons.flaskConical,
+                        size: 20, color: AppTheme.textSecondary),
+                    title: Text('Beta updates',
+                        style: AppTheme.text(15,
+                            weight: 600, color: AppTheme.textPrimary)),
+                    subtitle: Text('Get test versions early',
+                        style:
+                            AppTheme.text(12, color: AppTheme.textSecondary)),
+                    value: HiveService.getBetaUpdates(),
+                    onChanged: (on) async {
+                      await HiveService.setBetaUpdates(on);
+                      if (mounted) setState(() {});
+                    },
+                  ),
+                  const Divider(height: 1, color: AppTheme.line),
                   _row(LucideIcons.rotateCcw, 'Reset recommendations',
                       _resetHistory),
                   if (!isGuest) ...[

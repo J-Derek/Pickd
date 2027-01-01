@@ -330,6 +330,17 @@ class HiveService {
   // ─── Update Checker Preferences ──────────────────────────────
   static bool get isPrefsOpen => Hive.isBoxOpen(_prefsBoxName);
 
+  static bool getBetaUpdates() {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return false;
+    return Hive.box<String>(_prefsBoxName).get('betaUpdates') == 'true';
+  }
+
+  static Future<void> setBetaUpdates(bool value) async {
+    if (!Hive.isBoxOpen(_prefsBoxName)) return;
+    await Hive.box<String>(_prefsBoxName)
+        .put('betaUpdates', value ? 'true' : 'false');
+  }
+
   static DateTime? getLastUpdateCheckAt() {
     if (!Hive.isBoxOpen(_prefsBoxName)) return null;
     final raw = Hive.box<String>(_prefsBoxName).get('lastUpdateCheckAt');
