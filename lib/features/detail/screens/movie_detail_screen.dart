@@ -1175,7 +1175,8 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                       _personUrl(person.name, id: person.id)),
                   haptic: TapHaptic.selection,
                   child: SizedBox(
-                    width: 92,
+                    // Wider with large text, so a surname stays in one piece.
+                    width: MediaQuery.textScalerOf(context).scale(92),
                     child: Column(
                       children: [
                         Container(
