@@ -1343,10 +1343,11 @@ void main() {
 
     test('a group counts who is still swiping, and guests hear it', () async {
       final [h, a, b] = await room(3);
-      expect(a.others.swiping, 3);
+      expect(a.others.swiping, 2); // itself left out
       await swipeTo(a, 20);
-      expect(h.others.swiping, 2);
-      expect(b.others.swiping, 2);
+      // Each counts the others, never itself.
+      expect(h.others.swiping, 1);
+      expect(b.others.swiping, 1);
       expect(a.others.swiping, 2);
 
       hub.reorder = true;
@@ -1380,12 +1381,74 @@ void main() {
       expect(a.others, done);
     });
 
-    test('a group with a place still empty is not all done', () async {
-      final people = await room(3);
-      // The third never came.
-      channelOf(people.removeLast()).disconnect();
+    test('a room with a place never taken can still be all done', () async {
+      final h = TogetherRoomSession.host(
+          connect: hub.connect,
+          buildDeck: (shown) async => shown.isEmpty ? [_card(1)] : [],
+          code: 'ABCD',
+          size: 3);
+      sessions.add(h);
+      await h.start();
       await settle();
-      expect(people.first.others.allDone, isFalse);
+      final only = await guest();
+      await swipeTo(h, 1);
+      await swipeTo(only, 1);
+      expect(h.others, done);
+      expect(only.others, done);
+    });
+
+    test('a lost answer does not leave a guest counting itself', () async {
+      final [h, a, b] = await room(3);
+      await swipeTo(h, 20);
+      await swipeTo(a, 20);
+      // The creator's answer to b's last card never arrives.
+      hub.lose = (to, event, _) => to == b.peerId && event == 'state';
+      await swipeTo(b, 20);
+      expect(b.others.swiping, 0);
+      expect(b.others.away, 0);
+    });
+
+    test('a creator that reconnects calls nobody away who is there', () async {
+      final [h, a, b] = await room(3);
+      await swipeTo(h, 20);
+      channelOf(h).disconnect();
+      await settle();
+      hub.sent.clear();
+      channelOf(h).reconnect();
+      await settle();
+      final states = [
+        for (final m in hub.sent)
+          if (m.$1 == h.peerId && m.$2 == 'state') m.$3['group'] as Map
+      ];
+      expect(states, isNotEmpty);
+      expect([for (final g in states) g['away']], everyElement(isEmpty));
+      expect(a.others.away, 0);
+      expect(b.others.swiping, 1);
+    });
+
+    test('a beta 6 creator of a group is said nothing of', () async {
+      final old = await stranger();
+      old.role = 'host';
+      final g = await guest();
+      await say(old, 'deck', {
+        'peerId': 'STRANGER',
+        'guestId': 'group',
+        'size': 3,
+        'guestIds': [g.peerId],
+        'label': '',
+        'end': true,
+        'cards': [HiveService.cardToJson(_card(1))],
+      });
+      await say(old, 'state', {
+        'peerId': 'STRANGER',
+        'rev': DateTime.now().millisecondsSinceEpoch + 100000,
+        'likes': <String>[],
+        'matches': <String>[],
+        'left': 1,
+        'group': {'of': 2, 'full': {}, 'closest': {}},
+      });
+      expect(g.isGroup, isTrue);
+      expect(g.others, unknown);
     });
 
     test('a beta 6 guest is said nothing of', () async {
@@ -1442,7 +1505,7 @@ void main() {
       hub.syncPresence('ABCD');
       await settle();
       await oldState(old);
-      expect(big.others, (swiping: 2, away: 0, allDone: false));
+      expect(big.others, (swiping: 1, away: 0, allDone: false));
       await swipeTo(newer, 20);
       await swipeTo(big, 20);
       expect(big.others.allDone, isFalse);

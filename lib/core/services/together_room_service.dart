@@ -173,7 +173,11 @@ typedef RoomChannelFactory = RoomChannel Function(String code, String peerId);
 /// many left the room with cards to go, and whether all have finished.
 typedef RoomOthers = ({int swiping, int away, bool allDone});
 
-const RoomOthers _nothingKnown = (swiping: 0, away: 0, allDone: false);
+/// The same for a group by peer ID, as the creator sends it, so that each phone
+/// can leave itself out.
+typedef _GroupCards = ({List<String> swiping, List<String> away, bool allDone});
+
+const _GroupCards _noCards = (swiping: [], away: [], allDone: false);
 
 const _events = ['hello', 'deck', 'state'];
 
@@ -279,8 +283,8 @@ class TogetherRoomSession extends ChangeNotifier {
   // not say when they finish, so they are never in here.
   final Map<String, bool> _done = {};
   bool _saidDone = false; // what this phone last said of itself
-  RoomOthers? _told; // the creator's of a group: the counts it last sent
-  RoomOthers _hostCounts = _nothingKnown; // a group guest's
+  _GroupCards? _told; // the creator's of a group: what it last sent
+  _GroupCards _hostCards = _noCards; // a group guest's
   final _tally = TogetherGroupTally(); // the host's, in a group
   Map<String, int> _groupMatches = {};
   Map<String, int> _closest = {};
@@ -403,7 +407,14 @@ class TogetherRoomSession extends ChangeNotifier {
 
   /// The others in the room. Nothing is claimed of a phone that does not say.
   RoomOthers get others {
-    if (isGroup) return isHost ? _counts() : _hostCounts;
+    if (isGroup) {
+      final cards = isHost ? _groupCards() : _hostCards;
+      return (
+        swiping: cards.swiping.where((id) => id != peerId).length,
+        away: cards.away.where((id) => id != peerId).length,
+        allDone: cards.allDone,
+      );
+    }
     final id = isHost ? _seats.firstOrNull : _partnerId;
     final done = _done[id];
     final here = _roles.containsKey(id);
@@ -414,28 +425,42 @@ class TogetherRoomSession extends ChangeNotifier {
     );
   }
 
-  /// The creator's count of a group. Someone who stopped counting is left out.
-  RoomOthers _counts() {
-    var swiping = left > 0 ? 1 : 0, away = 0, unknown = 0;
+  /// The creator's picture of a group. Someone who stopped counting is left
+  /// out.
+  _GroupCards _groupCards() {
+    // Just reconnected, before presence: nobody can be told apart from gone.
+    if (_roles.isEmpty) return _told ?? _noCards;
+    final swiping = [if (left > 0) peerId];
+    final away = <String>[];
+    var unknown = false;
     for (final seat in _seats) {
       if (_stopped.contains(seat)) continue;
       final done = _done[seat];
       if (done == null) {
-        unknown++;
+        unknown = true;
       } else if (!done) {
-        _roles.containsKey(seat) ? swiping++ : away++;
+        (_roles.containsKey(seat) ? swiping : away).add(seat);
       }
     }
     return (
       swiping: swiping,
       away: away,
-      allDone: allSeated && swiping + away + unknown == 0,
+      allDone: !unknown && swiping.isEmpty && away.isEmpty,
     );
   }
 
-  /// A creator of a group speaks up when its counts changed, and only then.
-  void _tellCounts() {
-    if (isHost && isGroup && _counts() != _told) _sendState();
+  /// A creator of a group speaks up when this changed, and only then.
+  void _tellCards() {
+    final told = _told;
+    final now = _groupCards();
+    if (isHost &&
+        isGroup &&
+        (told == null ||
+            !listEquals(now.swiping, told.swiping) ||
+            !listEquals(now.away, told.away) ||
+            now.allDone != told.allDone)) {
+      _sendState();
+    }
   }
 
   List<MediaItem> get matches {
@@ -673,7 +698,7 @@ class TogetherRoomSession extends ChangeNotifier {
     }
     _watchSeats();
     // Someone gone is no longer swiping.
-    _tellCounts();
+    _tellCards();
     _changed();
   }
 
@@ -699,7 +724,7 @@ class TogetherRoomSession extends ChangeNotifier {
     if (!_hasDeck) return;
     _rev = max(DateTime.now().millisecondsSinceEpoch, _rev + 1);
     _saidDone = left == 0;
-    final counts = isGroup && isHost ? _told = _counts() : null;
+    final swipers = isGroup && isHost ? _told = _groupCards() : null;
     _send('state', {
       'peerId': peerId,
       'rev': _rev,
@@ -715,9 +740,9 @@ class TogetherRoomSession extends ChangeNotifier {
           'of': _counted,
           'full': _groupMatches,
           'closest': _closest,
-          'swiping': counts!.swiping,
-          'away': counts.away,
-          'allDone': counts.allDone,
+          'swiping': swipers!.swiping,
+          'away': swipers.away,
+          'allDone': swipers.allDone,
         },
     });
     _repeat?.cancel();
@@ -909,7 +934,7 @@ class TogetherRoomSession extends ChangeNotifier {
     if (_applyState(body)) {
       _sendState();
     } else {
-      _tellCounts();
+      _tellCards();
     }
     _maybeBuild();
     _changed();
@@ -956,15 +981,11 @@ class TogetherRoomSession extends ChangeNotifier {
       }
       _closest = near;
       // A creator before beta 7 sends none of these.
-      final swiping = group['swiping'];
-      final away = group['away'];
-      _hostCounts = swiping is int &&
-              away is int &&
-              swiping >= 0 &&
-              away >= 0 &&
-              swiping + away <= kMaxRoomSize
+      final swiping = _parseIds(group['swiping']);
+      final away = _parseIds(group['away']);
+      _hostCards = swiping != null && away != null
           ? (swiping: swiping, away: away, allDone: group['allDone'] == true)
-          : _nothingKnown;
+          : _noCards;
       return false;
     }
     _lefts[from] = body['left'] as int;
@@ -981,6 +1002,11 @@ class TogetherRoomSession extends ChangeNotifier {
         (e.value as int) > 0 &&
         (e.value as int) <= kMaxRoomSize);
     return ok ? Map<String, int>.from(value) : null;
+  }
+
+  static List<String>? _parseIds(Object? value) {
+    if (value is! List || value.length > kMaxRoomSize) return null;
+    return value.every(_isId) ? value.cast<String>().toList() : null;
   }
 
   static Set<String>? _parseKeys(Object? value) {

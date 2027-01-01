@@ -702,6 +702,45 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a guest back to six matches gets one message', (tester) async {
+    smallPhone(tester);
+    final host = TogetherRoomSession.host(
+        connect: hub.connect,
+        buildDeck: _Films().make((
+          filter: MediaFilter.both,
+          moodIds: const [],
+          providerIds: const [],
+          watchRegion: 'US',
+          shortRuntimeOnly: false,
+        ), () => {}),
+        code: 'ABCD');
+    await host.start();
+    await tester.pumpWidget(phone(_Films()));
+    await settle(tester);
+    await join(tester, 'ABCD');
+    for (var i = 0; i < 6; i++) {
+      await tap(tester, label('Like'));
+    }
+    final mine = hub.channels.last;
+    mine.disconnect();
+    await settle(tester);
+    for (var id = 1; id <= 6; id++) {
+      host.swipe(_film(id), liked: true);
+    }
+    await settle(tester);
+    mine.reconnect();
+    await settle(tester);
+    expect(find.text('6 new matches'), findsOneWidget);
+    expect(find.byType(TogetherMatchSheet), findsNothing);
+    await tap(tester, find.text('Keep swiping'));
+    expect(find.byType(TogetherNewMatchesSheet), findsNothing);
+    expect(find.byType(TogetherMatchSheet), findsNothing);
+    expect(find.text('Matches (6)'), findsOneWidget);
+    await close(tester);
+    host.dispose();
+    await tester.pump(kRepeatAfter);
+  });
+
   testWidgets('a dropped connection keeps the deck, and Undo still works',
       (tester) async {
     smallPhone(tester);
