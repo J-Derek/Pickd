@@ -98,6 +98,8 @@ class DiscoveryService {
   /// [history], [providerIds], [watchRegion] and [shortRuntimeOnly] stand in for
   /// this phone's saved ones, which are used when they are left out. A Pick
   /// Together room passes its own, with an empty history.
+  ///
+  /// Rows of this phone from before [tasteSince], the last Reset, teach nothing.
   static Future<List<MediaItem>> buildDeck({
     required List<int> tasteSeedMovieIds,
     required List<int> tasteSeedTvIds,
@@ -112,18 +114,27 @@ class DiscoveryService {
     List<int>? providerIds,
     String? watchRegion,
     bool? shortRuntimeOnly,
+    DateTime? tasteSince,
   }) async {
     final profile = HiveService.getProfile();
     final swipes = history ?? HiveService.getSwipeHistoryList();
+    final taught = [
+      for (final r in swipes)
+        if (tasteSince == null ||
+            (DateTime.tryParse('${r['timestamp']}')?.isAfter(tasteSince) ??
+                false))
+          r,
+    ];
     // This phone's own swipes win over the account's copy of the same title.
-    final own = {for (final r in swipes) '${r['mediaType']}_${r['id']}'};
+    final own = {for (final r in taught) '${r['mediaType']}_${r['id']}'};
     final rows = [
-      ...swipes,
+      ...taught,
       for (final r in accountRows)
         if (!own.contains('${r['mediaType']}_${r['id']}')) r,
     ];
     final seedTitles = <String, String>{
-      for (final r in rows)
+      // A favourite keeps its name even when its old swipe no longer teaches.
+      for (final r in [...swipes, ...rows])
         if (r['title'] is String && (r['title'] as String).isNotEmpty)
           '${r['mediaType']}_${r['id']}': r['title'] as String,
     };

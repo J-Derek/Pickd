@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/config/app_theme.dart';
@@ -237,6 +238,15 @@ class _FiltersSheetState extends State<FiltersSheet> {
                     title: const Text('Include films from 1990 and older'),
                     value: _allowOld,
                     onChanged: (v) => setState(() => _allowOld = v),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Your favorites'),
+                    trailing: const Icon(Icons.chevron_right_rounded,
+                        size: 20, color: AppTheme.textMuted),
+                    // Saved on its own: the choices here stay as they are.
+                    onTap: () =>
+                        context.push('/onboarding/taste', extra: true),
                   ),
                 ],
               ),

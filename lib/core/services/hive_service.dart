@@ -213,7 +213,8 @@ class HiveService {
     await _recentSearchesBox.clear();
   }
 
-  static Future<void> clearAllUserData() async {
+  /// [userId] is the account signing out, whose reset must be remembered.
+  static Future<void> clearAllUserData({String? userId}) async {
     await _profileBox.clear();
     await _swipeHistoryBox.clear();
     _read.clear();
@@ -221,22 +222,53 @@ class HiveService {
     // or we can clear them too if required. We will clear them.
     await _recentSearchesBox.clear();
     if (Hive.isBoxOpen(_prefsBoxName)) {
-      await Hive.box<String>(_prefsBoxName).clear();
+      // Each account's reset stays, or its older likes would count again.
+      final resetAt = userId == null ? null : getTasteResetAt(userId);
+      if (resetAt != null) await setTasteResetAt(userId, resetAt);
+      final box = Hive.box<String>(_prefsBoxName);
+      await box.deleteAll([
+        for (final key in box.keys)
+          if (!'$key'.startsWith('tasteResetAt_')) key,
+      ]);
     }
   }
 
   // ─── Reset recommendations ───────────────────────────────────
-  /// When this account last pressed Reset recommendations on this phone.
-  static DateTime? getTasteResetAt(String userId) {
+  /// When Reset recommendations was last pressed on this phone: by a guest, or
+  /// by the account [userId]. The later of the two counts, so a guest's reset
+  /// follows them into their account.
+  static DateTime? getTasteResetAt([String? userId]) {
     if (!Hive.isBoxOpen(_prefsBoxName)) return null;
-    return DateTime.tryParse(
-        Hive.box<String>(_prefsBoxName).get('tasteResetAt_$userId') ?? '');
+    final box = Hive.box<String>(_prefsBoxName);
+    DateTime? at(String key) => DateTime.tryParse(box.get(key) ?? '');
+    final guest = at('tasteResetAt');
+    final account = userId == null ? null : at('tasteResetAt_$userId');
+    if (guest == null) return account;
+    return account != null && account.isAfter(guest) ? account : guest;
   }
 
-  static Future<void> setTasteResetAt(String userId, DateTime time) async {
+  /// A null [userId] is a guest.
+  static Future<void> setTasteResetAt(String? userId, DateTime time) async {
     if (!Hive.isBoxOpen(_prefsBoxName)) return;
-    await Hive.box<String>(_prefsBoxName)
-        .put('tasteResetAt_$userId', time.toUtc().toIso8601String());
+    await Hive.box<String>(_prefsBoxName).put(
+        userId == null ? 'tasteResetAt' : 'tasteResetAt_$userId',
+        time.toUtc().toIso8601String());
+  }
+
+  /// Reset: forgets what was skipped. Saved and watched titles stay.
+  static Future<void> removeSkips() async {
+    await _swipeHistoryBox.deleteAll([
+      for (final key in _swipeHistoryBox.keys)
+        if (_isSkip(_swipeHistoryBox.get(key)!)) key,
+    ]);
+  }
+
+  static bool _isSkip(String value) {
+    try {
+      return (jsonDecode(value) as Map<String, dynamic>)['action'] == 'skip';
+    } catch (_) {
+      return false;
+    }
   }
 
   // ─── Watchable Tonight Preferences ───────────────────────────

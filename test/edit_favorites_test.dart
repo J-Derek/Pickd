@@ -18,7 +18,7 @@ import 'package:pickd/features/profile/screens/profile_screen.dart';
 
 import 'support/fake_tmdb.dart';
 
-/// "Edit" beside YOUR TOP 3 changes the favourites and nothing else.
+/// "Edit" beside YOUR TASTE changes the favourites and nothing else.
 void main() {
   setUpAll(() async {
     Hive.registerAdapter(UserProfileModelAdapter());
@@ -79,7 +79,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('Back'));
     await settle(tester);
-    expect(find.text('YOUR TOP 3'), findsOneWidget);
+    expect(find.text('YOUR TASTE'), findsOneWidget);
     expect(HiveService.getProfile().tasteSeedMovieIds, [1, 2, 3]);
 
     await tester.tap(find.text('Edit'));
@@ -91,7 +91,7 @@ void main() {
     await settle(tester);
 
     final profile = HiveService.getProfile();
-    expect(find.text('YOUR TOP 3'), findsOneWidget);
+    expect(find.text('YOUR TASTE'), findsOneWidget);
     expect(profile.tasteSeedMovieIds, [2, 3]);
     expect(profile.tasteSeedTvIds, [999]);
     expect(profile.selectedMoodIds, ['18']);

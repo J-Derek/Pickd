@@ -66,7 +66,7 @@ class SupabaseAuthService {
   }
 
   Future<void> signOut() async {
-    await HiveService.clearAllUserData();
+    await HiveService.clearAllUserData(userId: _supabase.auth.currentUser?.id);
     await _supabase.auth.signOut();
   }
 }

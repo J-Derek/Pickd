@@ -92,12 +92,12 @@ void main() {
       expect(learnedFrom(7), isTrue);
     });
 
-    test('is forgotten on sign-out', () async {
+    test('is remembered after sign-out', () async {
       final db = FakeAccountDb([FakeAccountDb.row(7, past)]);
       app(db).read(swipeDeckProvider.notifier).forgetAccountTaste();
-      await HiveService.clearAllUserData();
+      await HiveService.clearAllUserData(userId: 'a');
       await app(db).read(swipeDeckProvider.notifier).loadDeck();
-      expect(learnedFrom(7), isTrue);
+      expect(learnedFrom(7), isFalse);
     });
   });
 }
