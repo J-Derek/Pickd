@@ -299,7 +299,11 @@ class TmdbService {
     try {
       final response = await _dio.get(
         '/movie/$movieId',
-        queryParameters: {'language': 'en-US'},
+        // The age rating comes along, without a request of its own.
+        queryParameters: {
+          'language': 'en-US',
+          'append_to_response': 'release_dates',
+        },
       );
       return MovieModel.fromJson(response.data as Map<String, dynamic>);
     } catch (e) {
@@ -312,7 +316,10 @@ class TmdbService {
     try {
       final response = await _dio.get(
         '/tv/$seriesId',
-        queryParameters: {'language': 'en-US'},
+        queryParameters: {
+          'language': 'en-US',
+          'append_to_response': 'content_ratings',
+        },
       );
       return TvModel.fromJson(response.data as Map<String, dynamic>);
     } catch (e) {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import '../config/mood_config.dart';
+import '../models/age_rating.dart';
 import '../models/media_item.dart';
 
 /// Rating, year and a few extra facts on one wrapping line.
@@ -59,6 +60,25 @@ class MediaMeta extends StatelessWidget {
           if (item.voteAverage > 0 || i > 0) Text('·', style: dotStyle),
           Text(parts[i], style: style),
         ],
+        if (item.certification case final rating?)
+          Semantics(
+            container: true,
+            label: [
+              'Age rating $rating',
+              if (kAgeRatingMeanings[rating] case final meaning?) meaning,
+            ].join(', '),
+            excludeSemantics: true,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: AppTheme.lineStrong),
+              ),
+              child: Text(rating,
+                  style: AppTheme.text(12,
+                      weight: 700, color: AppTheme.textSecondary)),
+            ),
+          ),
       ],
     );
   }

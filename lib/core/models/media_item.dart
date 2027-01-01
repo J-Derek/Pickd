@@ -107,6 +107,12 @@ sealed class MediaItem {
         TvItem(:final show) => show.firstAirDate,
       };
 
+  /// TMDB's US age rating, such as PG-13 or TV-MA. Only the details have it.
+  String? get certification => switch (this) {
+        MovieItem(:final movie) => movie.certification,
+        TvItem(:final show) => show.certification,
+      };
+
   /// True if this item is a TV series.
   bool get isTv => this is TvItem;
 
