@@ -2,6 +2,10 @@
 -- SUPABASE BACKEND SCHEMA FOR PICKD V1.1
 -- ==========================================
 
+-- Delete my account: the function is in delete_my_account.sql. Run that file on
+-- its own. Do not re-run this one on a live project: it starts by dropping the
+-- tables.
+
 -- 0. TEARDOWN EXISTING SCHEMA
 -- WARNING: This deletes existing data to start fresh. Remove these 3 lines if you want to preserve data.
 DROP TABLE IF EXISTS public.watchlists CASCADE;

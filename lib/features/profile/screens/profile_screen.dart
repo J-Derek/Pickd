@@ -20,6 +20,7 @@ import '../../../core/widgets/update_dialog.dart';
 import '../../swipe/providers/swipe_provider.dart';
 import '../../watchlist/providers/watched_vault_provider.dart';
 import '../../watchlist/providers/watchlist_provider.dart';
+import 'delete_account_dialog.dart';
 import 'profile_sheets.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -227,6 +228,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     _row(LucideIcons.logOut, 'Sign out', _signOut,
                         destructive: true),
                   ],
+                  const Divider(height: 1, color: AppTheme.line),
+                  _row(
+                      LucideIcons.trash2,
+                      isGuest ? 'Delete my data' : 'Delete my account',
+                      () => showDialog<void>(
+                            context: context,
+                            barrierDismissible: false,
+                            builder: (_) =>
+                                DeleteAccountDialog(isGuest: isGuest),
+                          ),
+                      destructive: true),
                 ],
               ),
             ),

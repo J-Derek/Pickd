@@ -12,6 +12,8 @@
 
 **In progress:** item 18, new fonts, on `feature/new-fonts`.
 
+**Built, not merged:** item 15, delete my account (branch `feature/delete-account`, not merged): Profile row, SQL function in `supabase/delete_my_account.sql` (not run, so the button fails safely until it is), web page text in `docs/delete-account-page.md` (address still a placeholder). When past matches is merged, call `clearPastMatches()` in `HiveService.deleteAllData()`.
+
 **1 January 2027: beta 6 is published** as the pre-release `v2.0.0-beta.6`, built from `5c1d596` on `release/beta-6` (sha256 `fccae3ec...f7617e`, 45,623,844 bytes, signer as beta 5). It holds the three phone fixes and step 4b, all merged on `fix/beta-6-phone`, which is not yet in `dev`. 482 tests pass. The fixes are not yet tried on a phone. Next: phone test and lag measurement, merge into `dev`, then the in-app updates in the tasks document.
 
 **28 December, beta 6 step 4b (branch `fix/details-slide`, not merged, not tried on a phone):** a details page now slides in with only what it was given. The requests' answers, the wide still and the glow arrive in one update when the slide ends.
