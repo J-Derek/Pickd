@@ -643,8 +643,10 @@ class TogetherRoomSession extends ChangeNotifier {
   /// One match for everyone. The creator's phone chooses; a guest's only asks,
   /// in its state, so that a lost request is sent again.
   void pickForUs() {
+    // One this phone has not shown yet is answer enough.
+    if (newPick != null) return;
     if (isHost) {
-      if (newPick != null || !_choose(0)) return;
+      if (!_choose(0)) return;
     } else {
       if (!_subscribed || !partnerHere || !canDecide || matches.length < 2) {
         return;

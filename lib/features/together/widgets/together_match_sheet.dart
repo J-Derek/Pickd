@@ -228,6 +228,8 @@ class TogetherMatchesSheet extends StatelessWidget {
       shrinkWrap: true,
       children: [
         heading('Matches'),
+        // Above the matches: below a long list nobody would find it.
+        ...decide(),
         const SizedBox(height: 8),
         if (matches.isEmpty)
           Padding(
@@ -253,7 +255,6 @@ class TogetherMatchesSheet extends StatelessWidget {
           for (final (item, count) in closest)
             row(item, '$count of ${room.counted} want this'),
         ],
-        ...decide(),
         const SizedBox(height: 12),
       ],
     );

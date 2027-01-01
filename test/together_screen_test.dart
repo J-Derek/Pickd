@@ -990,6 +990,93 @@ void main() {
     await close(tester);
   });
 
+  /// A creator without a screen, and this phone as its guest with films 1 and
+  /// 2 matched.
+  Future<TogetherRoomSession> joinedWithTwo(WidgetTester tester) async {
+    final host = TogetherRoomSession.host(
+        connect: hub.connect,
+        buildDeck: _Films().make((
+          filter: MediaFilter.both,
+          moodIds: const [],
+          providerIds: const [],
+          watchRegion: 'US',
+          shortRuntimeOnly: false,
+        ), () => {}),
+        code: 'ABCD');
+    addTearDown(host.dispose);
+    await host.start();
+    await tester.pumpWidget(phone(_Films()));
+    await settle(tester);
+    await join(tester, 'ABCD');
+    for (final id in [1, 2]) {
+      await friendLikes(tester, host, id);
+      await tap(tester, label('Like'));
+      await tap(tester, find.text('Keep swiping'));
+    }
+    return host;
+  }
+
+  testWidgets('closing the list takes the request back', (tester) async {
+    final host = await joinedWithTwo(tester);
+    await tap(tester, find.text('Matches (2)'));
+    hub.lose = (to, event, body) => body.containsKey('ask');
+    await tap(tester, find.text('Pick for us'));
+    expect(find.text("Asking the creator's phone…"), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10)); // outside the list
+    await settle(tester);
+    expect(find.text('Matches'), findsNothing);
+
+    hub.lose = null;
+    final creator =
+        hub.channels.firstWhere((c) => c.peerId == host.peerId);
+    creator.disconnect();
+    await settle(tester);
+    creator.online = true;
+    creator.onStatus?.call(true);
+    await creator.track({'role': 'host'});
+    await settle(tester);
+    expect(host.newPick, isNull);
+    expect(find.text('PICK FOR US'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('with the creator away the guest is told, and has no button',
+      (tester) async {
+    final host = await joinedWithTwo(tester);
+    hub.channels.firstWhere((c) => c.peerId == host.peerId).disconnect();
+    await settle(tester);
+    await tap(tester, find.text('Matches (2)'));
+    expect(find.textContaining('The creator is out of the room'),
+        findsOneWidget);
+    expect(find.text('Pick for us'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('an older app in the room is named as the reason',
+      (tester) async {
+    final code = await create(tester, _Films());
+    final old = hub.connect(code, 'OLD') as FakeRoomChannel;
+    old.online = true;
+    await old.track({'role': 'guest'});
+    await old.send('hello', {'peerId': 'OLD', 'role': 'guest', 'v': 2});
+    await settle(tester);
+    for (final _ in [1, 2]) {
+      await tap(tester, label('Like'));
+    }
+    await old.send('state', {
+      'peerId': 'OLD',
+      'rev': 1,
+      'likes': ['movie_1', 'movie_2'],
+      'matches': <String>[],
+      'left': 5,
+    });
+    await settle(tester);
+    await tap(tester, find.text('See matches'));
+    expect(find.textContaining('needs the latest Pickd'), findsOneWidget);
+    expect(find.text('Pick for us'), findsNothing);
+    await close(tester);
+  });
+
   testWidgets('a dropped connection keeps the deck, and Undo still works',
       (tester) async {
     smallPhone(tester);

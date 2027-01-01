@@ -235,6 +235,74 @@ void main() {
     });
   }
 
+  for (final size in [2, 3]) {
+    test('a pick without its card waits for the deck, room of $size',
+        () async {
+      final c = hub.connect('ABCD', 'HOST') as FakeRoomChannel;
+      c.online = true;
+      await c.track({'role': 'host'});
+      final g = await guest();
+      Future<void> deck(int films) async {
+        await c.send('deck', {
+          'peerId': 'HOST',
+          'guestId': size == 2 ? g.peerId : 'group',
+          'size': size,
+          'guestIds': [g.peerId],
+          'label': '',
+          'end': false,
+          'cards': [
+            for (var id = 1; id <= films; id++)
+              HiveService.cardToJson(_card(id))
+          ],
+        });
+        await settle();
+      }
+
+      Future<void> state(int rev) async {
+        const keys = ['movie_1', 'movie_2', 'movie_3'];
+        await c.send('state', {
+          'peerId': 'HOST',
+          'rev': rev,
+          'likes': keys,
+          'matches': keys,
+          'left': 0,
+          'decide': true,
+          'pick': {'n': 5, 'key': 'movie_3'},
+          if (size > 2)
+            'group': {
+              'of': 2,
+              'full': {for (final k in keys) k: 2},
+              'closest': {},
+            },
+        });
+        await settle();
+      }
+
+      await deck(2);
+      for (final card in g.cards) {
+        g.swipe(card, liked: true);
+      }
+      await state(1);
+      expect(g.matches, hasLength(2));
+      expect(g.newPick, isNull);
+      await deck(3);
+      await state(2);
+      expect(g.newPick?.mediaKey, 'movie_3');
+      g.sawPick();
+      await state(3);
+      expect(g.newPick, isNull);
+    });
+  }
+
+  test('a tap while a pick is unshown asks for nothing', () async {
+    final [h, g] = await room(2);
+    await ask(h);
+    final first = number();
+    await ask(g);
+    expect(g.asking, isFalse);
+    expect(number(), first);
+  });
+
   test('nothing from one match', () async {
     final people = await room(2, likes: 1);
     await ask(people.first);
@@ -365,6 +433,8 @@ void main() {
     final first = number();
     // As a force-stop that lost the pick: the creator knows none.
     sessions.remove(h);
+    h.dispose();
+    await settle();
     final saved = record()
       ..remove('pick')
       ..remove('pickSeen');
