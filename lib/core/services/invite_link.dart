@@ -19,10 +19,13 @@ bool isInviteLink(Uri uri, {String host = Env.inviteHost}) =>
 String? inviteCode(Uri uri, {String host = Env.inviteHost}) =>
     isInviteLink(uri, host: host) ? parseRoomCode(uri.fragment) : null;
 
+/// The invite site's link to a room.
+String inviteUrl(String code, String host) => 'https://$host/join#$code';
+
 /// What "Copy invite" puts on the clipboard.
 String inviteText(String code, {String host = Env.inviteHost}) => host.isEmpty
     ? 'Pick a film with me on Pickd. Open Pick together and join room $code.'
-    : 'Pick a film with me on Pickd: https://$host/join#$code (room $code).';
+    : 'Pick a film with me on Pickd: ${inviteUrl(code, host)} (room $code).';
 
 /// A room waiting for Pick together to open it, in memory only. It starts with
 /// the link that opened Pickd, if that was an invite.

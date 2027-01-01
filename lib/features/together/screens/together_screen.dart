@@ -23,6 +23,7 @@ import '../../../core/widgets/media_deck.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/state_message.dart';
 import '../../watchlist/providers/watched_vault_provider.dart';
+import '../widgets/invite_qr.dart';
 import '../widgets/together_match_sheet.dart';
 import 'past_matches_screen.dart';
 
@@ -750,6 +751,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
               icon: const Icon(LucideIcons.copy, size: 16),
               label: const Text('Copy invite'),
             ),
+            InviteQr(room.code),
             const SizedBox(height: 24),
             Semantics(
               liveRegion: true,

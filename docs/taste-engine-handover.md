@@ -12,7 +12,7 @@
 - Item 11, past matches, fake channel only: saved on the phone at every new match, listed for 30 days after the room's last one, pinned ones for good, at most 50 unpinned rooms. Sign-out keeps them, deleting the account clears them.
 - Item 15, delete my account or data: the app side. The user still has to run `supabase/delete_my_account.sql` (check first, as its top says); until then the button says it could not delete and clears nothing. Web page text in `delete-account-page.md`, not published, contact address still a placeholder.
 
-**Built, not merged:** item 13, invite link (`feature/invite-link`). `io.supabase.pickd://join#CODE` always works; the shared `https` link needs the `INVITE_HOST` build value and the files in `web-invite/` online. First phone test: tap an invite from a chat app while Pickd is open and check that no second copy of Pickd starts (`singleTop` with an empty `taskAffinity`).
+**Built, not merged:** item 13, invite link (`feature/invite-link`). `io.supabase.pickd://join#CODE` always works; the shared `https` link needs the `INVITE_HOST` build value and the files in `web-invite/` online. The QR code (item 14, `qr` 3.0.2 and a painter in `invite_qr.dart`) appears in the waiting room only with that value. First phone test: tap an invite from a chat app while Pickd is open and check that no second copy of Pickd starts (`singleTop` with an empty `taskAffinity`).
 
 **In progress:** item 18, new fonts, on `feature/new-fonts`; item 10, returning to a room, by the reviewed design in `room-return-design.md`.
 

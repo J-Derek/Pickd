@@ -10,7 +10,7 @@ The files are ready in `web-invite/`. Nothing is online yet. Until a site is cho
    --dart-define=INVITE_HOST=HOST
    ```
 
-   Add it to the release build command (and to `scripts/run.ps1` for test runs). This one value sets both the shared link and the Android intent filter.
+   Add it to the release build command (and to `scripts/run.ps1` for test runs). This one value sets the shared link, the QR code in the waiting room and the Android intent filter.
 4. **Test on a phone:** send yourself the invite and tap it. Android checks the site when Pickd is installed, so reinstall after the site is up.
 
 `assetlinks.json` holds the fingerprint of the release certificate, taken from the beta 6 APK. It changes only if the signing key changes. If Pickd goes to Google Play with Play App Signing, add Google's fingerprint to the list as a second entry.
