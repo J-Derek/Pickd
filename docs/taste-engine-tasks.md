@@ -131,3 +131,12 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 - [ ] Merge `dev` into `main`
 - [x] New TMDB key (28 December): the old one stopped working, so builds made with it, beta 5 included, probably show no films
 - [ ] Ask TMDB about its terms
+
+## Next version: In-app updates (approved 1 January 2027, build after the beta 6 phone test)
+
+Pickd already checks GitHub once a day, downloads the APK with a progress bar and opens Android's installer. It only looks at full releases, so betas never show.
+
+- [ ] One-tap install on Android 12 and newer: `PackageInstaller` session with `USER_ACTION_NOT_REQUIRED` and the `UPDATE_PACKAGES_WITHOUT_USER_ACTION` permission. Keep the normal Install screen as the fallback, as Android may still ask (always the first time)
+- [ ] Check the download's size and SHA-256 against the GitHub release before installing
+- [ ] "Beta updates" switch in Profile: also offer pre-releases, and compare the beta number, as the updater now only compares `2.0.0`
+- [ ] Try it on the TECNO phone: first update, second update, no connection, damaged file
