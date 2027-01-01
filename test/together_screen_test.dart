@@ -568,7 +568,7 @@ void main() {
     expect(hub.channels.last.closed, isTrue);
   });
 
-  testWidgets('matches wait for details and Peek, and show one at a time',
+  testWidgets('matches wait for details and Peek, several as one message',
       (tester) async {
     smallPhone(tester);
     final other = await inRoom(tester, _Films());
@@ -604,27 +604,141 @@ void main() {
     expect(sheetFor(3), findsWidgets);
     await tap(tester, find.text('Keep swiping'));
 
-    // Two while away: one sheet each.
+    // Several while away: one message, not a sheet each.
     await tap(tester, label('Like'));
     await tap(tester, label('Like'));
     await tap(tester, label('Open Film 6'));
     await friendLikes(tester, other, 4);
     await friendLikes(tester, other, 5);
     await tap(tester, find.byType(BackButton));
-    expect(find.byType(TogetherMatchSheet), findsOneWidget);
-    expect(sheetFor(4), findsWidgets);
+    expect(find.byType(TogetherMatchSheet), findsNothing);
+    expect(find.text('2 new matches'), findsOneWidget);
+    await tap(tester, find.text('See matches'));
+    expect(find.byType(TogetherMatchesSheet), findsOneWidget);
 
-    // View details, and the second follows on return.
+    // One from the list, its details and back: nothing old comes up.
+    await tap(tester, find.text('Film 4').last);
     await tap(tester, find.text('View details'));
     expect(find.text('Details of 4'), findsOneWidget);
-    expect(find.byType(TogetherMatchSheet), findsNothing);
     await tap(tester, find.byType(BackButton));
-    expect(find.byType(TogetherMatchSheet), findsOneWidget);
-    expect(sheetFor(5), findsWidgets);
-    await tap(tester, find.text('Keep swiping'));
     expect(find.byType(TogetherMatchSheet), findsNothing);
+    expect(find.byType(TogetherNewMatchesSheet), findsNothing);
     expect(label('Open Film 6'), findsOneWidget);
     await close(tester);
+  });
+
+  testWidgets('matches that arrive while a sheet or the list is open',
+      (tester) async {
+    smallPhone(tester);
+    final other = await inRoom(tester, _Films());
+    for (var i = 0; i < 4; i++) {
+      await tap(tester, label('Like'));
+    }
+    await friendLikes(tester, other, 1);
+    expect(find.byType(TogetherMatchSheet), findsOneWidget);
+    // Two more while it is open: one message after it, not two sheets.
+    await friendLikes(tester, other, 2);
+    await friendLikes(tester, other, 3);
+    await tap(tester, find.text('Keep swiping'));
+    expect(find.text('2 new matches'), findsOneWidget);
+    await tap(tester, find.text('Keep swiping'));
+    expect(find.byType(TogetherNewMatchesSheet), findsNothing);
+    expect(find.byType(TogetherMatchSheet), findsNothing);
+
+    // One while the list is open is seen there.
+    await tap(tester, find.text('Matches (3)'));
+    await friendLikes(tester, other, 4);
+    await tester.tapAt(const Offset(10, 10));
+    await settle(tester);
+    expect(find.byType(TogetherMatchSheet), findsNothing);
+    expect(find.byType(TogetherNewMatchesSheet), findsNothing);
+    expect(find.text('Matches (4)'), findsOneWidget);
+
+    // A lost connection brings nothing back.
+    hub.channels.first.disconnect();
+    await settle(tester);
+    hub.channels.first.reconnect();
+    await settle(tester);
+    expect(find.byType(TogetherMatchSheet), findsNothing);
+    expect(find.byType(TogetherNewMatchesSheet), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('after the last card it says what the friend is doing',
+      (tester) async {
+    smallPhone(tester, size: const Size(320, 568), scale: 2);
+    final other = await inRoom(
+        tester,
+        _Films([
+          [_film(1), _film(2)]
+        ]));
+    await tap(tester, label('Skip'));
+    await tap(tester, label('Skip'));
+    expect(find.text('No more films'), findsOneWidget);
+    expect(
+        find.text('No match yet. Your friend is still swiping. Matches may '
+            'still come.'),
+        findsOneWidget);
+    expect(find.text('Leave room'), findsNothing);
+
+    hub.channels.last.disconnect();
+    await settle(tester);
+    expect(
+        find.text('No match yet. Your friend is out of the room. Matches may '
+            'still come when they are back.'),
+        findsOneWidget);
+
+    hub.channels.last.reconnect();
+    await settle(tester);
+    other.swipe(_film(1), liked: false);
+    other.swipe(_film(2), liked: false);
+    await settle(tester);
+    expect(
+        find.text('No match. A new room with other choices may find one. You '
+            'have both finished.'),
+        findsOneWidget);
+    expect(find.text('Leave room'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await close(tester);
+  });
+
+  testWidgets('a guest back to six matches gets one message', (tester) async {
+    smallPhone(tester);
+    final host = TogetherRoomSession.host(
+        connect: hub.connect,
+        buildDeck: _Films().make((
+          filter: MediaFilter.both,
+          moodIds: const [],
+          providerIds: const [],
+          watchRegion: 'US',
+          shortRuntimeOnly: false,
+        ), () => {}),
+        code: 'ABCD');
+    await host.start();
+    await tester.pumpWidget(phone(_Films()));
+    await settle(tester);
+    await join(tester, 'ABCD');
+    for (var i = 0; i < 6; i++) {
+      await tap(tester, label('Like'));
+    }
+    final mine = hub.channels.last;
+    mine.disconnect();
+    await settle(tester);
+    for (var id = 1; id <= 6; id++) {
+      host.swipe(_film(id), liked: true);
+    }
+    await settle(tester);
+    mine.reconnect();
+    await settle(tester);
+    expect(find.text('6 new matches'), findsOneWidget);
+    expect(find.byType(TogetherMatchSheet), findsNothing);
+    await tap(tester, find.text('Keep swiping'));
+    expect(find.byType(TogetherNewMatchesSheet), findsNothing);
+    expect(find.byType(TogetherMatchSheet), findsNothing);
+    expect(find.text('Matches (6)'), findsOneWidget);
+    await close(tester);
+    host.dispose();
+    await tester.pump(kRepeatAfter);
   });
 
   testWidgets('a dropped connection keeps the deck, and Undo still works',
@@ -847,10 +961,8 @@ void main() {
         await tester.tapAt(const Offset(10, 10));
         await settle(tester);
 
-        // Then the sheet that was held back.
-        expect(find.text("TONIGHT'S PICK"), findsOneWidget);
-        expect(find.text('3 of 3 here'), findsOneWidget);
-        await tap(tester, find.text('Keep swiping'));
+        // The list showed it, so no sheet follows.
+        expect(find.text("TONIGHT'S PICK"), findsNothing);
         expect(find.text('Matches (1)'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await close(tester);
@@ -890,8 +1002,10 @@ void main() {
       await person(tester, code);
       await friendLikes(tester, b, 1);
       await tap(tester, label('Like'));
+      // One friend has not finished the one card.
       expect(
-          find.text('Nothing everyone likes yet. See what most of you want.'),
+          find.text('Nothing everyone likes yet. See what most of you want. '
+              'A friend is still swiping. Matches may still come.'),
           findsOneWidget);
       await tap(tester, find.text('See closest picks'));
       await tap(tester, find.text('Film 1').last);

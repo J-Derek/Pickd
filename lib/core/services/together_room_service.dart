@@ -169,6 +169,16 @@ abstract class RoomChannel {
 
 typedef RoomChannelFactory = RoomChannel Function(String code, String peerId);
 
+/// What one phone knows of the others' cards: how many are still swiping, how
+/// many left the room with cards to go, and whether all have finished.
+typedef RoomOthers = ({int swiping, int away, bool allDone});
+
+/// The same for a group by peer ID, as the creator sends it, so that each phone
+/// can leave itself out.
+typedef _GroupCards = ({List<String> swiping, List<String> away, bool allDone});
+
+const _GroupCards _noCards = (swiping: [], away: [], allDone: false);
+
 const _events = ['hello', 'deck', 'state'];
 
 class SupabaseRoomChannel implements RoomChannel {
@@ -269,6 +279,12 @@ class TogetherRoomSession extends ChangeNotifier {
   int _size;
   List<String> _seats = []; // the guests with a place, in the order they came
   final Map<String, int> _lefts = {}; // cards left, by guest
+  // Whether each of the others has finished its cards. Apps before beta 7 do
+  // not say when they finish, so they are never in here.
+  final Map<String, bool> _done = {};
+  bool _saidDone = false; // what this phone last said of itself
+  _GroupCards? _told; // the creator's of a group: what it last sent
+  _GroupCards _hostCards = _noCards; // a group guest's
   final _tally = TogetherGroupTally(); // the host's, in a group
   Map<String, int> _groupMatches = {};
   Map<String, int> _closest = {};
@@ -389,24 +405,81 @@ class TogetherRoomSession extends ChangeNotifier {
 
   int get left => max(0, cards.length - _swiped);
 
+  /// The others in the room. Nothing is claimed of a phone that does not say.
+  RoomOthers get others {
+    if (isGroup) {
+      final cards = isHost ? _groupCards() : _hostCards;
+      return (
+        swiping: cards.swiping.where((id) => id != peerId).length,
+        away: cards.away.where((id) => id != peerId).length,
+        allDone: cards.allDone,
+      );
+    }
+    final id = isHost ? _seats.firstOrNull : _partnerId;
+    final done = _done[id];
+    final here = _roles.containsKey(id);
+    return (
+      swiping: done == false && here ? 1 : 0,
+      away: done == false && !here ? 1 : 0,
+      allDone: done == true,
+    );
+  }
+
+  /// The creator's picture of a group. Someone who stopped counting is left
+  /// out.
+  _GroupCards _groupCards() {
+    // Just reconnected, before presence: nobody can be told apart from gone.
+    if (_roles.isEmpty) return _told ?? _noCards;
+    final swiping = [if (left > 0) peerId];
+    final away = <String>[];
+    var unknown = false;
+    for (final seat in _seats) {
+      if (_stopped.contains(seat)) continue;
+      final done = _done[seat];
+      if (done == null) {
+        unknown = true;
+      } else if (!done) {
+        (_roles.containsKey(seat) ? swiping : away).add(seat);
+      }
+    }
+    return (
+      swiping: swiping,
+      away: away,
+      allDone: !unknown && swiping.isEmpty && away.isEmpty,
+    );
+  }
+
+  /// A creator of a group speaks up when this changed, and only then.
+  void _tellCards() {
+    final told = _told;
+    final now = _groupCards();
+    if (isHost &&
+        isGroup &&
+        (told == null ||
+            !listEquals(now.swiping, told.swiping) ||
+            !listEquals(now.away, told.away) ||
+            now.allDone != told.allDone)) {
+      _sendState();
+    }
+  }
+
   List<MediaItem> get matches {
     final byKey = {for (final c in _deck) c.mediaKey: c};
     final keys = isGroup ? _groupMatches.keys : _tracker.matches;
     return [for (final key in keys) byKey[key]!];
   }
 
-  /// The first match this phone has not popped up yet. The order of [matches]
-  /// can differ after a return, so it goes by title.
-  MediaItem? get nextMatch {
-    for (final match in matches) {
-      if (!_seenMatches.contains(match.mediaKey)) return match;
-    }
-    return null;
-  }
+  /// The matches this phone has not been shown yet. The order of [matches] can
+  /// differ after a return, so they go by title.
+  List<MediaItem> get newMatches => [
+        for (final match in matches)
+          if (!_seenMatches.contains(match.mediaKey)) match
+      ];
 
-  void sawMatch(String key) {
-    _seenMatches.add(key);
-    _saveProgress();
+  void sawMatches(Iterable<MediaItem> shown) {
+    final before = _seenMatches.length;
+    _seenMatches.addAll([for (final match in shown) match.mediaKey]);
+    if (_seenMatches.length > before) _saveProgress();
   }
 
   /// In a group, how many wanted the title [key] when it matched.
@@ -446,7 +519,9 @@ class TogetherRoomSession extends ChangeNotifier {
     _swipedCards[card.mediaKey] = liked;
     _saveProgress();
     if (changed) _settleGroup();
-    if (changed || left == _lowCards) _sendState();
+    if (changed || left == _lowCards || (left == 0) != _saidDone) {
+      _sendState();
+    }
     _maybeBuild();
     _changed();
   }
@@ -459,7 +534,8 @@ class TogetherRoomSession extends ChangeNotifier {
     _swipedCards.remove(card.mediaKey);
     _saveProgress();
     if (wasLiked) _settleGroup();
-    if (wasLiked) _sendState();
+    // Also to say that this phone is swiping again.
+    if (wasLiked || (left == 0) != _saidDone) _sendState();
     _changed();
   }
 
@@ -614,12 +690,15 @@ class TogetherRoomSession extends ChangeNotifier {
         _newCode = true;
         _seats = [];
         _lefts.clear();
+        _done.clear();
         _stopped.clear();
         _forgetLeaving();
         _open();
       }
     }
     _watchSeats();
+    // Someone gone is no longer swiping.
+    _tellCards();
     _changed();
   }
 
@@ -644,12 +723,16 @@ class TogetherRoomSession extends ChangeNotifier {
     // the host for more.
     if (!_hasDeck) return;
     _rev = max(DateTime.now().millisecondsSinceEpoch, _rev + 1);
+    _saidDone = left == 0;
+    final swipers = isGroup && isHost ? _told = _groupCards() : null;
     _send('state', {
       'peerId': peerId,
       'rev': _rev,
       'likes': _tracker.myLikes.toList(),
       'matches': isGroup ? _groupMatches.keys.toList() : _tracker.matches,
       'left': min(left, _maxCards),
+      // 3 says that this phone sends a state when it finishes its cards.
+      'v': 3,
       // So that a guest can tell it has missed films. Older apps skip it.
       if (isHost) 'cards': _deck.length,
       if (isGroup && isHost)
@@ -657,6 +740,9 @@ class TogetherRoomSession extends ChangeNotifier {
           'of': _counted,
           'full': _groupMatches,
           'closest': _closest,
+          'swiping': swipers!.swiping,
+          'away': swipers.away,
+          'allDone': swipers.allDone,
         },
     });
     _repeat?.cancel();
@@ -800,7 +886,7 @@ class TogetherRoomSession extends ChangeNotifier {
     final added = _addCards(list.map(_parseCard).whereType<MediaItem>());
     // Counted as sent: a card refused here is not one that went missing.
     _received = list.length;
-    final resumed = first && _restoreProgress(from);
+    if (first) _restoreProgress(from);
     _hasDeck = true;
     _end = end;
     if (first) _saveProgress();
@@ -809,8 +895,12 @@ class TogetherRoomSession extends ChangeNotifier {
     _heldStates.clear();
     if (held != null) matched = _applyState(held) || matched;
     // New cards may all be hidden here, so the host is told if few are left.
-    // A return says again what it likes, in case the last word never left.
-    if (matched || resumed || ((first || added) && !_end && left <= _lowCards)) {
+    // A return says again what it likes, in case the last word never left, and
+    // a first deck says that this phone has cards to swipe.
+    if (matched ||
+        first ||
+        (left == 0) != _saidDone ||
+        (added && !_end && left <= _lowCards)) {
       _sendState();
     }
     _changed();
@@ -841,7 +931,11 @@ class TogetherRoomSession extends ChangeNotifier {
       return;
     }
     if (isHost ? !_seats.contains(from) : from != _partnerId) return;
-    if (_applyState(body)) _sendState();
+    if (_applyState(body)) {
+      _sendState();
+    } else {
+      _tellCards();
+    }
     _maybeBuild();
     _changed();
   }
@@ -852,9 +946,19 @@ class TogetherRoomSession extends ChangeNotifier {
     final from = body['peerId'] as String;
     final rev = body['rev'] as int;
     final likes = _parseKeys(body['likes'])!;
+    void noteDone() {
+      final version = body['v'];
+      if (version is int && version >= 3) {
+        _done[from] = body['left'] == 0;
+      } else {
+        _done.remove(from);
+      }
+    }
+
     if (isGroup && isHost) {
       if (!_tally.update(from, rev, likes)) return false;
       _lefts[from] = body['left'] as int;
+      noteDone();
       return _settleGroup();
     }
     if (_tracker.isOld(rev)) return false;
@@ -876,9 +980,16 @@ class TogetherRoomSession extends ChangeNotifier {
         }
       }
       _closest = near;
+      // A creator before beta 7 sends none of these.
+      final swiping = _parseIds(group['swiping']);
+      final away = _parseIds(group['away']);
+      _hostCards = swiping != null && away != null
+          ? (swiping: swiping, away: away, allDone: group['allDone'] == true)
+          : _noCards;
       return false;
     }
     _lefts[from] = body['left'] as int;
+    noteDone();
     return _tracker.partnerState(rev, likes, _parseKeys(body['matches'])!);
   }
 
@@ -891,6 +1002,11 @@ class TogetherRoomSession extends ChangeNotifier {
         (e.value as int) > 0 &&
         (e.value as int) <= kMaxRoomSize);
     return ok ? Map<String, int>.from(value) : null;
+  }
+
+  static List<String>? _parseIds(Object? value) {
+    if (value is! List || value.length > kMaxRoomSize) return null;
+    return value.every(_isId) ? value.cast<String>().toList() : null;
   }
 
   static Set<String>? _parseKeys(Object? value) {

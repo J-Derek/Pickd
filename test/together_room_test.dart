@@ -1174,12 +1174,12 @@ void main() {
       final g = await guest();
       await swipeTo(h, 2, like: {1, 2});
       await swipeTo(g, 1, like: {1});
-      g.sawMatch(g.nextMatch!.mediaKey);
+      g.sawMatches(g.newMatches);
       await swipeTo(g, 1, like: {2});
 
       final back = await reopen(g);
       expect(keys(back.matches), ['movie_1', 'movie_2']);
-      expect(back.nextMatch?.mediaKey, 'movie_2');
+      expect(keys(back.newMatches), ['movie_2']);
     });
 
     test('Undo steps back a film, also in what is remembered', () async {
@@ -1199,7 +1199,7 @@ void main() {
       final h = await host();
       final g = await guest();
       await swipeTo(g, 3, like: {1});
-      g.sawMatch('movie_1');
+      g.sawMatches(g.matches);
       h.dispose();
       sessions.remove(h);
       channelOf(g).disconnect();
@@ -1227,6 +1227,288 @@ void main() {
       final back = await reopen(g);
       expect(back.peerId, g.peerId);
       expect(front(back), 4);
+    });
+  });
+
+  group('after the last card', () {
+    const done = (swiping: 0, away: 0, allDone: true);
+    const one = (swiping: 1, away: 0, allDone: false);
+    const gone = (swiping: 0, away: 1, allDone: false);
+    const unknown = (swiping: 0, away: 0, allDone: false);
+
+    /// A room of [size] for one batch, so the deck ends after 20 cards.
+    Future<List<TogetherRoomSession>> room(int size,
+        {Duration awayWait = kAwayWait,
+        Duration repeatAfter = kRepeatAfter}) async {
+      var built = false;
+      final h = TogetherRoomSession.host(
+          connect: hub.connect,
+          buildDeck: (shown) async {
+            if (built) return [];
+            built = true;
+            return [for (var id = 1; id <= 20; id++) _card(id)];
+          },
+          code: 'ABCD',
+          size: size,
+          awayWait: awayWait,
+          repeatAfter: repeatAfter);
+      sessions.add(h);
+      await h.start();
+      await settle();
+      final people = [h];
+      for (var i = 1; i < size; i++) {
+        await Hive.box<String>('appPrefs').clear();
+        final g = TogetherRoomSession.guest(
+            connect: hub.connect, code: 'ABCD', repeatAfter: repeatAfter);
+        sessions.add(g);
+        await g.start();
+        await settle();
+        people.add(g);
+      }
+      return people;
+    }
+
+    /// A phone as beta 6 sends: no 'v', and nothing when it finishes.
+    Future<void> oldState(FakeRoomChannel from, {int left = 5}) =>
+        say(from, 'state', {
+          'peerId': from.peerId,
+          'rev': DateTime.now().millisecondsSinceEpoch + 100000,
+          'likes': <String>[],
+          'matches': <String>[],
+          'left': left,
+        });
+
+    test('in a room of two each is told when the other finishes', () async {
+      final [h, g] = await room(2);
+      expect(h.others, one);
+      expect(g.others, one);
+
+      var heard = 0;
+      h.addListener(() => heard++);
+      hub.sent.clear();
+      await swipeTo(g, 20); // all skipped
+      expect(h.others, done);
+      expect(heard, greaterThan(0));
+      expect(g.others, one);
+      // Said at five left and at none, and not for the cards in between.
+      expect([
+        for (final m in hub.sent)
+          if (m.$1 == g.peerId) m.$3['left']
+      ], [
+        5,
+        0
+      ]);
+
+      await swipeTo(h, 20);
+      expect(g.others, done);
+    });
+
+    test('Undo after the last card is said too', () async {
+      final [h, g] = await room(2);
+      await swipeTo(g, 20);
+      g.undo(g.cards.last);
+      await settle();
+      expect(h.others, one);
+    });
+
+    test('a friend who left with cards to go is away, one who finished is done',
+        () async {
+      final [h, g] = await room(2);
+      channelOf(g).disconnect();
+      await settle();
+      expect(h.others, gone);
+      channelOf(g).reconnect();
+      await settle();
+      await swipeTo(g, 20);
+      channelOf(g).disconnect();
+      await settle();
+      expect(h.others, done);
+    });
+
+    test('a lost last word is made good by the repeat', () async {
+      const short = Duration(milliseconds: 100);
+      final [h, g] = await room(2, repeatAfter: short);
+      await swipeTo(g, 19);
+      var lost = false;
+      hub.lose = (to, event, body) {
+        if (lost || to != h.peerId || body['left'] != 0) return false;
+        return lost = true;
+      };
+      await swipeTo(g, 1);
+      expect(h.others, one);
+      await Future<void>.delayed(short * 4);
+      await settle();
+      expect(h.others, done);
+    });
+
+    test('a group counts who is still swiping, and guests hear it', () async {
+      final [h, a, b] = await room(3);
+      expect(a.others.swiping, 2); // itself left out
+      await swipeTo(a, 20);
+      // Each counts the others, never itself.
+      expect(h.others.swiping, 1);
+      expect(b.others.swiping, 1);
+      expect(a.others.swiping, 2);
+
+      hub.reorder = true;
+      hub.sent.clear();
+      await swipeTo(h, 20);
+      expect(a.others, (swiping: 1, away: 0, allDone: false));
+      await swipeTo(b, 20);
+      expect(h.others, done);
+      expect(a.others, done);
+      expect(b.others, done);
+
+      // Nothing changed, nothing sent.
+      final sent = hub.sent.length;
+      await settle();
+      expect(hub.sent.length, sent);
+    });
+
+    test('in a group, someone who leaves is away and then no longer counted',
+        () async {
+      const wait = Duration(milliseconds: 200);
+      final [h, a, b] = await room(3, awayWait: wait);
+      await swipeTo(h, 20);
+      await swipeTo(a, 20);
+      channelOf(b).disconnect();
+      await settle();
+      expect(h.others, gone);
+      expect(a.others, gone);
+      await Future<void>.delayed(wait * 2);
+      await settle();
+      expect(h.others, done);
+      expect(a.others, done);
+    });
+
+    test('a room with a place never taken can still be all done', () async {
+      final h = TogetherRoomSession.host(
+          connect: hub.connect,
+          buildDeck: (shown) async => shown.isEmpty ? [_card(1)] : [],
+          code: 'ABCD',
+          size: 3);
+      sessions.add(h);
+      await h.start();
+      await settle();
+      final only = await guest();
+      await swipeTo(h, 1);
+      await swipeTo(only, 1);
+      expect(h.others, done);
+      expect(only.others, done);
+    });
+
+    test('a lost answer does not leave a guest counting itself', () async {
+      final [h, a, b] = await room(3);
+      await swipeTo(h, 20);
+      await swipeTo(a, 20);
+      // The creator's answer to b's last card never arrives.
+      hub.lose = (to, event, _) => to == b.peerId && event == 'state';
+      await swipeTo(b, 20);
+      expect(b.others.swiping, 0);
+      expect(b.others.away, 0);
+    });
+
+    test('a creator that reconnects calls nobody away who is there', () async {
+      final [h, a, b] = await room(3);
+      await swipeTo(h, 20);
+      channelOf(h).disconnect();
+      await settle();
+      hub.sent.clear();
+      channelOf(h).reconnect();
+      await settle();
+      final states = [
+        for (final m in hub.sent)
+          if (m.$1 == h.peerId && m.$2 == 'state') m.$3['group'] as Map
+      ];
+      expect(states, isNotEmpty);
+      expect([for (final g in states) g['away']], everyElement(isEmpty));
+      expect(a.others.away, 0);
+      expect(b.others.swiping, 1);
+    });
+
+    test('a beta 6 creator of a group is said nothing of', () async {
+      final old = await stranger();
+      old.role = 'host';
+      final g = await guest();
+      await say(old, 'deck', {
+        'peerId': 'STRANGER',
+        'guestId': 'group',
+        'size': 3,
+        'guestIds': [g.peerId],
+        'label': '',
+        'end': true,
+        'cards': [HiveService.cardToJson(_card(1))],
+      });
+      await say(old, 'state', {
+        'peerId': 'STRANGER',
+        'rev': DateTime.now().millisecondsSinceEpoch + 100000,
+        'likes': <String>[],
+        'matches': <String>[],
+        'left': 1,
+        'group': {'of': 2, 'full': {}, 'closest': {}},
+      });
+      expect(g.isGroup, isTrue);
+      expect(g.others, unknown);
+    });
+
+    test('a beta 6 guest is said nothing of', () async {
+      final h = await host();
+      final old = await stranger();
+      await say(old, 'hello', {'peerId': 'STRANGER', 'role': 'guest', 'v': 2});
+      old.role = 'guest';
+      hub.syncPresence('ABCD');
+      await settle();
+      await oldState(old);
+      expect(h.others, unknown);
+      old.disconnect();
+      await settle();
+      expect(h.others, unknown);
+    });
+
+    test('a beta 6 creator is said nothing of', () async {
+      final old = await stranger();
+      old.role = 'host';
+      final g = await guest();
+      await say(old, 'deck', {
+        'peerId': 'STRANGER',
+        'guestId': g.peerId,
+        'size': 2,
+        'guestIds': [g.peerId],
+        'label': '',
+        'end': true,
+        'cards': [HiveService.cardToJson(_card(1))],
+      });
+      await oldState(old);
+      expect(g.others, unknown);
+    });
+
+    test('a beta 6 guest in a group keeps it from being all done', () async {
+      final [h, a] = (await room(2));
+      // A room of three with one newer guest and one older.
+      h.dispose();
+      a.dispose();
+      sessions.clear();
+      hub = FakeHub();
+      final big = TogetherRoomSession.host(
+          connect: hub.connect,
+          buildDeck: builder.call,
+          code: 'ABCD',
+          size: 3);
+      sessions.add(big);
+      await big.start();
+      await settle();
+      await Hive.box<String>('appPrefs').clear();
+      final newer = await guest();
+      final old = await stranger();
+      await say(old, 'hello', {'peerId': 'STRANGER', 'role': 'guest', 'v': 2});
+      old.role = 'guest';
+      hub.syncPresence('ABCD');
+      await settle();
+      await oldState(old);
+      expect(big.others, (swiping: 1, away: 0, allDone: false));
+      await swipeTo(newer, 20);
+      await swipeTo(big, 20);
+      expect(big.others.allDone, isFalse);
     });
   });
 

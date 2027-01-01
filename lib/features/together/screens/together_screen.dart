@@ -220,8 +220,9 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
 
   // ─── Matches ─────────────────────────────────────────────────
 
-  /// Shows the next match, one at a time, and only while the deck is on top:
-  /// details, Peek and dialogs hold it until they close.
+  /// Shows what is new, only while the deck is on top: details, Peek and
+  /// dialogs hold it until they close. One match gets its own sheet, several
+  /// one message, so a phone that catches up is not buried in sheets.
   Future<void> _showNextMatch() async {
     final room = _room;
     if (!mounted ||
@@ -230,11 +231,20 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
         !(ModalRoute.of(context)?.isCurrent ?? true)) {
       return;
     }
-    final match = room.nextMatch;
-    if (match == null) return;
-    room.sawMatch(match.mediaKey);
+    final fresh = room.newMatches;
+    if (fresh.isEmpty) return;
+    room.sawMatches(fresh);
     HapticFeedback.heavyImpact();
-    await _duringSheet(() => _openMatch(match));
+    await _duringSheet(() async {
+      if (fresh.length == 1) return _openMatch(fresh.single);
+      final see = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (_) => TogetherNewMatchesSheet(count: fresh.length),
+      );
+      if (see == true && mounted) await _showMatches();
+    });
   }
 
   Future<void> _duringSheet(Future<void> Function() show) async {
@@ -276,15 +286,22 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     }
   }
 
-  Future<void> _openMatches() => _duringSheet(() async {
-        final item = await showModalBottomSheet<MediaItem>(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          builder: (_) => TogetherMatchesSheet(room: _room!),
-        );
-        if (item != null && mounted) await _openMatch(item);
-      });
+  Future<void> _openMatches() => _duringSheet(_showMatches);
+
+  /// The list. All it showed counts as seen, also what came while it was open.
+  Future<void> _showMatches() async {
+    final room = _room!;
+    room.sawMatches(room.matches);
+    final item = await showModalBottomSheet<MediaItem>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => TogetherMatchesSheet(room: room),
+    );
+    if (!mounted || !identical(room, _room)) return;
+    room.sawMatches(room.matches);
+    if (item != null) await _openMatch(item);
+  }
 
   // ─── Screens ─────────────────────────────────────────────────
 
@@ -391,20 +408,69 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     }
     final found = room.matches.length;
     final near = found == 0 && room.closest.isNotEmpty;
-    return StateMessage(
-      title: 'No more films',
-      message: found > 0
-          ? 'You matched on $found.'
-          : near
-              ? 'Nothing everyone likes yet. See what most of you want.'
-              : 'No match so far. A new room with other choices may find one.',
-      actionLabel: found > 0
-          ? 'See matches'
-          : near
-              ? 'See closest picks'
-              : 'Leave room',
-      onAction: found > 0 || near ? _openMatches : _askToLeave,
+    final (others, more) = _others(room);
+    final result = found > 0
+        ? 'You matched on $found.'
+        : near
+            ? 'Nothing everyone likes yet. See what most of you want.'
+            : more
+                ? 'No match yet.'
+                : room.others.allDone
+                    ? 'No match. A new room with other choices may find one.'
+                    : 'No match so far.';
+    // While more may come, leaving is not what to offer. Back still leaves.
+    final action = found > 0
+        ? 'See matches'
+        : near
+            ? 'See closest picks'
+            : more
+                ? null
+                : 'Leave room';
+    return Semantics(
+      liveRegion: true,
+      child: StateMessage(
+        title: 'No more films',
+        message: [result, if (others != null) others].join(' '),
+        actionLabel: action,
+        onAction: found > 0 || near ? _openMatches : _askToLeave,
+      ),
     );
+  }
+
+  /// After the last card: what to say of the others, and whether matches may
+  /// still come. Nothing is said of a phone that does not tell.
+  (String?, bool) _others(TogetherRoomSession room) {
+    // Without a connection nothing is known.
+    if (!room.connected) return (null, false);
+    if (!room.isHost && !room.hostHere && room.isGroup) {
+      return ('The creator is out of the room.', false);
+    }
+    final (:swiping, :away, :allDone) = room.others;
+    if (swiping > 0) {
+      final who = !room.isGroup
+          ? 'Your friend is'
+          : swiping == 1
+              ? 'A friend is'
+              : '$swiping friends are';
+      return ('$who still swiping. Matches may still come.', true);
+    }
+    if (away > 0) {
+      final who = room.isGroup ? 'Someone' : 'Your friend';
+      return (
+        '$who is out of the room. Matches may still come when they are back.',
+        true
+      );
+    }
+    if (allDone) {
+      return (
+        room.isGroup ? 'Everyone here has finished.' : 'You have both finished.',
+        false
+      );
+    }
+    if (!room.isGroup && !room.partnerHere) {
+      return ('Your friend is out of the room.', false);
+    }
+    return (null, false);
   }
 
   Widget _backButton() {

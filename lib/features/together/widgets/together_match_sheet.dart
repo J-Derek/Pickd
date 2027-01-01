@@ -112,6 +112,45 @@ class TogetherMatchSheet extends ConsumerWidget {
   }
 }
 
+/// Several matches came at once. Closes with true for "See matches".
+class TogetherNewMatchesSheet extends StatelessWidget {
+  final int count;
+
+  const TogetherNewMatchesSheet({super.key, required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding:
+            const EdgeInsets.fromLTRB(AppTheme.gutter, 0, AppTheme.gutter, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text('$count new matches',
+                  textAlign: TextAlign.center, style: AppTheme.title(32)),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('See matches'),
+            ),
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Keep swiping'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Every match so far and, in a group, the closest picks, which change while
 /// this is open. Closes with the title that was tapped.
 class TogetherMatchesSheet extends StatelessWidget {

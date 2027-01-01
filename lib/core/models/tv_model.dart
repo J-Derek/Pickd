@@ -130,7 +130,10 @@ class TvModel extends HiveObject {
 
   static String? _usCertification(Object? ratings) {
     for (final country in (ratings as Map?)?['results'] as List? ?? const []) {
-      if (country['iso_3166_1'] == 'US') return ageRating(country['rating']);
+      // A show can have two US entries, one of them NR.
+      if (country['iso_3166_1'] != 'US') continue;
+      final rating = ageRating(country['rating']);
+      if (rating != null) return rating;
     }
     return null;
   }
