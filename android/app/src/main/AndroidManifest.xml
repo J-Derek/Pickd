@@ -40,6 +40,26 @@
                     android:scheme="io.supabase.pickd"
                     android:host="reset-password" />
             </intent-filter>
+            <!-- Invite to a room: the button on the invite page. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="io.supabase.pickd"
+                    android:host="join" />
+            </intent-filter>
+            <!-- The invite link itself. The host comes from the INVITE_HOST
+                 build value; without one it is a name that cannot exist. -->
+            <intent-filter android:autoVerify="${inviteVerify}">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="${inviteHost}" />
+                <data android:path="/join" />
+                <data android:path="/join/" />
+            </intent-filter>
         </activity>
         <!-- Sentry starts from Dart only, without a trail of network changes. -->
         <meta-data android:name="io.sentry.auto-init" android:value="false" />

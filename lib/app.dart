@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config/app_theme.dart';
 import 'core/models/media_item.dart';
+import 'core/services/invite_link.dart';
 import 'core/services/supabase_auth_service.dart';
 import 'features/swipe/providers/swipe_provider.dart';
 import 'features/onboarding/screens/splash_screen.dart';
@@ -25,7 +26,7 @@ import 'features/search/screens/search_screen.dart';
 import 'features/detail/screens/tv_seasons_screen.dart';
 import 'features/together/screens/together_screen.dart';
 
-final _router = GoRouter(
+GoRouter _newRouter() => GoRouter(
   initialLocation: '/',
   routes: [
     GoRoute(
@@ -116,6 +117,8 @@ final _router = GoRouter(
       path: '/together',
       builder: (context, state) => const TogetherScreen(),
     ),
+    // An invite link that opened Pickd: the start screen goes on to the room.
+    GoRoute(path: '/join', redirect: (_, __) => '/'),
   ],
 );
 
@@ -158,7 +161,9 @@ bool accountChanged({
   return true;
 }
 
-class _PickdAppState extends ConsumerState<PickdApp> {
+class _PickdAppState extends ConsumerState<PickdApp>
+    with WidgetsBindingObserver {
+  late final _router = _newRouter();
   StreamSubscription<AuthState>? _authSub;
   bool _heard = false;
   bool _seenUser = false;
@@ -167,6 +172,8 @@ class _PickdAppState extends ConsumerState<PickdApp> {
   @override
   void initState() {
     super.initState();
+    // Before the router listens, so invite links stop here.
+    WidgetsBinding.instance.addObserver(this);
     try {
       _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
         if (data.event == AuthChangeEvent.passwordRecovery) {
@@ -182,8 +189,26 @@ class _PickdAppState extends ConsumerState<PickdApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _authSub?.cancel();
     super.dispose();
+  }
+
+  /// A link while Pickd is running. Left to the router, it would replace the
+  /// screens, and an open room with them.
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation routeInformation) async {
+    if (!isInviteLink(routeInformation.uri)) return false;
+    final code = inviteCode(routeInformation.uri);
+    if (code == null) return true;
+    ref.read(inviteProvider.notifier).state = code;
+    final open = _router.routerDelegate.currentConfiguration.matches;
+    // The start screen goes there itself; an open room listens for the code.
+    if (open.last.matchedLocation != '/' &&
+        !open.any((m) => m.matchedLocation == '/together')) {
+      _router.push('/together');
+    }
+    return true;
   }
 
   @override

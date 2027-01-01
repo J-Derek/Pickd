@@ -153,7 +153,7 @@ Why: `docs/play-store-review-check.md`. **Approved for building by the user on 1
 
 - [x] Leave out films and shows that are not released yet (`37b0c9d`; not tried on a phone)
 - [x] In a room, a guest is not shown titles they have already watched. Already in the app (`_hidden` in `together_room_service.dart`); the review check had this wrong. Extra tests are in `37b0c9d`
-- [ ] Invite link that opens the room, or the download page without Pickd. After the in-app updates, as both change `MainActivity.kt` and the manifest. Needs a web page, so the user's OK before it goes online
+- [x] Built, not online (`feature/invite-link`, not tried on a phone). The user still chooses the site; then follow `docs/invite-link-setup.md`. Invite link that opens the room, or the download page without Pickd. After the in-app updates, as both change `MainActivity.kt` and the manifest. Needs a web page, so the user's OK before it goes online
 - [x] Built and merged into `release/beta-7`, SQL not run, not tried on a phone or live. Still to do by the user: run `supabase/delete_my_account.sql` after its check, choose the contact address and publish `docs/delete-account-page.md`. Delete my account, in the app and by a web link (Google Play requires both). Plan first: it needs a change in Supabase, which is the user's to approve
 
 - [x] Age label on the details page, from TMDB's US rating (`e4d18bd`, `fd07077`; not tried on a phone). Swipe cards get none in beta 7, as TMDB's lists carry no rating
