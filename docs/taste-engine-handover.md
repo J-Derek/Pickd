@@ -9,12 +9,10 @@
 - Items 2, 3 and 17: unreleased titles left out of Discover and rooms, age label on the details page, Horror and Thriller for TV by keyword.
 - Item 5, "Your taste": Reset removes only skips and marks the time; older saved and watched titles stay hidden but teach nothing. The mark lives on the phone (`tasteResetAt` for a guest, `tasteResetAt_<id>` per account, kept through sign-out), so a second phone does not know of it. Delete account (item 15) must remove it too.
 - Items 6 and 7, rooms, tried on the fake channel only: one message for many matches (`dc0b812`), and what the others are doing after the last card (`8432c4b`, `f38e963`). A room `state` now carries `v: 3` when the phone says when it finishes; `hello` still says 2. Also the show rating beside an NR entry (`365ef70`).
+- Item 11, past matches, fake channel only: saved on the phone at every new match, listed for 30 days after the room's last one, pinned ones for good, at most 50 unpinned rooms. Sign-out keeps them, deleting the account clears them.
+- Item 15, delete my account or data: the app side. The user still has to run `supabase/delete_my_account.sql` (check first, as its top says); until then the button says it could not delete and clears nothing. Web page text in `delete-account-page.md`, not published, contact address still a placeholder.
 
-**Done, not yet merged:** item 11, past matches, on `feature/past-matches` (`78dddb7`), fake channel only, and the design for item 10 in `room-return-design.md`, waiting for review (no code). 557 tests pass; the analyzer shows only the `anonKey` note.
-
-**In progress:** item 18, new fonts, on `feature/new-fonts`.
-
-**Built, not merged:** item 15, delete my account (branch `feature/delete-account`, not merged): Profile row, SQL function in `supabase/delete_my_account.sql` (not run, so the button fails safely until it is), web page text in `docs/delete-account-page.md` (address still a placeholder). When past matches is merged, call `clearPastMatches()` in `HiveService.deleteAllData()`.
+**In progress:** item 18, new fonts, on `feature/new-fonts`; item 10, returning to a room, by the reviewed design in `room-return-design.md`.
 
 **1 January 2027: beta 6 is published** as the pre-release `v2.0.0-beta.6`, built from `5c1d596` on `release/beta-6` (sha256 `fccae3ec...f7617e`, 45,623,844 bytes, signer as beta 5). It holds the three phone fixes and step 4b, all merged on `fix/beta-6-phone`, which is not yet in `dev`. 482 tests pass. The fixes are not yet tried on a phone. Next: phone test and lag measurement, merge into `dev`, then the in-app updates in the tasks document.
 

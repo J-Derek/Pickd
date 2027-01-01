@@ -26,7 +26,12 @@ void main() {
   setUp(() async {
     // In memory, as file writes never finish inside a widget test.
     await Hive.openBox<UserProfileModel>('userProfile', bytes: Uint8List(0));
-    for (final box in ['swipeHistoryV2', 'recentSearches', 'appPrefs']) {
+    for (final box in [
+      'swipeHistoryV2',
+      'recentSearches',
+      'appPrefs',
+      'pastMatches',
+    ]) {
       await Hive.openBox<String>(box, bytes: Uint8List(0));
     }
   });
@@ -60,12 +65,14 @@ void main() {
     await HiveService.setBetaUpdates(true);
     await HiveService.setLastRoom('ABCD', 'peer');
     await HiveService.setRoomProgress({'index': 2});
+    await box('pastMatches').put('rooms', '[]');
   }
 
   void expectNothingLeft() {
     expect(box('swipeHistoryV2'), isEmpty);
     expect(box('recentSearches'), isEmpty);
     expect(box('appPrefs'), isEmpty);
+    expect(box('pastMatches'), isEmpty);
     // Reading the profile writes a blank one.
     final profile = HiveService.getProfile();
     expect(profile.onboardingComplete, isFalse);
@@ -77,6 +84,7 @@ void main() {
   void expectUntouched() {
     expect(box('swipeHistoryV2'), hasLength(1));
     expect(box('recentSearches'), hasLength(1));
+    expect(box('pastMatches'), hasLength(1));
     expect(HiveService.getTasteResetAt('a'), isNotNull);
     expect(HiveService.getProfile().onboardingComplete, isTrue);
   }
