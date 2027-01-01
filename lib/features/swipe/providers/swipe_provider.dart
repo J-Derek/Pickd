@@ -83,21 +83,31 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
   // The signed-in account's lists, so taste follows the user to a new phone.
   List<Map<String, dynamic>> _accountRows = const [];
 
-  /// After Reset recommendations only what the account saves from now on shapes
-  /// the picks, also after a restart.
+  // Every title in the account's lists, hidden from Discover even when Reset
+  // has stopped it teaching.
+  Set<String> _accountKeys = const {};
+
+  /// After Reset recommendations only what is saved from now on shapes the
+  /// picks, also after a restart.
   Future<void> forgetAccountTaste() async {
     final user = ref.read(currentUserProvider);
-    if (user != null) await HiveService.setTasteResetAt(user.id, DateTime.now());
+    await HiveService.setTasteResetAt(
+        user == null || user.isAnonymous ? null : user.id, DateTime.now());
   }
+
+  DateTime? get _resetAt =>
+      HiveService.getTasteResetAt(ref.read(currentUserProvider)?.id);
 
   /// The account's lists as taste rows, for Discover. Rows from
   /// before the last Reset are left out.
   Future<List<Map<String, dynamic>>> accountLikes() async {
+    _accountKeys = const {};
     final user = ref.read(currentUserProvider);
     if (user == null) return const [];
-    final resetAt = HiveService.getTasteResetAt(user.id);
+    final resetAt = _resetAt;
     try {
       final rows = await ref.read(supabaseDbServiceProvider).getWatchlist(user.id);
+      _accountKeys = {for (final r in rows) '${r['media_type']}_${r['media_id']}'};
       return [
         for (final r in rows)
           if (resetAt == null ||
@@ -158,8 +168,10 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
         allowOldMovies: profile.allowOldMovies,
       );
       final likes = accountLikes();
-      final seenKeys = await _seenKeys();
+      final swiped = await _seenKeys();
       _accountRows = await likes;
+      // `seenKeys` is used again below, should the deck fail to load.
+      final seenKeys = {...swiped, ..._accountKeys};
       final deck = await DiscoveryService.buildDeck(
         tasteSeedMovieIds: profile.tasteSeedMovieIds,
         tasteSeedTvIds: profile.tasteSeedTvIds,
@@ -168,16 +180,13 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
         filter: activeFilter,
         seenKeys: seenKeys,
         accountRows: _accountRows,
+        tasteSince: _resetAt,
       );
       if (!mounted || load != _load) return;
       if (!gemsOn && deck.isNotEmpty) {
         HiveService.saveCachedDeck(deck, cacheKey: cacheKey);
       }
-      // An empty TV deck for moods TV lacks is the answer, also without a
-      // connection: a deck saved earlier may hold other shows.
-      final nothingOnTv = activeFilter == MediaFilter.tvOnly &&
-          DiscoveryService.missingOnTv(profile.selectedMoodIds).isNotEmpty;
-      if (deck.isEmpty && !nothingOnTv) {
+      if (deck.isEmpty) {
         // The film calls answer nothing when offline, so ask which it is.
         final reachable = await TmdbService.isReachable();
         if (!mounted || load != _load) return;
@@ -223,7 +232,7 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
     final load = _load;
     try {
       final profile = HiveService.getProfile();
-      final seenKeys = await _seenKeys();
+      final seenKeys = {...await _seenKeys(), ..._accountKeys};
       // Moves on only when a page brings cards, so pages that failed without a
       // connection are asked for again.
       var page = _currentPage;
@@ -241,6 +250,7 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
           seenKeys: seenKeys,
           excludeKeys: {...shown, ..._removed},
           accountRows: _accountRows,
+          tasteSince: _resetAt,
         );
         if (!mounted || load != _load) return;
         final fresh = newCards

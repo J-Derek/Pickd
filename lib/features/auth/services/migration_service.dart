@@ -10,6 +10,38 @@ final migrationServiceProvider = Provider<MigrationService>((ref) {
   return MigrationService(ref);
 });
 
+/// This phone's rows as the account stores them: `swipe_history` first, then
+/// `watchlists`. Each keeps its own time, or rows from before a Reset would
+/// count as new.
+(List<Map<String, dynamic>>, List<Map<String, dynamic>>) transferRows(
+    String userId, List<Map<String, dynamic>> history) {
+  final swipeRows = <Map<String, dynamic>>[];
+  final watchlistRows = <Map<String, dynamic>>[];
+  for (final row in history) {
+    // The database knows no 'heart'.
+    final action = row['action'] == 'heart' ? 'save' : row['action'];
+    final time = DateTime.tryParse('${row['timestamp']}') ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+    final shared = {
+      'user_id': userId,
+      'media_id': row['id'],
+      'media_type': row['mediaType'],
+      'title': row['title'] ?? 'Unknown',
+      'poster_path': row['posterPath'],
+      'created_at': time.toUtc().toIso8601String(),
+    };
+    swipeRows.add({...shared, 'action': action});
+    if (action == 'save' || action == 'watched') {
+      watchlistRows.add({
+        ...shared,
+        'is_watched': action == 'watched',
+        if (row['rating'] != null) 'rating': row['rating'],
+      });
+    }
+  }
+  return (swipeRows, watchlistRows);
+}
+
 class MigrationService {
   final Ref ref;
 
@@ -37,44 +69,8 @@ class MigrationService {
       await db.updateAllowOldMovies(user.id, profile.allowOldMovies);
 
       // 2. Batch Sync Swipe History & Watchlists
-      final swipeHistory = HiveService.getSwipeHistoryList();
-      final List<Map<String, dynamic>> swipeRows = [];
-      final List<Map<String, dynamic>> watchlistRows = [];
-
-      for (final row in swipeHistory) {
-        final mediaId = row['id'];
-        final originalAction = row['action'];
-        var action = originalAction;
-        final mediaType = row['mediaType'];
-        final rating = row['rating'];
-        
-        // Map 'heart' to 'save' to satisfy DB CHECK constraint
-        if (action == 'heart') {
-          action = 'save';
-        }
-
-        swipeRows.add({
-          'user_id': user.id,
-          'media_id': mediaId,
-          'media_type': mediaType,
-          'title': row['title'] ?? 'Unknown',
-          'poster_path': row['posterPath'],
-          'action': action,
-        });
-        
-        // Build watchlist rows concurrently based on the original action
-        if (action == 'save' || action == 'watched') {
-          watchlistRows.add({
-            'user_id': user.id,
-            'media_id': mediaId,
-            'media_type': mediaType,
-            'title': row['title'] ?? 'Unknown',
-            'poster_path': row['posterPath'],
-            'is_watched': originalAction == 'watched',
-            if (rating != null) 'rating': rating,
-          });
-        }
-      }
+      final (swipeRows, watchlistRows) =
+          transferRows(user.id, HiveService.getSwipeHistoryList());
 
       await db.batchUpsertSwipeHistory(swipeRows);
       await db.batchUpsertWatchlists(watchlistRows);
@@ -96,41 +92,7 @@ class MigrationService {
 
     debugPrint('Flushing ${pending.length} pending swipes to Supabase...');
 
-    final List<Map<String, dynamic>> swipeRows = [];
-    final List<Map<String, dynamic>> watchlistRows = [];
-
-    for (final row in pending) {
-      final mediaId = row['id'];
-      final originalAction = row['action'];
-      var action = originalAction;
-      final mediaType = row['mediaType'];
-      final rating = row['rating'];
-      
-      if (action == 'heart') {
-        action = 'save';
-      }
-
-      swipeRows.add({
-        'user_id': user.id,
-        'media_id': mediaId,
-        'media_type': mediaType,
-        'title': row['title'] ?? 'Unknown',
-        'poster_path': row['posterPath'],
-        'action': action,
-      });
-      
-      if (action == 'save' || action == 'watched') {
-        watchlistRows.add({
-          'user_id': user.id,
-          'media_id': mediaId,
-          'media_type': mediaType,
-          'title': row['title'] ?? 'Unknown',
-          'poster_path': row['posterPath'],
-          'is_watched': originalAction == 'watched',
-          if (rating != null) 'rating': rating,
-        });
-      }
-    }
+    final (swipeRows, watchlistRows) = transferRows(user.id, pending);
 
     try {
       await db.batchUpsertSwipeHistory(swipeRows);

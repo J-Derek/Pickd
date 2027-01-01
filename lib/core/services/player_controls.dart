@@ -78,6 +78,18 @@ class PlayerControls {
     } catch (_) {}
   }
 
+  /// The file's SHA-256 in hex, or null if it could not be read.
+  static Future<String?> sha256Of(String path) async {
+    try {
+      return await channel.invokeMethod<String>('sha256', {'path': path});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// `started` (Android's installer opened), `installed`, `cancelled`,
+  /// `failed`, `permission_needed` or `error`. On Android 12 and newer this
+  /// answers only once Android has.
   static Future<String> installApk(String path) async {
     try {
       return await channel.invokeMethod<String>(

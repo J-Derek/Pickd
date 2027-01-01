@@ -227,21 +227,15 @@ void main() {
     });
   }
 
-  for (final gems in [false, true]) {
-    testWidgets('TV without the mood says so and offers Movies, gems $gems',
-        (tester) async {
-      HiveService.getProfile().selectedMoodIds = ['27'];
-      await open(tester, cards: [], gems: gems);
-      await deck.loadDeck(filter: MediaFilter.tvOnly);
-      await tester.pumpAndSettle();
-      expect(find.text('TV has no Horror'), findsOneWidget);
-      expect(find.text('Try Movies instead.'), findsOneWidget);
-      deck.asked.clear();
-      await tap(tester, find.text('Try Movies'));
-      expect(deck.asked, [(null, MediaFilter.moviesOnly)]);
-      expect(find.text('TV has no Horror'), findsNothing);
-    });
-  }
+  testWidgets('an empty Horror deck on TV gets the usual empty message',
+      (tester) async {
+    HiveService.getProfile().selectedMoodIds = ['27'];
+    await open(tester, cards: []);
+    await deck.loadDeck(filter: MediaFilter.tvOnly);
+    await tester.pumpAndSettle();
+    expect(find.text('No films to show'), findsOneWidget);
+    expect(find.textContaining('TV has no'), findsNothing);
+  });
 
   Future<void> allowOldFilms(WidgetTester tester) async {
     await openPanel(tester);

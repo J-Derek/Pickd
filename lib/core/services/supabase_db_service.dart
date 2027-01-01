@@ -7,7 +7,10 @@ final supabaseDbServiceProvider = Provider<SupabaseDbService>((ref) {
 });
 
 class SupabaseDbService {
-  final SupabaseClient _supabase = Supabase.instance.client;
+  final SupabaseClient _supabase;
+
+  SupabaseDbService([SupabaseClient? client])
+      : _supabase = client ?? Supabase.instance.client;
 
   // ---------------------------------------------------------------------------
   // PROFILES (TASTE SEEDS & PREFS)
@@ -100,8 +103,12 @@ class SupabaseDbService {
         .eq('media_type', mediaType);
   }
 
-  Future<void> clearSwipeHistory(String userId) =>
-      _supabase.from('swipe_history').delete().eq('user_id', userId);
+  /// Reset: forgets what was skipped. Saved and watched rows stay.
+  Future<void> clearSkips(String userId) => _supabase
+      .from('swipe_history')
+      .delete()
+      .eq('user_id', userId)
+      .eq('action', 'skip');
 
   // ---------------------------------------------------------------------------
   // WATCHLIST
@@ -146,20 +153,27 @@ class SupabaseDbService {
         .eq('media_type', mediaType);
   }
 
-  Future<void> clearLists(String userId) =>
-      _supabase.from('watchlists').delete().eq('user_id', userId);
-
   // ---------------------------------------------------------------------------
   // BATCH OPERATIONS FOR MIGRATION
   // ---------------------------------------------------------------------------
 
-  Future<void> batchUpsertSwipeHistory(List<Map<String, dynamic>> rows) async {
-    if (rows.isEmpty) return;
-    await _supabase.from('swipe_history').upsert(rows, onConflict: 'user_id,media_id,media_type');
-  }
+  Future<void> batchUpsertSwipeHistory(List<Map<String, dynamic>> rows) =>
+      _upsertKeepingTime('swipe_history', rows);
 
-  Future<void> batchUpsertWatchlists(List<Map<String, dynamic>> rows) async {
+  Future<void> batchUpsertWatchlists(List<Map<String, dynamic>> rows) =>
+      _upsertKeepingTime('watchlists', rows);
+
+  /// New rows keep the `created_at` they carry, and rows already in the account
+  /// keep theirs: one upsert cannot do both.
+  Future<void> _upsertKeepingTime(
+      String table, List<Map<String, dynamic>> rows) async {
     if (rows.isEmpty) return;
-    await _supabase.from('watchlists').upsert(rows, onConflict: 'user_id,media_id,media_type');
+    const key = 'user_id,media_id,media_type';
+    await _supabase
+        .from(table)
+        .upsert(rows, onConflict: key, ignoreDuplicates: true);
+    await _supabase.from(table).upsert([
+      for (final row in rows) {...row}..remove('created_at'),
+    ], onConflict: key);
   }
 }

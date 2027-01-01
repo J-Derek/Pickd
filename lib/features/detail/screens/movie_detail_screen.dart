@@ -714,7 +714,12 @@ class _MovieDetailScreenState extends ConsumerState<MovieDetailScreen> {
                                 children: [
                                   Text(item.title, style: AppTheme.title(34)),
                                   const SizedBox(height: 8),
-                                  MediaMeta(item, extra: [
+                                  MediaMeta(item,
+                                      // Also not before the slide ends when
+                                      // the item came with one.
+                                      ageRating:
+                                          _arrived ? item.certification : null,
+                                      extra: [
                                     if (item.isTv) ...[
                                       'TV series',
                                       item.lengthLabel,

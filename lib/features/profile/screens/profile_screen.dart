@@ -67,24 +67,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _resetHistory() async {
     final user = ref.read(currentUserProvider);
-    final isGuest = user == null || user.isAnonymous;
     final sure = await confirm(
       context,
       title: 'Reset recommendations?',
-      // A guest's lists are read from the swipe history.
-      message: isGuest
-          ? 'This clears your swipe history, watchlist and watched titles on this phone. You cannot undo it.'
-          : 'This clears your swipe history, so titles you already swiped can come up again. You cannot undo it.',
+      message: 'Pickd forgets what your swipes taught it. Titles you skipped '
+          'can come up again. Saved and watched titles stay in your lists and '
+          'out of Discover, and your favorites stay. You cannot undo it.',
       action: 'Reset',
     );
     if (!sure) return;
+    // Read before the waits, as the screen may be gone after them.
+    final deck = ref.read(swipeDeckProvider.notifier);
     if (user != null) {
-      // The account remembers swipes too, guests included, and would keep
-      // hiding the titles.
+      // The account first: if that fails, nothing changes here either.
       try {
-        final db = ref.read(supabaseDbServiceProvider);
-        await db.clearSwipeHistory(user.id);
-        if (isGuest) await db.clearLists(user.id);
+        await ref.read(supabaseDbServiceProvider).clearSkips(user.id);
       } catch (e) {
         debugPrint('Supabase reset error: $e');
         if (mounted) {
@@ -95,20 +92,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         return;
       }
     }
-    await HiveService.clearSwipeHistory();
+    await deck.forgetAccountTaste();
+    await HiveService.removeSkips();
     final profile = HiveService.getProfile();
     profile.totalSwipeCount = 0;
     profile.suppressAuthGate = false;
     await HiveService.saveProfile(profile);
     if (!mounted) return;
-    ref.read(swipeDeckProvider.notifier)
+    deck
       ..resetSwipeGate()
-      ..forgetAccountTaste()
       ..loadDeck();
-    if (isGuest) {
-      ref.invalidate(watchlistProvider);
-      ref.invalidate(watchedVaultProvider);
-    }
     setState(() {});
     showCustomSnackBar(context,
         message: 'Recommendations reset', isSuccess: true);
@@ -196,7 +189,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             const SizedBox(height: 14),
             _statsBar(profile),
             const SizedBox(height: 8),
-            _favoritesShowcase(),
+            _yourTaste(),
             const SizedBox(height: 20),
             CinemaSurface(
               padding: EdgeInsets.zero,
@@ -211,8 +204,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   _row(LucideIcons.download, 'Check for updates',
                       _checkForUpdates),
                   const Divider(height: 1, color: AppTheme.line),
-                  _row(LucideIcons.rotateCcw, 'Reset recommendations',
-                      _resetHistory),
+                  SwitchListTile(
+                    secondary: const Icon(LucideIcons.flaskConical,
+                        size: 20, color: AppTheme.textSecondary),
+                    title: Text('Beta updates',
+                        style: AppTheme.text(15,
+                            weight: 600, color: AppTheme.textPrimary)),
+                    subtitle: Text('Get test versions early',
+                        style:
+                            AppTheme.text(12, color: AppTheme.textSecondary)),
+                    value: HiveService.getBetaUpdates(),
+                    onChanged: (on) async {
+                      await HiveService.setBetaUpdates(on);
+                      if (mounted) setState(() {});
+                    },
+                  ),
                   if (!isGuest) ...[
                     const Divider(height: 1, color: AppTheme.line),
                     _row(LucideIcons.keyRound, 'Change password',
@@ -325,6 +331,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  /// What Pickd learns from: the three favorites, and the way to start again.
+  Widget _yourTaste() => CinemaSurface(
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+              child: _favoritesShowcase(),
+            ),
+            const Divider(height: 1, color: AppTheme.line),
+            ListTile(
+              leading: const Icon(LucideIcons.rotateCcw,
+                  size: 20, color: AppTheme.textSecondary),
+              title: Text('Reset recommendations',
+                  style: AppTheme.text(15,
+                      weight: 600, color: AppTheme.textPrimary)),
+              subtitle: Text(
+                  'Forget what swipes taught Pickd. Your lists stay.',
+                  style: AppTheme.text(12, color: AppTheme.textSecondary)),
+              onTap: _resetHistory,
+            ),
+          ],
+        ),
+      );
+
   Widget _favoritesShowcase() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -332,7 +363,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         Row(
           children: [
             Expanded(
-              child: Text('YOUR TOP 3', style: AppTheme.kicker()),
+              child: Text('YOUR TASTE', style: AppTheme.kicker()),
             ),
             TextButton(
               onPressed: () => context.push('/onboarding/taste', extra: true),
@@ -345,28 +376,27 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ],
         ),
+        Text('Your three favorites steer what Pickd suggests.',
+            style: AppTheme.text(12, color: AppTheme.textSecondary)),
+        const SizedBox(height: 10),
         ExcludeSemantics(
           child: FutureBuilder<List<MediaItem>>(
             future: _favoritesFor(HiveService.getProfile()),
             builder: (_, snapshot) {
               final items = snapshot.data ?? const <MediaItem>[];
               if (items.isEmpty) {
-                return CinemaSurface(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      const Icon(LucideIcons.film,
-                          size: 18, color: AppTheme.textMuted),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Pick your favorite films to tune recommendations.',
-                          style:
-                              AppTheme.text(13, color: AppTheme.textSecondary),
-                        ),
+                return Row(
+                  children: [
+                    const Icon(LucideIcons.film,
+                        size: 18, color: AppTheme.textMuted),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Pick your favorite films to tune recommendations.',
+                        style: AppTheme.text(13, color: AppTheme.textSecondary),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 );
               }
               return Row(
