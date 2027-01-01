@@ -234,6 +234,21 @@ class HiveService {
   }
 
   // ─── Reset recommendations ───────────────────────────────────
+  /// Delete account: everything on this phone, also what sign-out keeps.
+  static Future<void> deleteAllData() async {
+    await clearAllUserData();
+    // Past matches: call clearPastMatches() here once that branch is merged.
+    if (Hive.isBoxOpen(_prefsBoxName)) {
+      await Hive.box<String>(_prefsBoxName).clear();
+    }
+    // Boxes of early releases, which may still be on disk.
+    for (final name in ['swipeHistory', 'watchlist', 'watched', 'tvWatchlist']) {
+      try {
+        await Hive.deleteBoxFromDisk(name);
+      } catch (_) {}
+    }
+  }
+
   /// When Reset recommendations was last pressed on this phone: by a guest, or
   /// by the account [userId]. The later of the two counts, so a guest's reset
   /// follows them into their account.

@@ -65,6 +65,22 @@ class SupabaseAuthService {
     ));
   }
 
+  /// Whether the server knows anyone on this phone. Read from the session, as
+  /// [currentUserProvider] can be empty for an account that started offline.
+  bool get hasServerUser => _supabase.auth.currentSession != null;
+
+  /// For a deleted account, which the server can no longer sign out.
+  Future<void> signOutThisPhone() async {
+    try {
+      // The session is dropped before the request, so a failure changes nothing.
+      await _supabase.auth
+          .signOut(scope: SignOutScope.local)
+          .timeout(const Duration(seconds: 5));
+    } catch (e) {
+      debugPrint('Sign-out after delete: $e');
+    }
+  }
+
   Future<void> signOut() async {
     await HiveService.clearAllUserData(userId: _supabase.auth.currentUser?.id);
     await _supabase.auth.signOut();

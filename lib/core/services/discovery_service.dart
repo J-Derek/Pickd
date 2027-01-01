@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 
 import '../config/env.dart';
 import '../config/mood_config.dart';
@@ -70,7 +69,6 @@ class DiscoveryService {
   /// Short human-readable reason why [mediaKey] was picked in the latest deck.
   static String? reasonFor(String mediaKey) => _reasons[mediaKey];
 
-  @visibleForTesting
   static void clearCache() {
     _cache.clear();
     _reasons.clear();

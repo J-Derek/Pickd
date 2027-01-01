@@ -103,6 +103,10 @@ class SupabaseDbService {
         .eq('media_type', mediaType);
   }
 
+  /// Deletes the caller's own account, and with it their rows in every table.
+  /// The function is in supabase/delete_my_account.sql.
+  Future<void> deleteMyAccount() => _supabase.rpc<void>('delete_my_account');
+
   /// Reset: forgets what was skipped. Saved and watched rows stay.
   Future<void> clearSkips(String userId) => _supabase
       .from('swipe_history')
