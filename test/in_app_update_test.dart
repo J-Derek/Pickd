@@ -1,9 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -228,6 +226,19 @@ void main() {
         await tester.pumpAndSettle();
         expect(downloads, 1);
         expect(calls.where((c) => c == 'installApk'), hasLength(2));
+        // The installer screen still has to read it.
+        await tester.pumpWidget(const SizedBox());
+        expect(apk().existsSync(), isTrue);
+      }, variant: onAndroid);
+    }
+
+    for (final status in ['cancelled', 'failed', 'permission_needed']) {
+      testWidgets('closing after $status deletes the download', (tester) async {
+        installs = [status];
+        await update(tester);
+        expect(apk().existsSync(), isTrue);
+        await tester.pumpWidget(const SizedBox());
+        expect(apk().existsSync(), isFalse);
       }, variant: onAndroid);
     }
   });

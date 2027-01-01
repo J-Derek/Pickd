@@ -67,9 +67,17 @@ class _UpdateDialogState extends State<UpdateDialog> {
   /// A download that passed the check, so a retry does not fetch it again.
   String? _checkedPath;
 
+  /// Android's installer has the download, or is still reading it.
+  bool _handedOver = false;
+
   @override
   void dispose() {
     _token?.cancel('dialog_closed');
+    // Nothing else will use it: free the space.
+    final path = _checkedPath;
+    if (path != null && !_handedOver && File(path).existsSync()) {
+      File(path).deleteSync();
+    }
     super.dispose();
   }
 
@@ -169,7 +177,9 @@ class _UpdateDialogState extends State<UpdateDialog> {
         _downloading = false;
         _installing = true;
       });
+      _handedOver = true;
       final status = await PlayerControls.installApk(savePath);
+      _handedOver = status == 'started' || status == 'installed';
       if (!mounted) return;
 
       switch (status) {
