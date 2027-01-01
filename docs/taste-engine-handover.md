@@ -12,7 +12,9 @@
 - Item 11, past matches, fake channel only: saved on the phone at every new match, listed for 30 days after the room's last one, pinned ones for good, at most 50 unpinned rooms. Sign-out keeps them, deleting the account clears them.
 - Item 15, delete my account or data: the app side. The user still has to run `supabase/delete_my_account.sql` (check first, as its top says); until then the button says it could not delete and clears nothing. Web page text in `delete-account-page.md`, not published, contact address still a placeholder.
 
-**In progress:** item 18, new fonts, on `feature/new-fonts`; item 10, returning to a room, by the reviewed design in `room-return-design.md`.
+**Done, not yet merged:** item 10, returning to a room, on `feature/room-return` (`40ccd64`), by `room-return-design.md`, fake channel only. 588 tests pass; the analyzer shows only the `anonKey` note.
+
+**In progress:** item 18, new fonts, on `feature/new-fonts`.
 
 **1 January 2027: beta 6 is published** as the pre-release `v2.0.0-beta.6`, built from `5c1d596` on `release/beta-6` (sha256 `fccae3ec...f7617e`, 45,623,844 bytes, signer as beta 5). It holds the three phone fixes and step 4b, all merged on `fix/beta-6-phone`, which is not yet in `dev`. 482 tests pass. The fixes are not yet tried on a phone. Next: phone test and lag measurement, merge into `dev`, then the in-app updates in the tasks document.
 
