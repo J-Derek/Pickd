@@ -106,17 +106,22 @@ class BusyButton extends StatelessWidget {
   final bool busy;
   final VoidCallback? onPressed;
 
+  /// Only for a button too narrow for the usual padding.
+  final EdgeInsets? padding;
+
   const BusyButton({
     super.key,
     required this.label,
     required this.busy,
     required this.onPressed,
+    this.padding,
   });
 
   @override
   Widget build(BuildContext context) {
     return FilledButton(
       onPressed: busy ? null : onPressed,
+      style: padding == null ? null : FilledButton.styleFrom(padding: padding),
       child: busy
           ? const SizedBox.square(
               dimension: 22,

@@ -244,8 +244,10 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
           onPressed: () =>
               context.canPop() ? context.pop() : context.go('/onboarding/mood'),
         ),
-        title: Text(widget.isEditing ? 'YOUR FAVORITES' : 'STEP 02 / 02',
-            style: AppTheme.kicker()),
+        // Two lines beside a long action, rather than cut off.
+        titleSpacing: 0,
+        title: Text(widget.isEditing ? 'YOUR FAVORITES' : 'STEP 02\u00a0/\u00a002',
+            maxLines: 2, style: AppTheme.kicker()),
         actions: [
           if (!canSave && !_loadingSaved)
             Padding(
@@ -348,7 +350,7 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
                 child: Row(
                   children: [
                     Expanded(child: _tray(picks)),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 8),
                     SizedBox(
                       width: 152,
                       child: BusyButton(
@@ -359,6 +361,8 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
                                 : 'Start',
                         busy: _isSaving,
                         onPressed: canSave ? _finish : null,
+                        // "Pick 3 more" on one line with large text.
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                       ),
                     ),
                   ],
@@ -375,8 +379,10 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
   Widget _tray(List<MediaItem> picks) {
     final notifier = ref.read(onboardingProvider.notifier);
     final ordered = picks.length > 3 ? picks.reversed.toList() : picks;
+    // Smaller slots on a narrow phone, so all three show.
+    final height = MediaQuery.sizeOf(context).width < 360 ? 54.0 : 66.0;
     return SizedBox(
-      height: 66,
+      height: height,
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: [
@@ -396,7 +402,7 @@ class _TasteProfileScreenState extends ConsumerState<TasteProfileScreen> {
             ),
           for (var i = picks.length; i < 3; i++)
             Container(
-              width: 44,
+              width: height * 2 / 3,
               margin: const EdgeInsets.only(right: 6),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(6),

@@ -195,6 +195,11 @@ class _MediaDeckState extends State<MediaDeck> {
     }
     final item = items[_index];
     final showHint = widget.hint != null && !_swiped;
+    // A screen with height to spare gives a long title a second line. The
+    // height is fixed either way, so the buttons never move between titles.
+    final tall = MediaQuery.sizeOf(context).height /
+            MediaQuery.textScalerOf(context).scale(1) >=
+        600;
 
     return Stack(
       fit: StackFit.expand,
@@ -230,7 +235,7 @@ class _MediaDeckState extends State<MediaDeck> {
                   child: SizedBox.expand(child: _cards(items)),
                 ),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: tall ? 8 : 14),
               Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
@@ -242,21 +247,20 @@ class _MediaDeckState extends State<MediaDeck> {
                     key: ValueKey(item.mediaKey),
                     children: [
                       SizedBox(
-                        height: MediaQuery.textScalerOf(context).scale(38),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                                maxWidth:
-                                    MediaQuery.sizeOf(context).width * 1.35),
-                            child: Text(
-                              item.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTheme.title(36),
-                            ),
-                          ),
-                        ),
+                        height: MediaQuery.textScalerOf(context)
+                            .scale(tall ? 56 : 38),
+                        child: tall
+                            ? Center(child: _title(item, lines: 2))
+                            : FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                      maxWidth:
+                                          MediaQuery.sizeOf(context).width *
+                                              1.35),
+                                  child: _title(item, lines: 1),
+                                ),
+                              ),
                       ),
                       const SizedBox(height: 4),
                       MediaMeta(
@@ -271,7 +275,7 @@ class _MediaDeckState extends State<MediaDeck> {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: tall ? 6 : 12),
               _actions(),
               const SizedBox(height: 10),
             ],
@@ -280,6 +284,14 @@ class _MediaDeckState extends State<MediaDeck> {
       ],
     );
   }
+
+  Widget _title(MediaItem item, {required int lines}) => Text(
+        item.title,
+        maxLines: lines,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: AppTheme.title(36),
+      );
 
   Widget _cards(List<MediaItem> items) {
     return LayoutBuilder(
@@ -589,8 +601,9 @@ class _RailSquareAction extends StatelessWidget {
         child: BouncyTap(
           onTap: onPressed,
           haptic: TapHaptic.light,
-          child: SizedBox(
-            width: 50,
+          // Wider than the square only when large text needs it.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 50),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [

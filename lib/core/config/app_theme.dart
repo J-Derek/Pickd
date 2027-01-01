@@ -149,7 +149,8 @@ class AppTheme {
         fillColor: bgElevated,
         hintStyle: text(15, color: textMuted),
         labelStyle: text(15, color: textSecondary),
-        floatingLabelStyle: text(13, color: textSecondary),
+        // A floating label is drawn at three quarters: 12.
+        floatingLabelStyle: text(16, color: textSecondary),
         errorStyle: text(13, color: love),
         prefixIconColor: textSecondary,
         suffixIconColor: textSecondary,

@@ -23,6 +23,8 @@ class MediaRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // On a narrow phone a smaller poster keeps whole words in the title.
+    final narrow = compact && MediaQuery.sizeOf(context).width < 360;
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -30,8 +32,9 @@ class MediaRow extends StatelessWidget {
             compact ? 10 : AppTheme.gutter, 8, 8, 8),
         child: Row(
           children: [
-            ExcludeSemantics(child: SizedBox(width: 72, child: Poster(item))),
-            const SizedBox(width: 16),
+            ExcludeSemantics(
+                child: SizedBox(width: narrow ? 56 : 72, child: Poster(item))),
+            SizedBox(width: narrow ? 12 : 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
