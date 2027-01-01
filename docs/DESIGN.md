@@ -32,9 +32,9 @@ Text directly on a poster glow is `textSecondary` or brighter, never `textMuted`
 ## Type
 
 Bundled in `assets/fonts` under the SIL Open Font License:
-- `AppTheme.title(size)`: Sofia Sans Extra Condensed, `w800`, tight `0.98` line height.
-- `AppTheme.kicker()`: Sofia Sans, `12px`, `w700`, uppercase, `letterSpacing: 1.4`.
-- `AppTheme.text(size)`: Sofia Sans (`15–16px` body, `14px` meta, `12px` labels, nothing smaller).
+- `AppTheme.title(size)`: Bricolage Grotesque, `w800`, drawn at 70% of `size` (never below 12) because it is wide, `1.08` line height, `-0.02em` spacing, optical size matching the drawn size.
+- `AppTheme.kicker()`: Plus Jakarta Sans, `12px`, `w700`, uppercase, `letterSpacing: 1.4`.
+- `AppTheme.text(size)`: Plus Jakarta Sans (`15–16px` body, `14px` meta, `12px` labels, nothing smaller; heaviest weight `800`).
 
 ## Shared widgets (`lib/core/widgets`)
 

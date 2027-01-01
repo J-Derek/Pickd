@@ -197,7 +197,7 @@ discovery_service.dart -> buildDeck(...):
 
 The poster is the interface: show posters whole, keep everything else quiet.
 
-- Fonts: Sofia Sans Extra Condensed for titles, Sofia Sans for text, both bundled in assets/fonts
+- Fonts: Bricolage Grotesque for titles, Plus Jakarta Sans for text, both bundled in assets/fonts
 - Background #09090B, text #F4F1EA, one accent (aqua #5CE1E6) that only means "picked"
 - Main buttons are warm white
 - Reuse the shared widgets in lib/core/widgets before writing a new one

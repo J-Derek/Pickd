@@ -2,6 +2,8 @@
 
 ## Latest status (24 December, beta 5): start here
 
+**1 January 2027, new fonts (branch `feature/new-fonts`, not merged):** Bricolage Grotesque for titles, Plus Jakarta Sans for text, set in `app_theme.dart` only. The pass over the screens is still to do.
+
 **Next: `beta-7-plan.md`** (1 January 2027). Written, reviewed by Neon and corrected. The user split it into beta 7 and beta 8 and started the coding on 1 January 2027. Checked steps are merged into `release/beta-7`. Some code for it already exists, not committed, on `feature/in-app-updates` and `feature/review-picks`.
 
 **1 January 2027: beta 6 is published** as the pre-release `v2.0.0-beta.6`, built from `5c1d596` on `release/beta-6` (sha256 `fccae3ec...f7617e`, 45,623,844 bytes, signer as beta 5). It holds the three phone fixes and step 4b, all merged on `fix/beta-6-phone`, which is not yet in `dev`. 482 tests pass. The fixes are not yet tried on a phone. Next: phone test and lag measurement, merge into `dev`, then the in-app updates in the tasks document.

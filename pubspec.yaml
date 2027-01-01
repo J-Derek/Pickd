@@ -48,12 +48,12 @@ flutter:
   assets:
     - assets/images/
   fonts:
-    - family: SofiaSans
+    - family: BricolageGrotesque
       fonts:
-        - asset: assets/fonts/SofiaSans.ttf
-    - family: SofiaSansExtraCondensed
+        - asset: assets/fonts/BricolageGrotesque.ttf
+    - family: PlusJakartaSans
       fonts:
-        - asset: assets/fonts/SofiaSansExtraCondensed.ttf
+        - asset: assets/fonts/PlusJakartaSans.ttf
 
 flutter_launcher_icons:
   android: "launcher_icon"
