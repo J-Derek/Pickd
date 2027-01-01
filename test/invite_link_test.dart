@@ -265,7 +265,7 @@ void main() {
     }
 
     // Run with --dart-define=INVITE_HOST=example.com.
-    final site = 'https://${Env.inviteHost}/join#5VVA';
+    const site = 'https://${Env.inviteHost}/join#5VVA';
     testWidgets('the site\'s link from closed opens the room', (tester) async {
       await open(tester, link: site);
       expect(path(tester), '/together');
