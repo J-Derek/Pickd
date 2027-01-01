@@ -173,11 +173,7 @@ class SwipeDeckNotifier extends StateNotifier<SwipeDeckState> {
       if (!gemsOn && deck.isNotEmpty) {
         HiveService.saveCachedDeck(deck, cacheKey: cacheKey);
       }
-      // An empty TV deck for moods TV lacks is the answer, also without a
-      // connection: a deck saved earlier may hold other shows.
-      final nothingOnTv = activeFilter == MediaFilter.tvOnly &&
-          DiscoveryService.missingOnTv(profile.selectedMoodIds).isNotEmpty;
-      if (deck.isEmpty && !nothingOnTv) {
+      if (deck.isEmpty) {
         // The film calls answer nothing when offline, so ask which it is.
         final reachable = await TmdbService.isReachable();
         if (!mounted || load != _load) return;

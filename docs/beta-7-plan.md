@@ -53,7 +53,7 @@ These change or sharpen the ideas:
 ## The items
 
 ### 1. In-app updates
-Code for all three parts is written on `feature/in-app-updates`, not committed, and the Kotlin has never been compiled.
+**Built and merged** (1 January). The Kotlin compiles; the install itself is not tried on a phone.
 - Android 12 and newer: a `PackageInstaller` session that may skip the question. Android still asks the first time, and may ask again. Older phones keep today's installer screen.
 - The download's size and SHA-256 are checked against the GitHub release. No match: delete, do not install, say so. A release without a digest is checked by size only.
 - A failed check never opens the browser download. Beta 6 still does that on any error; the new code does not.
@@ -61,7 +61,7 @@ Code for all three parts is written on `feature/in-app-updates`, not committed, 
 - Beta 6 cannot offer beta 7, so beta 7 is installed by hand once.
 
 ### 2. Not released yet
-Written on `feature/review-picks`, not committed. Covers Discover and room decks, from discover, recommendations and trending. Search, details and the watchlist still show such titles, as people may want to save them.
+**Built and merged.** Covers Discover and room decks, from discover, recommendations and trending. Search, details and the watchlist still show such titles, as people may want to save them.
 
 ### 3. Age label
 TMDB's US rating, as Kenya is not in its list. On the details page, from the details call already made (`append_to_response`). On a swipe card only when the rating is already known, since lists carry none, so most Discover cards will not have it. No label for none, empty or "NR". Screen readers hear what it means. Nothing may be added to the slide of the details page, which was just made light.

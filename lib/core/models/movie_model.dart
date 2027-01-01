@@ -1,5 +1,6 @@
 import 'package:hive/hive.dart';
 import '../config/env.dart';
+import 'age_rating.dart';
 
 part 'movie_model.g.dart';
 
@@ -37,6 +38,7 @@ class MovieModel extends HiveObject {
 
   final int? voteCount; // Not stored in Hive
   final int? runtime; // Minutes, only in the details. Not stored in Hive
+  final String? certification; // US age rating, only in the details
 
   MovieModel({
     required this.id,
@@ -51,6 +53,7 @@ class MovieModel extends HiveObject {
     this.trailerKey,
     this.voteCount,
     this.runtime,
+    this.certification,
   });
 
   factory MovieModel.fromJson(Map<String, dynamic> json) {
@@ -68,7 +71,26 @@ class MovieModel extends HiveObject {
           .toList(),
       voteCount: (json['vote_count'] as num?)?.toInt(),
       runtime: (json['runtime'] as num?)?.toInt(),
+      certification: _usCertification(json['release_dates']),
     );
+  }
+
+  /// A film has one entry per US release, often with no rating. The cinema one
+  /// (type 3) counts first, then the limited one (type 2).
+  static String? _usCertification(Object? dates) {
+    for (final country in (dates as Map?)?['results'] as List? ?? const []) {
+      if (country['iso_3166_1'] != 'US') continue;
+      final releases = [...country['release_dates'] as List? ?? const []];
+      for (final release in [
+        ...releases.where((r) => r['type'] == 3),
+        ...releases.where((r) => r['type'] == 2),
+        ...releases,
+      ]) {
+        final rating = ageRating(release['certification']);
+        if (rating != null) return rating;
+      }
+    }
+    return null;
   }
 
   String get posterUrl =>
@@ -102,6 +124,7 @@ class MovieModel extends HiveObject {
       genreIds: genreIds,
       trailerKey: trailerKey ?? this.trailerKey,
       runtime: runtime,
+      certification: certification,
     );
   }
 }

@@ -33,6 +33,9 @@ class _Tmdb implements HttpClientAdapter {
   Completer<void>? credits;
   bool down = false;
 
+  /// Added to a film's details, such as its age ratings.
+  Map<String, dynamic> extra = {};
+
   @override
   Future<ResponseBody> fetch(RequestOptions options,
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
@@ -58,7 +61,7 @@ class _Tmdb implements HttpClientAdapter {
         ]
       };
     } else if (path == '/movie/$id') {
-      data = _json(id);
+      data = {..._json(id), ...extra};
     }
     if (down) data = null;
     return ResponseBody.fromString(
@@ -104,8 +107,10 @@ void main() {
     ));
     final page = MovieDetailScreen(
         movieId: id,
-        movieExtra:
-            passed ? MediaItem.movie(MovieModel.fromJson(_json(id))) : null);
+        movieExtra: passed
+            ? MediaItem.movie(
+                MovieModel.fromJson({..._json(id), ...tmdb.extra}))
+            : null);
     unawaited(nav.currentState!.push(animated
         ? MaterialPageRoute(builder: (_) => page)
         : PageRouteBuilder(
@@ -155,6 +160,27 @@ void main() {
     expect(_glow(tester), isNotNull);
     expect(button(), seenIt);
     expect([at('Play trailer'), at('Save')], actions);
+  });
+
+  testWidgets('an age rating the film came with also waits for the slide',
+      (tester) async {
+    tmdb.extra = {
+      'release_dates': {
+        'results': [
+          {
+            'iso_3166_1': 'US',
+            'release_dates': [
+              {'certification': 'PG-13', 'type': 3}
+            ],
+          }
+        ]
+      }
+    };
+    await open(tester, 15);
+    await midSlide(tester);
+    expect(find.text('PG-13'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('PG-13'), findsOneWidget);
   });
 
   testWidgets('a slow answer is added when it comes', (tester) async {

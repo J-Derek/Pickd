@@ -1,5 +1,6 @@
 import 'package:hive/hive.dart';
 import '../config/env.dart';
+import 'age_rating.dart';
 
 part 'tv_model.g.dart';
 
@@ -45,6 +46,7 @@ class TvModel extends HiveObject {
   final List<String>? createdBy;
   final List<int>? episodeRunTime;
   final List<String>? networks;
+  final String? certification; // US age rating, only in the details
 
   final int? voteCount; // Not stored in Hive
 
@@ -67,6 +69,7 @@ class TvModel extends HiveObject {
     this.episodeRunTime,
     this.networks,
     this.voteCount,
+    this.certification,
   });
 
   factory TvModel.fromJson(Map<String, dynamic> json) {
@@ -121,7 +124,15 @@ class TvModel extends HiveObject {
       createdBy: creators,
       episodeRunTime: runtimes,
       networks: netList,
+      certification: _usCertification(json['content_ratings']),
     );
+  }
+
+  static String? _usCertification(Object? ratings) {
+    for (final country in (ratings as Map?)?['results'] as List? ?? const []) {
+      if (country['iso_3166_1'] == 'US') return ageRating(country['rating']);
+    }
+    return null;
   }
 
   String get posterUrl =>
@@ -154,6 +165,7 @@ class TvModel extends HiveObject {
       popularity: popularity,
       genreIds: genreIds,
       trailerKey: trailerKey ?? this.trailerKey,
+      certification: certification,
     );
   }
 }

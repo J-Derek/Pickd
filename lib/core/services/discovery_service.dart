@@ -53,9 +53,13 @@ class DiscoveryService {
   static const _mixHit = 2.0; // points for a genre mix they like
   static const _fullPool = 15; // fewer candidates than this adds trending
   static const _gemGenres = [18, 878, 9648, 53];
-  // TMDB lists no Horror, Thriller or Romance for series. No series carries the
-  // first two; a few carry Romance all the same.
-  static const _noSeries = {27, 53};
+  // TMDB has no Horror or Thriller genre for series, but it has the keywords
+  // (horror; thriller and psychological thriller). A few series carry the
+  // Romance genre all the same.
+  static const _tvKeywords = {
+    27: [315058],
+    53: [316362, 12565],
+  };
   static const _fewSeries = {10749};
 
   // Seed answers are the same on every page and every load, so they are kept
@@ -85,13 +89,6 @@ class DiscoveryService {
       if (!keep(value)) _cache.remove(key);
     });
     return future;
-  }
-
-  /// The names of the chosen moods when no series has any of them, else empty.
-  static List<String> missingOnTv(List<String> moodIds) {
-    final genres = _moodGenres(moodIds);
-    if (genres.isEmpty || !genres.every(_noSeries.contains)) return const [];
-    return [for (final genre in genres) kGenreLabels[genre]!];
   }
 
   /// Builds a swipe deck. [excludeKeys] are the titles already shown or removed,
@@ -251,10 +248,6 @@ class DiscoveryService {
     Map<String, SeedDetails> details,
     Map<String, String> seedTitles,
   ) async {
-    // Nothing can fit, and other shows would only look like a wrong answer.
-    if (isTv && c.moodMovie.isNotEmpty && c.moodMovie.every(_noSeries.contains)) {
-      return [];
-    }
     final items = <String, MediaItem>{};
     final agreement = <String, double>{};
     final bestHit = <String, double>{};
@@ -295,12 +288,32 @@ class DiscoveryService {
     }
 
     // Genres: the mood's, or the top learned genres when there is no mood.
+    // A series mood without a genre is asked by keyword, in a request of its
+    // own, as TMDB cannot join the two with "or".
+    final moodKeywords = [
+      if (isTv)
+        for (final g in c.moodMovie) ...?_tvKeywords[g],
+    ];
     final genres = c.moodMovie.isNotEmpty
-        ? _nativeGenres(c.moodMovie, isTv)
+        ? _nativeGenres(
+            c.moodMovie
+                .where((g) => !isTv || !_tvKeywords.containsKey(g)),
+            isTv)
         : _nativeGenres(c.taste.topGenres(3), isTv);
+    // Shows the keyword brought fit the mood, whatever their genres say.
+    final byKeyword = <String>{};
     if (genres.isNotEmpty) {
       jobs.add(_discover(isTv, c, genres: genres.toList()).then((list) {
         for (final m in list) {
+          add(m, 0);
+        }
+      }));
+    }
+
+    if (moodKeywords.isNotEmpty) {
+      jobs.add(_discover(isTv, c, keywords: moodKeywords).then((list) {
+        for (final m in list) {
+          byKeyword.add(m.mediaKey);
           add(m, 0);
         }
       }));
@@ -372,7 +385,7 @@ class DiscoveryService {
 
     await Future.wait(jobs);
 
-    var kept = [for (final m in items.values) if (_passes(m, c, isTv)) m];
+    var kept = [for (final m in items.values) if (_passes(m, c, isTv, byKeyword)) m];
     if (c.gemsMode && !isTv && !tonightFilterActive && kept.length < 10) {
       final extra = await TmdbService.discoverMovies(
         genreIds: c.moodMovie.isNotEmpty ? genres.toList() : _gemGenres,
@@ -384,18 +397,19 @@ class DiscoveryService {
       for (final m in extra) {
         add(MediaItem.movie(m), 0);
       }
-      kept = [for (final m in items.values) if (_passes(m, c, isTv)) m];
+      kept = [for (final m in items.values) if (_passes(m, c, isTv, byKeyword)) m];
     }
 
     // Cold-start discover blend before trending when user has no seeds and no
     // genres. It also tops up Watchable Tonight, as it keeps to those filters.
-    if (((seeds.isEmpty && genres.isEmpty) || tonightFilterActive) &&
+    if (((seeds.isEmpty && genres.isEmpty && moodKeywords.isEmpty) ||
+            tonightFilterActive) &&
         !c.gemsMode &&
         kept.length < _fullPool) {
       for (final m in await _discover(isTv, c)) {
         add(m, 0);
       }
-      kept = [for (final m in items.values) if (_passes(m, c, isTv)) m];
+      kept = [for (final m in items.values) if (_passes(m, c, isTv, byKeyword)) m];
     }
 
     // Trending only when little else is left. It knows nothing about services or
@@ -405,16 +419,16 @@ class DiscoveryService {
       for (final m in await _trending(isTv, c.page)) {
         items.putIfAbsent(m.mediaKey, () => m);
       }
-      kept = [for (final m in items.values) if (_passes(m, c, isTv)) m];
+      kept = [for (final m in items.values) if (_passes(m, c, isTv, byKeyword)) m];
       // A strict mood must not leave the deck blank: trending ignores it last.
       // Not for series when a chosen mood is one they mostly lack.
       final lacking = isTv &&
-          c.moodMovie
-              .any((g) => _noSeries.contains(g) || _fewSeries.contains(g));
+          c.moodMovie.any(
+              (g) => _tvKeywords.containsKey(g) || _fewSeries.contains(g));
       if (kept.isEmpty && !lacking) {
         kept = [
           for (final m in items.values)
-            if (_passes(m, c, isTv, ignoreMood: true)) m,
+            if (_passes(m, c, isTv, byKeyword, ignoreMood: true)) m,
         ];
       }
     }
@@ -433,24 +447,44 @@ class DiscoveryService {
         ),
     ];
     final byKey = {for (final m in kept) m.mediaKey: m};
-    return [for (final key in c.taste.rank(picks)) byKey[key]!];
+    final ranked = [for (final key in c.taste.rank(picks)) byKey[key]!];
+    // Turns, or popular comedies push the horror shows out of Comedy + Horror.
+    final keyword = [
+      for (final m in ranked)
+        if (byKeyword.contains(m.mediaKey)) m,
+    ];
+    final others = [
+      for (final m in ranked)
+        if (!byKeyword.contains(m.mediaKey)) m,
+    ];
+    return [
+      for (var i = 0; i < ranked.length; i++) ...[
+        if (i < keyword.length) keyword[i],
+        if (i < others.length) others[i],
+      ],
+    ];
   }
 
-  /// Whether a candidate may be shown: a poster, not seen or shown, the release
-  /// year rules, the chosen mood, and the gem limits.
+  /// Whether a candidate may be shown: a poster, not seen or shown, already
+  /// released, the release year rules, the chosen mood, and the gem limits.
   static bool _passes(
     MediaItem m,
     _Ctx c,
-    bool isTv, {
+    bool isTv,
+    Set<String> byKeyword, {
     bool ignoreMood = false,
   }) {
     if (m.posterPath == null) return false;
     if (c.seenKeys.contains(m.mediaKey) || c.excludeKeys.contains(m.mediaKey)) {
       return false;
     }
+    // No date counts as not out: TMDB has none for much that is only announced.
+    final released = DateTime.tryParse(m.releaseDate ?? '');
+    if (released == null || released.isAfter(DateTime.now())) return false;
     if (!c.allowOld && m.year <= 1990) return false;
-    if (!c.gemsMode && m.year <= 0) return false;
-    if (!ignoreMood && c.moodMovie.isNotEmpty) {
+    if (!ignoreMood &&
+        c.moodMovie.isNotEmpty &&
+        !byKeyword.contains(m.mediaKey)) {
       final mood = _nativeGenres(c.moodMovie, isTv);
       if (!m.genreIds.any(mood.contains)) return false;
     }
