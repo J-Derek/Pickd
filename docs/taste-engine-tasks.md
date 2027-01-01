@@ -156,7 +156,7 @@ Why: `docs/play-store-review-check.md`. **Approved for building by the user on 1
 - [ ] Invite link that opens the room, or the download page without Pickd. After the in-app updates, as both change `MainActivity.kt` and the manifest. Needs a web page, so the user's OK before it goes online
 - [ ] Delete my account, in the app and by a web link (Google Play requires both). Plan first: it needs a change in Supabase, which is the user's to approve
 
-- [x] Age label on the details page, from TMDB's US rating (`e4d18bd`; not tried on a phone). Swipe cards get none in beta 7, as TMDB's lists carry no rating
+- [x] Age label on the details page, from TMDB's US rating (`e4d18bd`, `fd07077`; not tried on a phone). Swipe cards get none in beta 7, as TMDB's lists carry no rating
 - [x] Horror and Thriller for TV, found by TMDB's keywords, in Discover and rooms (`32c979b`; tried on the real film service, not on a phone)
 - [ ] Child mode, last of the beta 7 work as it touches almost every screen: an age limit and a PIN that cover Discover, Search, Pick Together, trailers and similar titles, and hide titles with no rating. Films can be filtered by rating in `/discover`; whether shows can is not checked
 - [ ] "Pick for us" in Pick Together (user's idea): with two or more matches, one tap chooses one of them at random, and every phone in the room shows the same film
