@@ -6,6 +6,7 @@ Read [taste-engine-handover.md](taste-engine-handover.md) first. Full product ro
 
 ## Done
 
+- [ ] Beta 7 item 18, new fonts in the theme (merged into `release/beta-7`); the pass over all screens comes after the other items
 - [ ] Beta 6 step 4b, smooth details slide (`fix/details-slide`): built and tested on the computer; phone measurement and merge open
 - [x] Six faults from the phone test, plus six found in review (`331ff6d`)
 - [x] Picks learn from swipes, ratings and favourites

@@ -200,7 +200,8 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
                     haptic: TapHaptic.selection,
                     child: Container(
                       height: 48,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      // Tight, so the mood name keeps some room at 320 wide.
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
                       decoration: BoxDecoration(
                         color: AppTheme.bgElevated,
                         borderRadius: BorderRadius.circular(24),
@@ -209,8 +210,8 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(LucideIcons.slidersHorizontal, size: 16),
-                          const SizedBox(width: 6),
+                          const Icon(LucideIcons.slidersHorizontal, size: 14),
+                          const SizedBox(width: 4),
                           if (what == null && first == null)
                             Text('Filters', style: style),
                           if (what != null)

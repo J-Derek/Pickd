@@ -89,7 +89,7 @@ const _show = {
 };
 
 Future<void> _loadFonts() async {
-  for (final family in ['SofiaSans', 'SofiaSansExtraCondensed']) {
+  for (final family in ['PlusJakartaSans', 'BricolageGrotesque']) {
     final bytes = File('assets/fonts/$family.ttf').readAsBytesSync();
     await (FontLoader(family)
           ..addFont(Future.value(ByteData.sublistView(bytes))))

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
@@ -34,18 +36,26 @@ class AppTheme {
   static const radiusSheet = 24.0;
 
   /// Film-credit lettering for titles and headings.
-  static TextStyle title(double size, {Color color = textPrimary}) => TextStyle(
-        fontFamily: 'SofiaSansExtraCondensed',
-        fontSize: size,
-        fontWeight: FontWeight.w800,
-        fontVariations: const [FontVariation('wght', 800)],
-        height: 0.98,
-        color: color,
-      );
+  static TextStyle title(double size, {Color color = textPrimary}) {
+    // Screens ask for sizes made for a condensed face; this one is much wider.
+    final drawn = math.max(12.0, size * .7);
+    return TextStyle(
+      fontFamily: 'BricolageGrotesque',
+      fontSize: drawn,
+      fontWeight: FontWeight.w800,
+      fontVariations: [
+        const FontVariation('wght', 800),
+        FontVariation('opsz', drawn.clamp(12.0, 96.0)),
+      ],
+      height: 1.08,
+      letterSpacing: -.02 * drawn,
+      color: color,
+    );
+  }
 
   /// Tracked uppercase editorial kicker for section labels and step counters.
   static TextStyle kicker([Color color = textMuted]) => TextStyle(
-        fontFamily: 'SofiaSans',
+        fontFamily: 'PlusJakartaSans',
         fontSize: 12,
         fontWeight: FontWeight.w700,
         fontVariations: const [FontVariation('wght', 700)],
@@ -60,7 +70,7 @@ class AppTheme {
     double? height,
   }) =>
       TextStyle(
-        fontFamily: 'SofiaSans',
+        fontFamily: 'PlusJakartaSans',
         fontSize: size,
         fontWeight: FontWeight.values[weight ~/ 100 - 1],
         fontVariations: [FontVariation('wght', weight.toDouble())],
@@ -77,7 +87,7 @@ class AppTheme {
         );
     return ThemeData(
       brightness: Brightness.dark,
-      fontFamily: 'SofiaSans',
+      fontFamily: 'PlusJakartaSans',
       scaffoldBackgroundColor: bgPrimary,
       colorScheme: const ColorScheme.dark(
         primary: pick,

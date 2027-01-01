@@ -1020,9 +1020,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
         ],
       ),
     );
-    // Very large text would cut off a group's count on a narrow phone.
-    return room.isGroup
-        ? MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: header)
-        : header;
+    // Very large text would push the film and the buttons off a small phone.
+    return MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: header);
   }
 }
