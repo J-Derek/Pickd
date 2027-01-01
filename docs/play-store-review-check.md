@@ -9,7 +9,7 @@ Read from the public Play Store pages (US store): 663 reviews of ten apps, 386 o
 | Sign-up trouble, asks for too much | 41 | Works as a guest. No way to delete an account in the app |
 | Streaming services wrong or missing | 32 | Services and country filter every card when switched on. Depends on TMDB data |
 | Ads or paying | 30 | None |
-| Same films again | 22 | Swiped, saved and watched titles are left out. In a room only the creator's watched titles are |
+| Same films again | 22 | Swiped, saved and watched titles are left out. In a room, each phone also hides what its own user has watched |
 | Notification nagging | 19 | Sends none |
 | No details or trailer on the card | 13 | Hold to peek, details page, trailer |
 | Weak filters | 12 | Moods, film or TV, services, 90 minutes, gems. No language or decade |
@@ -20,10 +20,10 @@ Read from the public Play Store pages (US store): 663 reviews of ten apps, 386 o
 1. Invite link that opens the room, or the download page for friends without Pickd. Today the invite is copied text with a code
 2. Delete my account, in the app. Google Play also requires this of apps with accounts
 3. Leave out films that are not released yet. No release date check exists in `DiscoveryService._passes`
-4. Leave out what guests have watched too, not only the creator
+4. (Already in the app: guests are not shown what they have watched)
 5. "Not tonight": skip without teaching the taste engine
 6. Language and decade filters
 
 Not suggested: episode tracking. It is a common request for Queue, but that is a different kind of app.
 
-Gaps 1 to 4 are planned for the next version, in `docs/taste-engine-tasks.md`.
+Gaps 1 to 3 are planned for the next version, in `docs/taste-engine-tasks.md`.
