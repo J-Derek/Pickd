@@ -151,12 +151,13 @@ State at the hold (1 January 2027), by the worker's report: all three parts are 
 
 Why: `docs/play-store-review-check.md`. **Approved for building by the user on 1 January 2027, as beta 7**. **On hold since the live room test: the user is still collecting fixes, and nothing is built until he says so.** His rule: do not build the beta 7 APK until everything in this section and the in-app updates is in it. On `feature/in-app-updates` and `feature/review-picks`.
 
-- [ ] Leave out films and shows that are not released yet
-- [x] In a room, a guest is not shown titles they have already watched. Already in the app (`_hidden` in `together_room_service.dart`); the review check had this wrong. Extra tests are written on `feature/review-picks`, not committed yet
+- [x] Leave out films and shows that are not released yet (`37b0c9d`; not tried on a phone)
+- [x] In a room, a guest is not shown titles they have already watched. Already in the app (`_hidden` in `together_room_service.dart`); the review check had this wrong. Extra tests are in `37b0c9d`
 - [ ] Invite link that opens the room, or the download page without Pickd. After the in-app updates, as both change `MainActivity.kt` and the manifest. Needs a web page, so the user's OK before it goes online
 - [ ] Delete my account, in the app and by a web link (Google Play requires both). Plan first: it needs a change in Supabase, which is the user's to approve
 
-- [ ] Age label on cards and the details page, from TMDB's ratings. US rating as the base, as Kenya is not in TMDB's list. Of the 100 most popular films and 100 shows checked, 100 and 96 had a US entry (an entry can also be "NR", not rated)
+- [x] Age label on the details page, from TMDB's US rating (`e4d18bd`; not tried on a phone). Swipe cards get none in beta 7, as TMDB's lists carry no rating
+- [x] Horror and Thriller for TV, found by TMDB's keywords, in Discover and rooms (`32c979b`; tried on the real film service, not on a phone)
 - [ ] Child mode, last of the beta 7 work as it touches almost every screen: an age limit and a PIN that cover Discover, Search, Pick Together, trailers and similar titles, and hide titles with no rating. Films can be filtered by rating in `/discover`; whether shows can is not checked
 - [ ] "Pick for us" in Pick Together (user's idea): with two or more matches, one tap chooses one of them at random, and every phone in the room shows the same film
 - [ ] When one person has finished the cards and the other has not, say so. In the live test the user finished first and thought there was only one match, while nine more came as the other side caught up
