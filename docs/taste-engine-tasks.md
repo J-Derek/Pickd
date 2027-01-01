@@ -162,15 +162,13 @@ Why: `docs/play-store-review-check.md`. **Approved for building by the user on 1
 - [ ] Leaving a room as its creator (user's idea): two choices, "Leave for now" (come back to the same room, its films and matches) and "End room for everyone". Ending tells the other phones "The creator ended the room" and keeps their matches on screen until they leave. Today leaving wipes the creator's side and sends no word, so a friend only sees "Partner disconnected" (or "Creator away" in a group). "Leave for now" needs the creator's rejoin, a known limit of beta 6, and so also covers a creator whose app was closed
 - [ ] Keep a room's matches after it closes (user's idea, approved 1 January 2027 with 30 days). Today a match is kept only if someone taps "Save to Watchlist" on it, one film at a time. Each phone saves the room's matches by itself, with no button and no account. Pick Together's first screen gets "Past matches", one entry per room with its date. An entry goes after 30 days unless it is pinned. "Save all to Watchlist" on the match list. Store listings of CineDuo, FlickPicker, Film Queue and Movie Swiper say they keep matches in a shared list; none was tried
 - [ ] Favourite films and Reset in one place (raised by the user; the way is proposed, not decided). Until 18 December, changing the mood on Discover also led to the "Pick 3 you already love" screen (`1e7701e` ended that). The picks are still used: a new user's first films come from them, and they fade as likes come in. Today they can only be changed at Edit beside YOUR TOP 3, while Reset recommendations sits elsewhere in Profile and leaves the favourites as they are. Proposal: one "Your taste" part in Profile with the favourites, Edit and Reset, and a "Your favorites" row in Filters that opens the same picker. Reset also clears a guest's watchlist and watched titles, which its name does not say: let it clear only the taste
+- [ ] QR code for the room, next to the code (approved 1 January 2027). It holds the invite link, so the friend's own camera app reads it and Pickd needs no scanner. Comes after the invite link
+- [ ] Family night: a room with only G and PG films (approved 1 January 2027). Uses the age ratings, titles with no rating stay out. Whether shows can be filtered by rating is not checked yet
+- [ ] Final vote (approved 1 January 2027): with several matches, everyone votes again on just those. Design it together with "Pick for us"
 
-Ideas from the store pages of 17 similar apps (1 January 2027; read, not tried). **Proposed, not decided:**
+**Beta 8 (approved 1 January 2027):** a friend joins a room from a browser, without the app and also on an iPhone. It needs a small web version of the room.
 
-1. A friend joins from a browser, without the app and also on an iPhone (Wecide does this). Fits the invite link, which needs a web page anyway, but it is the largest of these
-2. QR code for the room, next to the code (Film Queue, SwipeWatch). It can hold the invite link, so the phone's own camera reads it
-3. Family night: a room with only G and PG films (Wecide). Uses the age ratings and is a small first step to child mode
-4. A second vote when there are several matches (Movie Matcher), beside "Pick for us"
-5. "Well-rated only" as a filter (Wecide, SwipeWatch)
-6. Later: open a film straight in its streaming app, a reminder for movie night, a home screen widget, "Did you watch it?" after a match
+Ideas from the store pages of 17 similar apps (read, not tried), not decided: a "Well-rated only" filter. Later: open a film straight in its streaming app, a reminder for movie night, a home screen widget, "Did you watch it?" after a match.
 
 Not suggested: couple statistics and charts, quests, paid plans, a swipe timer.
 
